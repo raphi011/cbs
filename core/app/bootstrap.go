@@ -13,6 +13,7 @@ import (
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/authz"
+	"github.com/raphi011/cbs/core/internal/calendar"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
@@ -27,7 +28,7 @@ import (
 // the Ledger's allow-list has to grant Core's certificate.
 var LedgerOperations = []string{
 	"CreateCalendar", "CreateAsset", "CreateEntity", "OpenAccount", "SetAccountConstraints", "CloseAccount",
-	"PostTransaction", "GetBalances", "ListPostings",
+	"PostTransaction", "GetBalances", "ListPostings", "CloseDay", "ListHolds", "GetCommand",
 }
 
 // The template a tenant starts from. The tenant owns the data afterwards.
@@ -49,10 +50,14 @@ type Bootstrap struct {
 	LedgerHTTP connect.HTTPClient // nil: a client with a timeout, and with LedgerTLS
 	Clock      clock.Clock        // nil: the system clock
 	TenantID   id.ID              // a tenant the Ledger knows
+	// When the calendar's business dates end: a time of day up to 24:00 and
+	// an IANA zone. Empty: 24:00 and UTC.
+	CutOff, Zone string
 }
 
 // BootstrapTenant gives a tenant of the Ledger what Core needs to open and
-// post to a current account: in the Ledger a calendar at today's date, the
+// post to a current account: in the Ledger a calendar at today's date in
+// the calendar's zone, which Core records with its cut-off, the
 // asset EUR, the entity MAIN, a cash clearing account and one for manual
 // adjustments; in Core the tenant, the product and the posting rules of
 // deposits, withdrawals and adjustments. A tenant
@@ -60,6 +65,14 @@ type Bootstrap struct {
 // repeated on the same day; later the Ledger refuses the other calendar date.
 func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	b.Clock = cmp.Or[clock.Clock](b.Clock, clock.System{})
+	b.CutOff, b.Zone = cmp.Or(b.CutOff, "24:00"), cmp.Or(b.Zone, "UTC")
+	if _, err := calendar.ParseCutOff(b.CutOff); err != nil {
+		return err
+	}
+	today, err := calendar.Today(b.Zone, b.Clock.Now())
+	if err != nil {
+		return err
+	}
 	httpClient, err := ledgerHTTP(b.LedgerHTTP, b.LedgerTLS)
 	if err != nil {
 		return err
@@ -99,15 +112,15 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	meta := func(step string) *ledgerv1.CommandMeta {
 		return &ledgerv1.CommandMeta{IdempotencyKey: "core-bootstrap:" + step, Actor: "core:bootstrap"}
 	}
-	calendar, err := ledger.CreateCalendar(ctx, connect.NewRequest(&ledgerv1.CreateCalendarRequest{
-		Meta: meta("calendar"), CurrentBusinessDate: b.Clock.Now().Format(time.DateOnly),
+	ledgerCalendar, err := ledger.CreateCalendar(ctx, connect.NewRequest(&ledgerv1.CreateCalendarRequest{
+		Meta: meta("calendar"), CurrentBusinessDate: today.Format(time.DateOnly),
 	}))
 	if err != nil {
 		return fmt.Errorf("ledger: calendar: %w", err)
 	}
 	asset, err := ledger.CreateAsset(ctx, connect.NewRequest(&ledgerv1.CreateAssetRequest{
 		Meta: meta("asset"), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
-		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar.Msg.GetCalendarId(),
+		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: ledgerCalendar.Msg.GetCalendarId(),
 	}))
 	if err != nil {
 		return fmt.Errorf("ledger: asset: %w", err)
@@ -129,9 +142,9 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	if err != nil {
 		return fmt.Errorf("ledger: %s: %w", adjustments, err)
 	}
-	var assetID, entityID, clearingID, adjustingID id.ID
+	var calendarID, assetID, entityID, clearingID, adjustingID id.ID
 	for text, to := range map[string]*id.ID{
-		asset.Msg.GetAssetId(): &assetID, entity.Msg.GetEntityId(): &entityID,
+		ledgerCalendar.Msg.GetCalendarId(): &calendarID, asset.Msg.GetAssetId(): &assetID, entity.Msg.GetEntityId(): &entityID,
 		clearing.Msg.GetAccountId(): &clearingID, adjusting.Msg.GetAccountId(): &adjustingID,
 	} {
 		if *to, err = id.Parse(text); err != nil {
@@ -142,6 +155,9 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	return router.InTx(ctx, func(tx pgx.Tx) error {
 		err := products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, b.Clock.Now())
 		if err != nil {
+			return err
+		}
+		if err := calendar.Create(ctx, tx, b.TenantID, calendarID, b.CutOff, b.Zone, today); err != nil {
 			return err
 		}
 		for code, ledgerAccountID := range map[string]id.ID{cashClearing: clearingID, adjustments: adjustingID} {

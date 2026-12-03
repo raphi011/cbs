@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -115,6 +116,10 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		a.showApprovals(w, r, http.StatusOK, decision{})
 	}))
 	mux.HandleFunc("POST /approvals/{id}", a.session(a.decide))
+	mux.HandleFunc("GET /operations", a.session(func(w http.ResponseWriter, r *http.Request) {
+		a.showOperations(w, r, http.StatusOK, repair{})
+	}))
+	mux.HandleFunc("POST /operations/{queue}/{id}", a.session(a.repair))
 	// A page of another site must not post a form here.
 	a.server = &http.Server{Handler: http.NewCrossOriginProtection().Handler(mux), ReadHeaderTimeout: 10 * time.Second}
 	return a, nil
@@ -517,6 +522,81 @@ func (a *App) showApprovals(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	render(w, r, status, approvalsPage(signedIn(r.Context()).email, list.Msg.Approvals, d))
+}
+
+// repair is what the operations page says about the form just sent.
+type repair struct {
+	Outcome string
+	Failed  bool
+	// The form that can be sent again with its key: Core has not decided.
+	Queue, ID, Key string
+}
+
+func (p repair) key(queue, target string) string {
+	if p.Queue == queue && p.ID == target && p.Key != "" {
+		return p.Key
+	}
+	return newKey()
+}
+
+// repair sends a form of the operations page: a stuck intent to resolve, a
+// failed job to run again, or a day of a calendar.
+func (a *App) repair(w http.ResponseWriter, r *http.Request) {
+	ctx, queue, target := r.Context(), r.PathValue("queue"), r.PathValue("id")
+	var out repair
+	var rejection string
+	var err error
+	switch queue {
+	case "intents":
+		var resp *connect.Response[corev1.ResolveIntentResponse]
+		if resp, err = a.core.ResolveIntent(ctx, connect.NewRequest(&corev1.ResolveIntentRequest{Meta: meta(r), IntentId: target})); err == nil {
+			rejection = resp.Msg.RejectionReason
+			out.Outcome = "Failed: the Ledger never executed the command. It can be entered again."
+			if resp.Msg.Resolution == "confirmed" {
+				out.Outcome = "Confirmed: the Ledger had executed the command, and its outcome is recorded now."
+			}
+		}
+	case "jobs":
+		jobID, _ := strconv.ParseInt(target, 10, 64)
+		rejection, _, err = send(ctx, a.core.RetryJob, &corev1.RetryJobRequest{Meta: meta(r), JobId: jobID})
+		out.Outcome = "The job runs again."
+	case "calendars":
+		day, business := strings.TrimSpace(r.PostFormValue("day")), r.PostFormValue("business") == "yes"
+		rejection, _, err = send(ctx, a.core.SetCalendarDay, &corev1.SetCalendarDayRequest{Meta: meta(r), CalendarId: target, Day: day, Business: business})
+		out.Outcome = "Done: " + day + " is " + map[bool]string{true: "a business day.", false: "not a business day."}[business]
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	status := http.StatusOK
+	switch {
+	case err != nil:
+		out = repair{Failed: true, Queue: queue, ID: target}
+		status, out.Outcome = problem(ctx, err)
+		out.Key = formKey(r, status)
+	case rejection != "":
+		out = repair{Outcome: "Not done: " + rejection, Failed: true}
+	}
+	a.showOperations(w, r, status, out)
+}
+
+func (a *App) showOperations(w http.ResponseWriter, r *http.Request, status int, p repair) {
+	ctx := r.Context()
+	calendars, err := a.core.ListCalendars(ctx, connect.NewRequest(&corev1.ListCalendarsRequest{}))
+	var stuck *connect.Response[corev1.ListStuckIntentsResponse]
+	if err == nil {
+		stuck, err = a.core.ListStuckIntents(ctx, connect.NewRequest(&corev1.ListStuckIntentsRequest{}))
+	}
+	var failed *connect.Response[corev1.ListFailedJobsResponse]
+	if err == nil {
+		failed, err = a.core.ListFailedJobs(ctx, connect.NewRequest(&corev1.ListFailedJobsRequest{}))
+	}
+	if err != nil {
+		status, text := problem(ctx, err)
+		render(w, r, status, home(signedIn(ctx).email, newKey(), text, true))
+		return
+	}
+	render(w, r, status, operationsPage(signedIn(ctx).email, calendars.Msg.Calendars, stuck.Msg.Intents, failed.Msg.Jobs, p))
 }
 
 // details says in a line what a pending command asks for.

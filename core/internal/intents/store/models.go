@@ -24,4 +24,6 @@ type Intent struct {
 	CreatedAt      pgtype.Timestamptz
 	CompletedAt    pgtype.Timestamptz
 	Executes       string
+	Attempts       int32
+	LastError      *string
 }

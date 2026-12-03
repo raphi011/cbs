@@ -22,7 +22,8 @@ import (
 
 const usage = `usage: core <command>
 
-  serve      serve the API and recover pending intents. Flags, each with an
+  serve      serve the API and run the scheduler: intent recovery, day
+             close, closures. Flags, each with an
              environment variable as its default:
                -addr        CORE_ADDR        listen address, loopback only (127.0.0.1:8081)
                -ledger-url  CORE_LEDGER_URL  base URL of the Ledger (http://127.0.0.1:8080)
@@ -45,7 +46,10 @@ const usage = `usage: core <command>
              give a tenant of the Ledger its reference data: calendar, asset
              EUR, entity, cash clearing account, the current account product
              and the posting rules of deposits and withdrawals.
-             Needs CORE_OWNER_DSN and CORE_APP_DSN; takes -ledger-url.
+             Needs CORE_OWNER_DSN and CORE_APP_DSN; takes -ledger-url, and
+             when the calendar's business dates end:
+               -cut-off  time of day, HH:MM up to 24:00 (24:00)
+               -zone     IANA time zone of the cut-off (UTC)
 
   admin set-staff-role <tenant id> <subject> <maker|checker>
              give the subject of the issuer's tokens a tenant and a role
@@ -79,6 +83,8 @@ func run(ctx context.Context, args []string) error {
 	tlsKey := flags.String("ledger-tls-key", os.Getenv("CORE_LEDGER_TLS_KEY"), "PEM file with its key")
 	issuer := flags.String("oidc-issuer", os.Getenv("CORE_OIDC_ISSUER"), "URL of the OpenID Connect issuer of staff tokens")
 	audience := flags.String("oidc-audience", os.Getenv("CORE_OIDC_AUDIENCE"), "audience of the tokens: the console's client id")
+	cutOff := flags.String("cut-off", "", "bootstrap-tenant: when a business date ends, HH:MM up to 24:00")
+	zone := flags.String("zone", "", "bootstrap-tenant: IANA time zone of the cut-off")
 	switch {
 	case len(args) >= 1 && args[0] == "serve":
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() > 0 {
@@ -131,7 +137,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, LedgerTLS: files, TenantID: tenantID})
+		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, LedgerTLS: files, TenantID: tenantID, CutOff: *cutOff, Zone: *zone})
 	case len(args) == 5 && args[0] == "admin" && args[1] == "set-staff-role":
 		tenantID, err := id.Parse(args[2])
 		if err != nil || tenantID.IsZero() {

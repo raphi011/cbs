@@ -20,7 +20,9 @@ import (
 	"github.com/raphi011/cbs/core/internal/api"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
+	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -45,14 +47,20 @@ type Config struct {
 	LedgerHTTP connect.HTTPClient
 	Clock      clock.Clock // nil: the system clock
 
-	// Zero values take the defaults below.
+	// The scheduler. Zero values take the defaults below.
 	RecoveryInterval time.Duration // between passes of the intent recovery
 	RecoveryAge      time.Duration // how long an intent is pending before recovery takes it
+	RecoveryAttempts int           // failed passes after which an intent is stuck
+	DispatchInterval time.Duration // between looks for days to close and closures to complete
+	JobAttempts      int           // tries of a day close or a closure before it is a failed job
 }
 
 const (
 	DefaultRecoveryInterval = 30 * time.Second
 	DefaultRecoveryAge      = time.Minute
+	DefaultRecoveryAttempts = 10 // with the interval: stuck after five minutes
+	DefaultDispatchInterval = time.Minute
+	DefaultJobAttempts      = 5 // River waits attempt^4 seconds between them: about six minutes
 )
 
 // App is Core, listening but not yet serving.
@@ -85,6 +93,9 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	cfg.RecoveryInterval = cmp.Or(cfg.RecoveryInterval, DefaultRecoveryInterval)
 	cfg.RecoveryAge = cmp.Or(cfg.RecoveryAge, DefaultRecoveryAge)
+	cfg.RecoveryAttempts = cmp.Or(cfg.RecoveryAttempts, DefaultRecoveryAttempts)
+	cfg.DispatchInterval = cmp.Or(cfg.DispatchInterval, DefaultDispatchInterval)
+	cfg.JobAttempts = cmp.Or(cfg.JobAttempts, DefaultJobAttempts)
 
 	pool, err := pgxpool.New(ctx, cfg.DSN)
 	if err != nil {
@@ -104,7 +115,14 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		pool.Close()
 		return nil, err
 	}
-	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL))
+	queue, err := scheduler.NewQueue(pool)
+	if err != nil {
+		_ = listener.Close()
+		pool.Close()
+		return nil, err
+	}
+	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL), queue,
+		api.Limits{RecoveryAge: cfg.RecoveryAge, RecoveryAttempts: cfg.RecoveryAttempts})
 	mux := http.NewServeMux()
 	mux.Handle(service.Handler(staff.Authenticate, connect.WithInterceptors(telemetry.Interceptor())))
 	protocols := new(http.Protocols)
@@ -148,26 +166,43 @@ func (a *App) Recover(ctx context.Context, minAge time.Duration) (completed int,
 	return a.service.Recover(ctx, minAge)
 }
 
-// Run serves the API and recovers pending intents until ctx is done.
+// Dispatch does once, and at once, what the scheduler's jobs do when they
+// are due: it closes the business dates that have reached their cut-off and
+// completes the closures that can be completed. It stops at the first
+// failure. Run does it on a schedule; the simulator and the tests call it,
+// because the schedule follows the wall clock and not Config.Clock.
+func (a *App) Dispatch(ctx context.Context) (closed, closures int, err error) {
+	closes, completions, err := a.service.Due(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, job := range closes {
+		if err := a.service.CloseDay(ctx, job); err != nil {
+			return closed, 0, err
+		}
+		closed++
+	}
+	for _, job := range completions {
+		if err := a.service.Closure(ctx, job, "dispatch:"+id.New(a.cfg.Clock).String()); err != nil {
+			return closed, closures, err
+		}
+		closures++
+	}
+	return closed, closures, nil
+}
+
+// Run serves the API and runs the scheduler until ctx is done.
 func (a *App) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var jobs sync.WaitGroup
-	jobs.Go(func() {
-		// shortcut: a ticker in every Core process, River takes the job over in chunk 6.
-		ticker := time.NewTicker(a.cfg.RecoveryInterval)
-		defer ticker.Stop()
-		for {
-			if n, err := a.Recover(ctx, a.cfg.RecoveryAge); err != nil && ctx.Err() == nil {
-				slog.ErrorContext(ctx, "intent recovery", "completed", n, "error", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
+	stopJobs, err := scheduler.Start(ctx, a.pool, a.service, scheduler.Config{
+		RecoveryInterval: a.cfg.RecoveryInterval, DispatchInterval: a.cfg.DispatchInterval, JobAttempts: a.cfg.JobAttempts,
 	})
+	if err != nil {
+		a.Close()
+		return fmt.Errorf("core: scheduler: %w", err)
+	}
+	var jobs sync.WaitGroup
 	jobs.Go(func() {
 		<-ctx.Done()
 		// Requests in flight get this long; a command that is cut off left
@@ -177,8 +212,12 @@ func (a *App) Run(ctx context.Context) error {
 		if err := a.server.Shutdown(grace); err != nil {
 			_ = a.server.Close()
 		}
+		// A job that is cut off is run again: each can be repeated.
+		if err := stopJobs(grace); err != nil {
+			slog.ErrorContext(ctx, "core: scheduler did not stop", "error", err)
+		}
 	})
-	err := a.server.Serve(a.listener)
+	err = a.server.Serve(a.listener)
 	cancel()
 	jobs.Wait()
 	a.pool.Close()

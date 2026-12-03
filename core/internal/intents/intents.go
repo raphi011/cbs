@@ -6,6 +6,7 @@ package intents
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,11 @@ type (
 	New    = store.InsertParams
 )
 
-const StatusPending = "pending"
+const (
+	StatusPending = "pending"
+	StatusStuck   = "stuck"  // recovery gave up; waits for staff
+	StatusFailed  = "failed" // resolved: the Ledger never executed it
+)
 
 // LedgerKey is the idempotency key of the intent's Ledger call.
 func LedgerKey(intentID id.ID) string { return "core:" + intentID.String() }
@@ -38,8 +43,8 @@ func ByKey(ctx context.Context, db store.DBTX, key string) (in Intent, found boo
 	return in, err == nil, err
 }
 
-// PendingOn reports whether the account has a pending intent that executes
-// one of the named commands.
+// PendingOn reports whether the account has a pending or stuck intent that
+// executes one of the named commands.
 func PendingOn(ctx context.Context, db store.DBTX, accountID id.ID, executes []string) (bool, error) {
 	return store.New(db).PendingOn(ctx, store.PendingOnParams{AccountID: accountID, Executes: executes})
 }
@@ -48,10 +53,30 @@ func Done(ctx context.Context, db store.DBTX, intentID id.ID, at time.Time) erro
 	return store.New(db).Done(ctx, store.DoneParams{IntentID: intentID, CompletedAt: pgtype.Timestamptz{Time: at, Valid: true}})
 }
 
+// ListStuck returns the oldest 100 stuck intents.
+func ListStuck(ctx context.Context, db store.DBTX) ([]Intent, error) {
+	return store.New(db).ListStuck(ctx, 100)
+}
+
+// Lock returns the intent with its row locked until the transaction ends.
+func Lock(ctx context.Context, db store.DBTX, intentID id.ID) (in Intent, found bool, err error) {
+	in, err = store.New(db).Lock(ctx, intentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return in, false, nil
+	}
+	return in, err == nil, err
+}
+
+// Fail ends an intent the Ledger never executed.
+func Fail(ctx context.Context, db store.DBTX, intentID id.ID, at time.Time) error {
+	return store.New(db).Fail(ctx, store.FailParams{IntentID: intentID, CompletedAt: pgtype.Timestamptz{Time: at, Valid: true}})
+}
+
 // Recover completes the intents of every active tenant that have been
 // pending for at least minAge. It goes on after a failure and returns the
-// number completed and the failures joined.
-func Recover(ctx context.Context, router *tenant.Router, c clock.Clock, minAge time.Duration, complete func(context.Context, Intent) error) (completed int, err error) {
+// number completed and the failures joined. An intent that has failed in
+// maxAttempts passes is stuck: Recover leaves it alone from then on.
+func Recover(ctx context.Context, router *tenant.Router, c clock.Clock, minAge time.Duration, maxAttempts int, complete func(context.Context, Intent) error) (completed int, err error) {
 	before := pgtype.Timestamptz{Time: c.Now().Add(-minAge), Valid: true}
 	var errs []error
 	for _, pool := range router.Pools() {
@@ -73,11 +98,27 @@ func Recover(ctx context.Context, router *tenant.Router, c clock.Clock, minAge t
 				return completed, err
 			}
 			for _, in := range pending {
-				if err := complete(ctx, in); err != nil {
-					errs = append(errs, err)
+				failure := complete(ctx, in)
+				if failure == nil {
+					completed++
 					continue
 				}
-				completed++
+				errs = append(errs, failure)
+				text := failure.Error()
+				var status string
+				err := router.InTx(ctx, func(tx pgx.Tx) (err error) {
+					status, err = store.New(tx).Failed(ctx, store.FailedParams{
+						IntentID: in.IntentID, LastError: &text, Max: int32(maxAttempts),
+					})
+					return err
+				})
+				switch {
+				case errors.Is(err, pgx.ErrNoRows): // completed by someone else since
+				case err != nil:
+					errs = append(errs, err)
+				case status == StatusStuck:
+					slog.WarnContext(ctx, "core: intent stuck", "intent_id", in.IntentID, "tenant_id", tenantID, "attempts", maxAttempts)
+				}
 			}
 		}
 	}

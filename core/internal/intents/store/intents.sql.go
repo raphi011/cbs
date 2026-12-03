@@ -13,7 +13,7 @@ import (
 )
 
 const byKey = `-- name: ByKey :one
-SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes FROM intents WHERE idempotency_key = $1
+SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes, attempts, last_error FROM intents WHERE idempotency_key = $1
 `
 
 func (q *Queries) ByKey(ctx context.Context, idempotencyKey string) (Intent, error) {
@@ -34,6 +34,8 @@ func (q *Queries) ByKey(ctx context.Context, idempotencyKey string) (Intent, err
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Executes,
+		&i.Attempts,
+		&i.LastError,
 	)
 	return i, err
 }
@@ -50,6 +52,41 @@ type DoneParams struct {
 func (q *Queries) Done(ctx context.Context, arg DoneParams) error {
 	_, err := q.db.Exec(ctx, done, arg.IntentID, arg.CompletedAt)
 	return err
+}
+
+const fail = `-- name: Fail :exec
+UPDATE intents SET status = 'failed', completed_at = $2 WHERE intent_id = $1
+`
+
+type FailParams struct {
+	IntentID    id.ID
+	CompletedAt pgtype.Timestamptz
+}
+
+func (q *Queries) Fail(ctx context.Context, arg FailParams) error {
+	_, err := q.db.Exec(ctx, fail, arg.IntentID, arg.CompletedAt)
+	return err
+}
+
+const failed = `-- name: Failed :one
+UPDATE intents SET attempts = attempts + 1, last_error = $1,
+    status = CASE WHEN attempts + 1 >= $2::integer THEN 'stuck' ELSE status END
+WHERE intent_id = $3 AND status = 'pending'
+RETURNING status
+`
+
+type FailedParams struct {
+	LastError *string
+	Max       int32
+	IntentID  id.ID
+}
+
+// One more failed recovery pass. The intent is stuck once it has had max.
+func (q *Queries) Failed(ctx context.Context, arg FailedParams) (string, error) {
+	row := q.db.QueryRow(ctx, failed, arg.LastError, arg.Max, arg.IntentID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const insert = `-- name: Insert :exec
@@ -92,7 +129,7 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 }
 
 const listPending = `-- name: ListPending :many
-SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
+SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes, attempts, last_error FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
 `
 
 func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz) ([]Intent, error) {
@@ -119,6 +156,8 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 			&i.CreatedAt,
 			&i.CompletedAt,
 			&i.Executes,
+			&i.Attempts,
+			&i.LastError,
 		); err != nil {
 			return nil, err
 		}
@@ -130,10 +169,79 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 	return items, nil
 }
 
+const listStuck = `-- name: ListStuck :many
+SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes, attempts, last_error FROM intents WHERE status = 'stuck' ORDER BY created_at, intent_id LIMIT $1
+`
+
+func (q *Queries) ListStuck(ctx context.Context, limit int32) ([]Intent, error) {
+	rows, err := q.db.Query(ctx, listStuck, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Intent
+	for rows.Next() {
+		var i Intent
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.IntentID,
+			&i.IdempotencyKey,
+			&i.CommandType,
+			&i.RequestHash,
+			&i.AccountID,
+			&i.LedgerRequest,
+			&i.Status,
+			&i.Actor,
+			&i.CorrelationID,
+			&i.Traceparent,
+			&i.CreatedAt,
+			&i.CompletedAt,
+			&i.Executes,
+			&i.Attempts,
+			&i.LastError,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lock = `-- name: Lock :one
+SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes, attempts, last_error FROM intents WHERE intent_id = $1 FOR UPDATE
+`
+
+func (q *Queries) Lock(ctx context.Context, intentID id.ID) (Intent, error) {
+	row := q.db.QueryRow(ctx, lock, intentID)
+	var i Intent
+	err := row.Scan(
+		&i.TenantID,
+		&i.IntentID,
+		&i.IdempotencyKey,
+		&i.CommandType,
+		&i.RequestHash,
+		&i.AccountID,
+		&i.LedgerRequest,
+		&i.Status,
+		&i.Actor,
+		&i.CorrelationID,
+		&i.Traceparent,
+		&i.CreatedAt,
+		&i.CompletedAt,
+		&i.Executes,
+		&i.Attempts,
+		&i.LastError,
+	)
+	return i, err
+}
+
 const pendingOn = `-- name: PendingOn :one
 SELECT EXISTS (
     SELECT 1 FROM intents
-    WHERE account_id = $1::uuid AND status = 'pending' AND executes = ANY($2::text[])
+    WHERE account_id = $1::uuid AND status IN ('pending', 'stuck') AND executes = ANY($2::text[])
 )
 `
 

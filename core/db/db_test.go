@@ -16,7 +16,7 @@ import (
 	"github.com/raphi011/cbs/platform/testdb"
 )
 
-// Every table except tenants and staff_roles has forced row-level security,
+// Every table except tenants, staff_roles and River's has forced row-level security,
 // and core_app can neither change nor delete a row of an append-only table.
 func TestSecurity(t *testing.T) {
 	ctx := context.Background()
@@ -29,7 +29,9 @@ func TestSecurity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"goose_db_version", "staff_roles", "tenants"}; !slices.Equal(open, want) {
+	// River's tables are bookkeeping across tenants, like goose's.
+	want := []string{"goose_db_version", "river_job", "river_leader", "river_notification", "river_queue", "staff_roles", "tenants"}
+	if !slices.Equal(open, want) {
 		t.Errorf("tables without forced row-level security: %v, want %v", open, want)
 	}
 

@@ -42,12 +42,18 @@ var may = map[string][]Role{
 	"SetPartyRole":         {Maker},
 	"CloseAccount":         {Maker},
 	"CompleteClosure":      {Maker},
+	"ResolveIntent":        {Maker},
+	"RetryJob":             {Maker},
+	"SetCalendarDay":       {Maker},
 	"Approve":              {Checker},
 	"Reject":               {Checker},
 	"GetAccount":           {Maker, Checker},
 	"GetBalance":           {Maker, Checker},
 	"ListTransactions":     {Maker, Checker},
 	"ListApprovals":        {Maker, Checker},
+	"ListStuckIntents":     {Maker, Checker},
+	"ListFailedJobs":       {Maker, Checker},
+	"ListCalendars":        {Maker, Checker},
 }
 
 // Allowed reports whether the role may call the operation.

@@ -38,3 +38,6 @@ UPDATE accounts SET block_debits = $2, block_credits = $3, credit_limit = $4 WHE
 
 -- name: Activate :execrows
 UPDATE accounts SET status = 'active' WHERE account_id = $1 AND status = 'pending';
+
+-- name: ListClosing :many
+SELECT account_id FROM accounts WHERE status = 'closing' ORDER BY account_id;

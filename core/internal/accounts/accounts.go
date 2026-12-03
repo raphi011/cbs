@@ -107,3 +107,8 @@ func SetConstraints(ctx context.Context, db store.DBTX, accountID id.ID, blockDe
 		AccountID: accountID, BlockDebits: blockDebits, BlockCredits: blockCredits, CreditLimit: creditLimit,
 	})
 }
+
+// ListClosing returns the accounts whose closure is approved and not completed.
+func ListClosing(ctx context.Context, db store.DBTX) ([]id.ID, error) {
+	return store.New(db).ListClosing(ctx)
+}

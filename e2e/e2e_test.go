@@ -13,9 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -27,6 +29,7 @@ import (
 	"github.com/raphi011/cbs/devstack"
 	ledgerapp "github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/ledgertest"
+	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/mtls"
@@ -39,6 +42,7 @@ var ctx = context.Background()
 type link struct {
 	http  *http.Client // presents Core's certificate
 	fault atomic.Value // "", loseRequest or loseResponse
+	only  atomic.Value // the one operation the fault hits; "": all
 }
 
 const (
@@ -48,6 +52,9 @@ const (
 
 func (l *link) Do(req *http.Request) (*http.Response, error) {
 	fault, _ := l.fault.Load().(string)
+	if only, _ := l.only.Load().(string); !strings.HasSuffix(req.URL.Path, "/"+only) && only != "" {
+		fault = ""
+	}
 	if fault == loseRequest {
 		return nil, errors.New(fault)
 	}
@@ -105,6 +112,7 @@ type env struct {
 	c         corev1connect.CoreServiceClient // as the maker
 	checker   corev1connect.CoreServiceClient
 	ledger    ledgerv1connect.LedgerServiceClient // straight to the Ledger, to check what Core did there
+	clock     *clock.Test                         // of both services
 	keys      int
 }
 
@@ -129,9 +137,10 @@ func tlsClient(t *testing.T, dir, name string) *http.Client {
 
 // newEnv starts a Ledger and a Core on fresh databases, with one tenant that
 // is bootstrapped and has the dev maker and checker as its staff. The Ledger serves over mutual TLS: Core may call what it
-// says it calls, the tests everything. Recovery runs only when a test calls
-// it.
-func newEnv(t *testing.T) *env {
+// says it calls, the tests everything. The scheduler is started and idle:
+// recovery, day close and closures run when a test calls them, unless
+// configure shortens the intervals.
+func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	t.Helper()
 	d := ledgertest.New(t)
 	dir := t.TempDir()
@@ -139,7 +148,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	ledgerTLS := mtls.DevFiles(dir, "ledger")
-	e := &env{t: t, tenant: d.NewTenant(t), link: &link{http: tlsClient(t, dir, "core")}}
+	e := &env{t: t, tenant: d.NewTenant(t), link: &link{http: tlsClient(t, dir, "core")}, clock: d.Clock}
 
 	keyFile := filepath.Join(dir, "root.key")
 	if err := os.WriteFile(keyFile, []byte(hex.EncodeToString(make([]byte, 32))), 0o600); err != nil {
@@ -157,10 +166,15 @@ func newEnv(t *testing.T) *env {
 	ledgerURL := "https://" + ledger.Addr()
 
 	database := coretest.New(t)
-	e.core, err = coreapp.New(ctx, coreapp.Config{
+	cfg := coreapp.Config{
 		DSN: coretest.DSN(database, "core_app"), Addr: "127.0.0.1:0", LedgerURL: ledgerURL,
 		LedgerHTTP: e.link, Clock: d.Clock, OIDCIssuer: devstack.Issuer, OIDCAudience: devstack.ClientID,
-	})
+		RecoveryInterval: time.Hour, DispatchInterval: time.Hour,
+	}
+	for _, fn := range configure {
+		fn(&cfg)
+	}
+	e.core, err = coreapp.New(ctx, cfg)
 	e.coreDB = database
 	if err != nil {
 		t.Fatal(err)

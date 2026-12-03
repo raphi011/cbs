@@ -9,12 +9,14 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	consoleapp "github.com/raphi011/cbs/console/app"
+	coreapp "github.com/raphi011/cbs/core/app"
 	"github.com/raphi011/cbs/devstack"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
@@ -27,9 +29,9 @@ type console struct {
 	http *http.Client // keeps the cookies, follows redirects
 }
 
-func newConsole(t *testing.T) *console {
+func newConsole(t *testing.T, configure ...func(*coreapp.Config)) *console {
 	t.Helper()
-	e := newEnv(t)
+	e := newEnv(t, configure...)
 	// Dex sends the browser back to one address, where `make run` listens.
 	// The test's console has that address as its URL and listens elsewhere;
 	// the test's browser knows where.
@@ -449,4 +451,91 @@ func TestConsoleLifecycle(t *testing.T) {
 	if status, _ := do("nonsense"); status != http.StatusNotFound {
 		t.Errorf("an unknown action: status %d", status)
 	}
+}
+
+// The operations page: the day-close status with a holiday set, a stuck
+// intent resolved, a failed job run again.
+func TestConsoleOperations(t *testing.T) {
+	c := newConsole(t, fast)
+	account := c.open()
+	cal := c.calendar()
+	want := func(what string, status int, page string, texts ...string) {
+		t.Helper()
+		for _, text := range texts {
+			if status != http.StatusOK || !strings.Contains(page, text) {
+				t.Fatalf("%s: status %d, no %q in the page:\n%s", what, status, text, page)
+			}
+		}
+	}
+	form := func(fields ...string) url.Values {
+		v := url.Values{"key": {c.meta().IdempotencyKey}}
+		for i := 0; i+1 < len(fields); i += 2 {
+			v.Set(fields[i], fields[i+1])
+		}
+		return v
+	}
+
+	status, _, page := c.send("/operations", nil)
+	want("the page", status, page, cal.CalendarId, "2026-01-15", "24:00 UTC", "Mon Tue Wed Thu Fri", "No stuck intents.", "No failed jobs.")
+	if strings.Contains(page, "overdue") {
+		t.Errorf("overdue before the cut-off:\n%s", page)
+	}
+	status, _, page = c.send("/operations/calendars/"+cal.CalendarId, form("day", "2026-01-16", "business", "no"))
+	want("a holiday", status, page, "Done: 2026-01-16 is not a business day.")
+	status, _, page = c.send("/operations/calendars/"+cal.CalendarId, form("day", "2026-01-15", "business", "yes"))
+	want("a day that is not ahead", status, page, "Not done: day_not_after_business_date", `class="failed"`)
+	if status, _, page := c.send("/operations/calendars/"+cal.CalendarId, form("day", "tomorrow")); status != http.StatusUnprocessableEntity || !strings.Contains(page, `class="failed"`) {
+		t.Errorf("a malformed day: status %d:\n%s", status, page)
+	}
+	if status, _, _ := c.send("/operations/nothing/1", form()); status != http.StatusNotFound {
+		t.Errorf("an unknown form: status %d", status)
+	}
+
+	// A stuck intent, resolved from the page.
+	c.link.fault.Store(loseRequest)
+	if code := codeOf(c.c.PostTransaction, c.post("DEPOSIT", account, "5")); code == 0 {
+		t.Fatal("deposit with the fault was answered")
+	}
+	in := c.stick()
+	_, _, page = c.send("/operations", nil)
+	want("the queue", http.StatusOK, page, in.IntentId, "PostTransaction", `href="/accounts/`+account+`"`, "Resolve")
+	// Core cannot ask the Ledger: the form comes back with its key.
+	resolve := form()
+	status, _, page = c.send("/operations/intents/"+in.IntentId, resolve)
+	if status != http.StatusBadGateway || !strings.Contains(page, resolve.Get("key")) {
+		t.Errorf("resolve without the Ledger: status %d:\n%s", status, page)
+	}
+	c.link.fault.Store("")
+	status, _, page = c.send("/operations/intents/"+in.IntentId, resolve)
+	want("resolve", status, page, "Failed: the Ledger never executed the command", "No stuck intents.")
+	status, _, page = c.send("/operations/intents/"+in.IntentId, form())
+	want("resolve again", status, page, "Not done: intent_not_stuck")
+	c.wantEntries(account)
+
+	// A failed day close, run again from the page.
+	c.link.fault.Store(loseRequest)
+	c.at("2026-01-16T00:00:00Z")
+	var jobs []*corev1.FailedJob
+	eventually(t, "a failed job", func() bool {
+		jobs = call(t, c.c.ListFailedJobs, &corev1.ListFailedJobsRequest{}).Jobs
+		return len(jobs) == 1
+	})
+	c.link.fault.Store("")
+	_, _, page = c.send("/operations", nil)
+	want("the failed job", http.StatusOK, page, "close 2026-01-15 of calendar "+cal.CalendarId, "Run again", "overdue")
+	// A checker reads the page and repairs nothing.
+	checker := c.browser(devstack.Checker)
+	job := "/operations/jobs/" + strconv.FormatInt(jobs[0].JobId, 10)
+	if status, _, page := checker.send("/operations", nil); status != http.StatusOK || !strings.Contains(page, "Run again") {
+		t.Errorf("the checker's page: status %d", status)
+	}
+	if status, _, _ := checker.send(job, form()); status != http.StatusForbidden {
+		t.Errorf("the checker running a job again: status %d", status)
+	}
+	status, _, page = c.send(job, form())
+	want("run again", status, page, "The job runs again.")
+	// Friday is the holiday set above: the books are on Monday.
+	eventually(t, "closed 2026-01-15", func() bool { return c.calendar().CurrentBusinessDate == "2026-01-19" })
+	_, _, page = c.send("/operations", nil)
+	want("after the repair", http.StatusOK, page, "2026-01-19", "No failed jobs.")
 }

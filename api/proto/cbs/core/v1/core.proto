@@ -22,6 +22,11 @@ import "google/protobuf/timestamp.proto";
 // Such a command checks the state, records an approval and answers with its
 // id; nothing else changes. Approve, by someone other than its maker,
 // executes it; Reject ends it.
+//
+// A command whose Ledger call keeps failing ends in the stuck-intent queue.
+// Until it is resolved there, sending it again answers unavailable; resolved
+// as failed, aborted: nothing was executed, and it can be sent as a new
+// command with a new key.
 service CoreService {
   rpc OpenAccount(OpenAccountRequest) returns (OpenAccountResponse);
   rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse);
@@ -35,6 +40,9 @@ service CoreService {
   rpc CompleteClosure(CompleteClosureRequest) returns (CompleteClosureResponse);
   rpc Approve(ApproveRequest) returns (ApproveResponse);
   rpc Reject(RejectRequest) returns (RejectResponse);
+  rpc ResolveIntent(ResolveIntentRequest) returns (ResolveIntentResponse);
+  rpc RetryJob(RetryJobRequest) returns (RetryJobResponse);
+  rpc SetCalendarDay(SetCalendarDayRequest) returns (SetCalendarDayResponse);
 
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -46,6 +54,15 @@ service CoreService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListStuckIntents(ListStuckIntentsRequest) returns (ListStuckIntentsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListFailedJobs(ListFailedJobsRequest) returns (ListFailedJobsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListCalendars(ListCalendarsRequest) returns (ListCalendarsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -332,4 +349,99 @@ message Entry {
 
 message ListTransactionsResponse {
   repeated Entry entries = 1; // newest first
+}
+
+// An intent: a command Core recorded and asked the Ledger to execute. It is
+// stuck when the recovery job gave up on the Ledger's answer.
+message StuckIntent {
+  string intent_id = 1;
+  string command_type = 2; // the caller's command, such as Approve
+  string executes = 3; // what the Ledger was asked for: the command type, or the approved one
+  string account_id = 4; // empty if the command names none
+  string actor = 5;
+  google.protobuf.Timestamp created_at = 6;
+  int32 attempts = 7; // failed recovery passes
+  string last_error = 8;
+}
+
+message ListStuckIntentsRequest {}
+
+message ListStuckIntentsResponse {
+  repeated StuckIntent intents = 1; // the oldest 100
+}
+
+// Resolves a stuck intent by asking the Ledger for the command of its key.
+// If the Ledger executed it, its answer becomes the command's outcome, as
+// if it had arrived in time. If the Ledger never saw it, the command has
+// failed and nothing is executed later. The Ledger is never sent the
+// command again, under this key or another.
+message ResolveIntentRequest {
+  CommandMeta meta = 1;
+  string intent_id = 2;
+}
+
+message ResolveIntentResponse {
+  string rejection_reason = 1; // intent_not_found, intent_not_stuck
+  string resolution = 2; // confirmed, failed
+}
+
+// A scheduled job of the tenant that failed on every attempt.
+message FailedJob {
+  int64 job_id = 1;
+  string kind = 2; // close_day, complete_closure
+  string calendar_id = 3; // of close_day
+  string business_date = 4; // of close_day
+  string account_id = 5; // of complete_closure
+  int32 attempts = 6;
+  google.protobuf.Timestamp failed_at = 7;
+  string error = 8; // of the last attempt
+}
+
+message ListFailedJobsRequest {}
+
+message ListFailedJobsResponse {
+  repeated FailedJob jobs = 1; // the oldest 100
+}
+
+// Runs a failed job again. A job is idempotent: one that had done its work
+// does nothing the second time.
+message RetryJobRequest {
+  CommandMeta meta = 1;
+  int64 job_id = 2;
+}
+
+message RetryJobResponse {
+  string rejection_reason = 1; // job_not_found
+}
+
+// A business calendar and the state of its day close. The scheduler closes
+// the current business date at the cut-off on that date.
+message Calendar {
+  string calendar_id = 1;
+  string cut_off = 2; // HH:MM in the zone, up to 24:00
+  string zone = 3; // IANA name
+  repeated int32 weekdays = 4; // business days, 1 is Monday
+  string current_business_date = 5;
+  google.protobuf.Timestamp closes_at = 6; // the cut-off of the current business date
+  bool overdue = 7; // closes_at has passed
+  google.protobuf.Timestamp closed_at = 8; // when the date before was closed; absent before the first close
+}
+
+message ListCalendarsRequest {}
+
+message ListCalendarsResponse {
+  repeated Calendar calendars = 1; // by calendar id
+}
+
+// Says whether one day is a business day of the calendar, whatever its
+// weekday: a holiday, or a weekend day that is worked.
+message SetCalendarDayRequest {
+  CommandMeta meta = 1;
+  string calendar_id = 2;
+  string day = 3; // YYYY-MM-DD, later than the current business date
+  bool business = 4;
+}
+
+message SetCalendarDayResponse {
+  string rejection_reason = 1; // calendar_not_found, day_not_after_business_date
 }

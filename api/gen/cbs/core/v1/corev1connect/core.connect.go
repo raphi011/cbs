@@ -66,6 +66,14 @@ const (
 	CoreServiceApproveProcedure = "/cbs.core.v1.CoreService/Approve"
 	// CoreServiceRejectProcedure is the fully-qualified name of the CoreService's Reject RPC.
 	CoreServiceRejectProcedure = "/cbs.core.v1.CoreService/Reject"
+	// CoreServiceResolveIntentProcedure is the fully-qualified name of the CoreService's ResolveIntent
+	// RPC.
+	CoreServiceResolveIntentProcedure = "/cbs.core.v1.CoreService/ResolveIntent"
+	// CoreServiceRetryJobProcedure is the fully-qualified name of the CoreService's RetryJob RPC.
+	CoreServiceRetryJobProcedure = "/cbs.core.v1.CoreService/RetryJob"
+	// CoreServiceSetCalendarDayProcedure is the fully-qualified name of the CoreService's
+	// SetCalendarDay RPC.
+	CoreServiceSetCalendarDayProcedure = "/cbs.core.v1.CoreService/SetCalendarDay"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
 	// CoreServiceGetBalanceProcedure is the fully-qualified name of the CoreService's GetBalance RPC.
@@ -76,6 +84,15 @@ const (
 	// CoreServiceListApprovalsProcedure is the fully-qualified name of the CoreService's ListApprovals
 	// RPC.
 	CoreServiceListApprovalsProcedure = "/cbs.core.v1.CoreService/ListApprovals"
+	// CoreServiceListStuckIntentsProcedure is the fully-qualified name of the CoreService's
+	// ListStuckIntents RPC.
+	CoreServiceListStuckIntentsProcedure = "/cbs.core.v1.CoreService/ListStuckIntents"
+	// CoreServiceListFailedJobsProcedure is the fully-qualified name of the CoreService's
+	// ListFailedJobs RPC.
+	CoreServiceListFailedJobsProcedure = "/cbs.core.v1.CoreService/ListFailedJobs"
+	// CoreServiceListCalendarsProcedure is the fully-qualified name of the CoreService's ListCalendars
+	// RPC.
+	CoreServiceListCalendarsProcedure = "/cbs.core.v1.CoreService/ListCalendars"
 )
 
 // CoreServiceClient is a client for the cbs.core.v1.CoreService service.
@@ -92,10 +109,16 @@ type CoreServiceClient interface {
 	CompleteClosure(context.Context, *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error)
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
 	Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error)
+	ResolveIntent(context.Context, *connect.Request[v1.ResolveIntentRequest]) (*connect.Response[v1.ResolveIntentResponse], error)
+	RetryJob(context.Context, *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error)
+	SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
 	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
+	ListStuckIntents(context.Context, *connect.Request[v1.ListStuckIntentsRequest]) (*connect.Response[v1.ListStuckIntentsResponse], error)
+	ListFailedJobs(context.Context, *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error)
+	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
 }
 
 // NewCoreServiceClient constructs a client for the cbs.core.v1.CoreService service. By default, it
@@ -181,6 +204,24 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("Reject")),
 			connect.WithClientOptions(opts...),
 		),
+		resolveIntent: connect.NewClient[v1.ResolveIntentRequest, v1.ResolveIntentResponse](
+			httpClient,
+			baseURL+CoreServiceResolveIntentProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ResolveIntent")),
+			connect.WithClientOptions(opts...),
+		),
+		retryJob: connect.NewClient[v1.RetryJobRequest, v1.RetryJobResponse](
+			httpClient,
+			baseURL+CoreServiceRetryJobProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("RetryJob")),
+			connect.WithClientOptions(opts...),
+		),
+		setCalendarDay: connect.NewClient[v1.SetCalendarDayRequest, v1.SetCalendarDayResponse](
+			httpClient,
+			baseURL+CoreServiceSetCalendarDayProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("SetCalendarDay")),
+			connect.WithClientOptions(opts...),
+		),
 		getAccount: connect.NewClient[v1.GetAccountRequest, v1.GetAccountResponse](
 			httpClient,
 			baseURL+CoreServiceGetAccountProcedure,
@@ -209,6 +250,27 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listStuckIntents: connect.NewClient[v1.ListStuckIntentsRequest, v1.ListStuckIntentsResponse](
+			httpClient,
+			baseURL+CoreServiceListStuckIntentsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListStuckIntents")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listFailedJobs: connect.NewClient[v1.ListFailedJobsRequest, v1.ListFailedJobsResponse](
+			httpClient,
+			baseURL+CoreServiceListFailedJobsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListFailedJobs")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listCalendars: connect.NewClient[v1.ListCalendarsRequest, v1.ListCalendarsResponse](
+			httpClient,
+			baseURL+CoreServiceListCalendarsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListCalendars")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -226,10 +288,16 @@ type coreServiceClient struct {
 	completeClosure      *connect.Client[v1.CompleteClosureRequest, v1.CompleteClosureResponse]
 	approve              *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
 	reject               *connect.Client[v1.RejectRequest, v1.RejectResponse]
+	resolveIntent        *connect.Client[v1.ResolveIntentRequest, v1.ResolveIntentResponse]
+	retryJob             *connect.Client[v1.RetryJobRequest, v1.RetryJobResponse]
+	setCalendarDay       *connect.Client[v1.SetCalendarDayRequest, v1.SetCalendarDayResponse]
 	getAccount           *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
 	getBalance           *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
 	listTransactions     *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
 	listApprovals        *connect.Client[v1.ListApprovalsRequest, v1.ListApprovalsResponse]
+	listStuckIntents     *connect.Client[v1.ListStuckIntentsRequest, v1.ListStuckIntentsResponse]
+	listFailedJobs       *connect.Client[v1.ListFailedJobsRequest, v1.ListFailedJobsResponse]
+	listCalendars        *connect.Client[v1.ListCalendarsRequest, v1.ListCalendarsResponse]
 }
 
 // OpenAccount calls cbs.core.v1.CoreService.OpenAccount.
@@ -292,6 +360,21 @@ func (c *coreServiceClient) Reject(ctx context.Context, req *connect.Request[v1.
 	return c.reject.CallUnary(ctx, req)
 }
 
+// ResolveIntent calls cbs.core.v1.CoreService.ResolveIntent.
+func (c *coreServiceClient) ResolveIntent(ctx context.Context, req *connect.Request[v1.ResolveIntentRequest]) (*connect.Response[v1.ResolveIntentResponse], error) {
+	return c.resolveIntent.CallUnary(ctx, req)
+}
+
+// RetryJob calls cbs.core.v1.CoreService.RetryJob.
+func (c *coreServiceClient) RetryJob(ctx context.Context, req *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error) {
+	return c.retryJob.CallUnary(ctx, req)
+}
+
+// SetCalendarDay calls cbs.core.v1.CoreService.SetCalendarDay.
+func (c *coreServiceClient) SetCalendarDay(ctx context.Context, req *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error) {
+	return c.setCalendarDay.CallUnary(ctx, req)
+}
+
 // GetAccount calls cbs.core.v1.CoreService.GetAccount.
 func (c *coreServiceClient) GetAccount(ctx context.Context, req *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return c.getAccount.CallUnary(ctx, req)
@@ -312,6 +395,21 @@ func (c *coreServiceClient) ListApprovals(ctx context.Context, req *connect.Requ
 	return c.listApprovals.CallUnary(ctx, req)
 }
 
+// ListStuckIntents calls cbs.core.v1.CoreService.ListStuckIntents.
+func (c *coreServiceClient) ListStuckIntents(ctx context.Context, req *connect.Request[v1.ListStuckIntentsRequest]) (*connect.Response[v1.ListStuckIntentsResponse], error) {
+	return c.listStuckIntents.CallUnary(ctx, req)
+}
+
+// ListFailedJobs calls cbs.core.v1.CoreService.ListFailedJobs.
+func (c *coreServiceClient) ListFailedJobs(ctx context.Context, req *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error) {
+	return c.listFailedJobs.CallUnary(ctx, req)
+}
+
+// ListCalendars calls cbs.core.v1.CoreService.ListCalendars.
+func (c *coreServiceClient) ListCalendars(ctx context.Context, req *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error) {
+	return c.listCalendars.CallUnary(ctx, req)
+}
+
 // CoreServiceHandler is an implementation of the cbs.core.v1.CoreService service.
 type CoreServiceHandler interface {
 	OpenAccount(context.Context, *connect.Request[v1.OpenAccountRequest]) (*connect.Response[v1.OpenAccountResponse], error)
@@ -326,10 +424,16 @@ type CoreServiceHandler interface {
 	CompleteClosure(context.Context, *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error)
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
 	Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error)
+	ResolveIntent(context.Context, *connect.Request[v1.ResolveIntentRequest]) (*connect.Response[v1.ResolveIntentResponse], error)
+	RetryJob(context.Context, *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error)
+	SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
 	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
+	ListStuckIntents(context.Context, *connect.Request[v1.ListStuckIntentsRequest]) (*connect.Response[v1.ListStuckIntentsResponse], error)
+	ListFailedJobs(context.Context, *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error)
+	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
 }
 
 // NewCoreServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -411,6 +515,24 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("Reject")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceResolveIntentHandler := connect.NewUnaryHandler(
+		CoreServiceResolveIntentProcedure,
+		svc.ResolveIntent,
+		connect.WithSchema(coreServiceMethods.ByName("ResolveIntent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceRetryJobHandler := connect.NewUnaryHandler(
+		CoreServiceRetryJobProcedure,
+		svc.RetryJob,
+		connect.WithSchema(coreServiceMethods.ByName("RetryJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceSetCalendarDayHandler := connect.NewUnaryHandler(
+		CoreServiceSetCalendarDayProcedure,
+		svc.SetCalendarDay,
+		connect.WithSchema(coreServiceMethods.ByName("SetCalendarDay")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceGetAccountHandler := connect.NewUnaryHandler(
 		CoreServiceGetAccountProcedure,
 		svc.GetAccount,
@@ -436,6 +558,27 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		CoreServiceListApprovalsProcedure,
 		svc.ListApprovals,
 		connect.WithSchema(coreServiceMethods.ByName("ListApprovals")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceListStuckIntentsHandler := connect.NewUnaryHandler(
+		CoreServiceListStuckIntentsProcedure,
+		svc.ListStuckIntents,
+		connect.WithSchema(coreServiceMethods.ByName("ListStuckIntents")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceListFailedJobsHandler := connect.NewUnaryHandler(
+		CoreServiceListFailedJobsProcedure,
+		svc.ListFailedJobs,
+		connect.WithSchema(coreServiceMethods.ByName("ListFailedJobs")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceListCalendarsHandler := connect.NewUnaryHandler(
+		CoreServiceListCalendarsProcedure,
+		svc.ListCalendars,
+		connect.WithSchema(coreServiceMethods.ByName("ListCalendars")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -465,6 +608,12 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceApproveHandler.ServeHTTP(w, r)
 		case CoreServiceRejectProcedure:
 			coreServiceRejectHandler.ServeHTTP(w, r)
+		case CoreServiceResolveIntentProcedure:
+			coreServiceResolveIntentHandler.ServeHTTP(w, r)
+		case CoreServiceRetryJobProcedure:
+			coreServiceRetryJobHandler.ServeHTTP(w, r)
+		case CoreServiceSetCalendarDayProcedure:
+			coreServiceSetCalendarDayHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
 		case CoreServiceGetBalanceProcedure:
@@ -473,6 +622,12 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceListTransactionsHandler.ServeHTTP(w, r)
 		case CoreServiceListApprovalsProcedure:
 			coreServiceListApprovalsHandler.ServeHTTP(w, r)
+		case CoreServiceListStuckIntentsProcedure:
+			coreServiceListStuckIntentsHandler.ServeHTTP(w, r)
+		case CoreServiceListFailedJobsProcedure:
+			coreServiceListFailedJobsHandler.ServeHTTP(w, r)
+		case CoreServiceListCalendarsProcedure:
+			coreServiceListCalendarsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -530,6 +685,18 @@ func (UnimplementedCoreServiceHandler) Reject(context.Context, *connect.Request[
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.Reject is not implemented"))
 }
 
+func (UnimplementedCoreServiceHandler) ResolveIntent(context.Context, *connect.Request[v1.ResolveIntentRequest]) (*connect.Response[v1.ResolveIntentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ResolveIntent is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) RetryJob(context.Context, *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.RetryJob is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetCalendarDay is not implemented"))
+}
+
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.GetAccount is not implemented"))
 }
@@ -544,4 +711,16 @@ func (UnimplementedCoreServiceHandler) ListTransactions(context.Context, *connec
 
 func (UnimplementedCoreServiceHandler) ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListApprovals is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListStuckIntents(context.Context, *connect.Request[v1.ListStuckIntentsRequest]) (*connect.Response[v1.ListStuckIntentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListStuckIntents is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListFailedJobs(context.Context, *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListFailedJobs is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListCalendars is not implemented"))
 }

@@ -148,6 +148,30 @@ func (q *Queries) InsertState(ctx context.Context, arg InsertStateParams) error 
 	return err
 }
 
+const listClosing = `-- name: ListClosing :many
+SELECT account_id FROM accounts WHERE status = 'closing' ORDER BY account_id
+`
+
+func (q *Queries) ListClosing(ctx context.Context) ([]id.ID, error) {
+	rows, err := q.db.Query(ctx, listClosing)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []id.ID
+	for rows.Next() {
+		var account_id id.ID
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAccount = `-- name: LockAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
        a.block_debits, a.block_credits, a.credit_limit,

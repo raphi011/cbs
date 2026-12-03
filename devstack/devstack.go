@@ -200,7 +200,7 @@ func Start(staff map[string]string) (s *Stack, err error) {
 	s.env = append(s.env, "LEDGER_FIELD_KEYS=demo:"+randomHex(),
 		"LEDGER_TLS_CA="+ledgerTLS.CA, "LEDGER_TLS_CERT="+ledgerTLS.Cert, "LEDGER_TLS_KEY="+ledgerTLS.Key,
 		// What Core calls, and nothing else.
-		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings",
+		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings,CloseDay,ListHolds,GetCommand",
 		"CORE_LEDGER_URL=https://"+ledgerAddr,
 		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key,
 		"CORE_OIDC_ISSUER="+Issuer, "CORE_OIDC_AUDIENCE="+ClientID, "CONSOLE_OIDC_CLIENT_SECRET="+ClientSecret)

@@ -2592,6 +2592,872 @@ func (x *ListTransactionsResponse) GetEntries() []*Entry {
 	return nil
 }
 
+// An intent: a command Core recorded and asked the Ledger to execute. It is
+// stuck when the recovery job gave up on the Ledger's answer.
+type StuckIntent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	IntentId      string                 `protobuf:"bytes,1,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	CommandType   string                 `protobuf:"bytes,2,opt,name=command_type,json=commandType,proto3" json:"command_type,omitempty"` // the caller's command, such as Approve
+	Executes      string                 `protobuf:"bytes,3,opt,name=executes,proto3" json:"executes,omitempty"`                          // what the Ledger was asked for: the command type, or the approved one
+	AccountId     string                 `protobuf:"bytes,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`       // empty if the command names none
+	Actor         string                 `protobuf:"bytes,5,opt,name=actor,proto3" json:"actor,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Attempts      int32                  `protobuf:"varint,7,opt,name=attempts,proto3" json:"attempts,omitempty"` // failed recovery passes
+	LastError     string                 `protobuf:"bytes,8,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StuckIntent) Reset() {
+	*x = StuckIntent{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StuckIntent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StuckIntent) ProtoMessage() {}
+
+func (x *StuckIntent) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StuckIntent.ProtoReflect.Descriptor instead.
+func (*StuckIntent) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *StuckIntent) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+func (x *StuckIntent) GetCommandType() string {
+	if x != nil {
+		return x.CommandType
+	}
+	return ""
+}
+
+func (x *StuckIntent) GetExecutes() string {
+	if x != nil {
+		return x.Executes
+	}
+	return ""
+}
+
+func (x *StuckIntent) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *StuckIntent) GetActor() string {
+	if x != nil {
+		return x.Actor
+	}
+	return ""
+}
+
+func (x *StuckIntent) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *StuckIntent) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *StuckIntent) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+type ListStuckIntentsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStuckIntentsRequest) Reset() {
+	*x = ListStuckIntentsRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStuckIntentsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStuckIntentsRequest) ProtoMessage() {}
+
+func (x *ListStuckIntentsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStuckIntentsRequest.ProtoReflect.Descriptor instead.
+func (*ListStuckIntentsRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{40}
+}
+
+type ListStuckIntentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Intents       []*StuckIntent         `protobuf:"bytes,1,rep,name=intents,proto3" json:"intents,omitempty"` // the oldest 100
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStuckIntentsResponse) Reset() {
+	*x = ListStuckIntentsResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStuckIntentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStuckIntentsResponse) ProtoMessage() {}
+
+func (x *ListStuckIntentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStuckIntentsResponse.ProtoReflect.Descriptor instead.
+func (*ListStuckIntentsResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListStuckIntentsResponse) GetIntents() []*StuckIntent {
+	if x != nil {
+		return x.Intents
+	}
+	return nil
+}
+
+// Resolves a stuck intent by asking the Ledger for the command of its key.
+// If the Ledger executed it, its answer becomes the command's outcome, as
+// if it had arrived in time. If the Ledger never saw it, the command has
+// failed and nothing is executed later. The Ledger is never sent the
+// command again, under this key or another.
+type ResolveIntentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	IntentId      string                 `protobuf:"bytes,2,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveIntentRequest) Reset() {
+	*x = ResolveIntentRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveIntentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveIntentRequest) ProtoMessage() {}
+
+func (x *ResolveIntentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveIntentRequest.ProtoReflect.Descriptor instead.
+func (*ResolveIntentRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ResolveIntentRequest) GetMeta() *CommandMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *ResolveIntentRequest) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+type ResolveIntentResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // intent_not_found, intent_not_stuck
+	Resolution      string                 `protobuf:"bytes,2,opt,name=resolution,proto3" json:"resolution,omitempty"`                                  // confirmed, failed
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ResolveIntentResponse) Reset() {
+	*x = ResolveIntentResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveIntentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveIntentResponse) ProtoMessage() {}
+
+func (x *ResolveIntentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveIntentResponse.ProtoReflect.Descriptor instead.
+func (*ResolveIntentResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ResolveIntentResponse) GetRejectionReason() string {
+	if x != nil {
+		return x.RejectionReason
+	}
+	return ""
+}
+
+func (x *ResolveIntentResponse) GetResolution() string {
+	if x != nil {
+		return x.Resolution
+	}
+	return ""
+}
+
+// A scheduled job of the tenant that failed on every attempt.
+type FailedJob struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         int64                  `protobuf:"varint,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`                                     // close_day, complete_closure
+	CalendarId    string                 `protobuf:"bytes,3,opt,name=calendar_id,json=calendarId,proto3" json:"calendar_id,omitempty"`       // of close_day
+	BusinessDate  string                 `protobuf:"bytes,4,opt,name=business_date,json=businessDate,proto3" json:"business_date,omitempty"` // of close_day
+	AccountId     string                 `protobuf:"bytes,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`          // of complete_closure
+	Attempts      int32                  `protobuf:"varint,6,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	FailedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=failed_at,json=failedAt,proto3" json:"failed_at,omitempty"`
+	Error         string                 `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"` // of the last attempt
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FailedJob) Reset() {
+	*x = FailedJob{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FailedJob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FailedJob) ProtoMessage() {}
+
+func (x *FailedJob) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FailedJob.ProtoReflect.Descriptor instead.
+func (*FailedJob) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *FailedJob) GetJobId() int64 {
+	if x != nil {
+		return x.JobId
+	}
+	return 0
+}
+
+func (x *FailedJob) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *FailedJob) GetCalendarId() string {
+	if x != nil {
+		return x.CalendarId
+	}
+	return ""
+}
+
+func (x *FailedJob) GetBusinessDate() string {
+	if x != nil {
+		return x.BusinessDate
+	}
+	return ""
+}
+
+func (x *FailedJob) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *FailedJob) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *FailedJob) GetFailedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FailedAt
+	}
+	return nil
+}
+
+func (x *FailedJob) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type ListFailedJobsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFailedJobsRequest) Reset() {
+	*x = ListFailedJobsRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFailedJobsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFailedJobsRequest) ProtoMessage() {}
+
+func (x *ListFailedJobsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFailedJobsRequest.ProtoReflect.Descriptor instead.
+func (*ListFailedJobsRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{45}
+}
+
+type ListFailedJobsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Jobs          []*FailedJob           `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"` // the oldest 100
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFailedJobsResponse) Reset() {
+	*x = ListFailedJobsResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFailedJobsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFailedJobsResponse) ProtoMessage() {}
+
+func (x *ListFailedJobsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFailedJobsResponse.ProtoReflect.Descriptor instead.
+func (*ListFailedJobsResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ListFailedJobsResponse) GetJobs() []*FailedJob {
+	if x != nil {
+		return x.Jobs
+	}
+	return nil
+}
+
+// Runs a failed job again. A job is idempotent: one that had done its work
+// does nothing the second time.
+type RetryJobRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	JobId         int64                  `protobuf:"varint,2,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetryJobRequest) Reset() {
+	*x = RetryJobRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetryJobRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetryJobRequest) ProtoMessage() {}
+
+func (x *RetryJobRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetryJobRequest.ProtoReflect.Descriptor instead.
+func (*RetryJobRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *RetryJobRequest) GetMeta() *CommandMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *RetryJobRequest) GetJobId() int64 {
+	if x != nil {
+		return x.JobId
+	}
+	return 0
+}
+
+type RetryJobResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // job_not_found
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RetryJobResponse) Reset() {
+	*x = RetryJobResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetryJobResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetryJobResponse) ProtoMessage() {}
+
+func (x *RetryJobResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetryJobResponse.ProtoReflect.Descriptor instead.
+func (*RetryJobResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *RetryJobResponse) GetRejectionReason() string {
+	if x != nil {
+		return x.RejectionReason
+	}
+	return ""
+}
+
+// A business calendar and the state of its day close. The scheduler closes
+// the current business date at the cut-off on that date.
+type Calendar struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	CalendarId          string                 `protobuf:"bytes,1,opt,name=calendar_id,json=calendarId,proto3" json:"calendar_id,omitempty"`
+	CutOff              string                 `protobuf:"bytes,2,opt,name=cut_off,json=cutOff,proto3" json:"cut_off,omitempty"` // HH:MM in the zone, up to 24:00
+	Zone                string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`                   // IANA name
+	Weekdays            []int32                `protobuf:"varint,4,rep,packed,name=weekdays,proto3" json:"weekdays,omitempty"`   // business days, 1 is Monday
+	CurrentBusinessDate string                 `protobuf:"bytes,5,opt,name=current_business_date,json=currentBusinessDate,proto3" json:"current_business_date,omitempty"`
+	ClosesAt            *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=closes_at,json=closesAt,proto3" json:"closes_at,omitempty"` // the cut-off of the current business date
+	Overdue             bool                   `protobuf:"varint,7,opt,name=overdue,proto3" json:"overdue,omitempty"`                  // closes_at has passed
+	ClosedAt            *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"` // when the date before was closed; absent before the first close
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *Calendar) Reset() {
+	*x = Calendar{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Calendar) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Calendar) ProtoMessage() {}
+
+func (x *Calendar) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Calendar.ProtoReflect.Descriptor instead.
+func (*Calendar) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *Calendar) GetCalendarId() string {
+	if x != nil {
+		return x.CalendarId
+	}
+	return ""
+}
+
+func (x *Calendar) GetCutOff() string {
+	if x != nil {
+		return x.CutOff
+	}
+	return ""
+}
+
+func (x *Calendar) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
+}
+
+func (x *Calendar) GetWeekdays() []int32 {
+	if x != nil {
+		return x.Weekdays
+	}
+	return nil
+}
+
+func (x *Calendar) GetCurrentBusinessDate() string {
+	if x != nil {
+		return x.CurrentBusinessDate
+	}
+	return ""
+}
+
+func (x *Calendar) GetClosesAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClosesAt
+	}
+	return nil
+}
+
+func (x *Calendar) GetOverdue() bool {
+	if x != nil {
+		return x.Overdue
+	}
+	return false
+}
+
+func (x *Calendar) GetClosedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClosedAt
+	}
+	return nil
+}
+
+type ListCalendarsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCalendarsRequest) Reset() {
+	*x = ListCalendarsRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCalendarsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCalendarsRequest) ProtoMessage() {}
+
+func (x *ListCalendarsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCalendarsRequest.ProtoReflect.Descriptor instead.
+func (*ListCalendarsRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{50}
+}
+
+type ListCalendarsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Calendars     []*Calendar            `protobuf:"bytes,1,rep,name=calendars,proto3" json:"calendars,omitempty"` // by calendar id
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCalendarsResponse) Reset() {
+	*x = ListCalendarsResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCalendarsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCalendarsResponse) ProtoMessage() {}
+
+func (x *ListCalendarsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCalendarsResponse.ProtoReflect.Descriptor instead.
+func (*ListCalendarsResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *ListCalendarsResponse) GetCalendars() []*Calendar {
+	if x != nil {
+		return x.Calendars
+	}
+	return nil
+}
+
+// Says whether one day is a business day of the calendar, whatever its
+// weekday: a holiday, or a weekend day that is worked.
+type SetCalendarDayRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	CalendarId    string                 `protobuf:"bytes,2,opt,name=calendar_id,json=calendarId,proto3" json:"calendar_id,omitempty"`
+	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"` // YYYY-MM-DD, later than the current business date
+	Business      bool                   `protobuf:"varint,4,opt,name=business,proto3" json:"business,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetCalendarDayRequest) Reset() {
+	*x = SetCalendarDayRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetCalendarDayRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetCalendarDayRequest) ProtoMessage() {}
+
+func (x *SetCalendarDayRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetCalendarDayRequest.ProtoReflect.Descriptor instead.
+func (*SetCalendarDayRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *SetCalendarDayRequest) GetMeta() *CommandMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *SetCalendarDayRequest) GetCalendarId() string {
+	if x != nil {
+		return x.CalendarId
+	}
+	return ""
+}
+
+func (x *SetCalendarDayRequest) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *SetCalendarDayRequest) GetBusiness() bool {
+	if x != nil {
+		return x.Business
+	}
+	return false
+}
+
+type SetCalendarDayResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // calendar_not_found, day_not_after_business_date
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SetCalendarDayResponse) Reset() {
+	*x = SetCalendarDayResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetCalendarDayResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetCalendarDayResponse) ProtoMessage() {}
+
+func (x *SetCalendarDayResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetCalendarDayResponse.ProtoReflect.Descriptor instead.
+func (*SetCalendarDayResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *SetCalendarDayResponse) GetRejectionReason() string {
+	if x != nil {
+		return x.RejectionReason
+	}
+	return ""
+}
+
 var File_cbs_core_v1_core_proto protoreflect.FileDescriptor
 
 const file_cbs_core_v1_core_proto_rawDesc = "" +
@@ -2781,7 +3647,70 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"value_date\x18\a \x01(\tR\tvalueDate\x12#\n" +
 	"\rbalance_after\x18\b \x01(\tR\fbalanceAfter\"H\n" +
 	"\x18ListTransactionsResponse\x12,\n" +
-	"\aentries\x18\x01 \x03(\v2\x12.cbs.core.v1.EntryR\aentries*Q\n" +
+	"\aentries\x18\x01 \x03(\v2\x12.cbs.core.v1.EntryR\aentries\"\x94\x02\n" +
+	"\vStuckIntent\x12\x1b\n" +
+	"\tintent_id\x18\x01 \x01(\tR\bintentId\x12!\n" +
+	"\fcommand_type\x18\x02 \x01(\tR\vcommandType\x12\x1a\n" +
+	"\bexecutes\x18\x03 \x01(\tR\bexecutes\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x04 \x01(\tR\taccountId\x12\x14\n" +
+	"\x05actor\x18\x05 \x01(\tR\x05actor\x129\n" +
+	"\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1a\n" +
+	"\battempts\x18\a \x01(\x05R\battempts\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\b \x01(\tR\tlastError\"\x19\n" +
+	"\x17ListStuckIntentsRequest\"N\n" +
+	"\x18ListStuckIntentsResponse\x122\n" +
+	"\aintents\x18\x01 \x03(\v2\x18.cbs.core.v1.StuckIntentR\aintents\"a\n" +
+	"\x14ResolveIntentRequest\x12,\n" +
+	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12\x1b\n" +
+	"\tintent_id\x18\x02 \x01(\tR\bintentId\"b\n" +
+	"\x15ResolveIntentResponse\x12)\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1e\n" +
+	"\n" +
+	"resolution\x18\x02 \x01(\tR\n" +
+	"resolution\"\x86\x02\n" +
+	"\tFailedJob\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\x03R\x05jobId\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
+	"\vcalendar_id\x18\x03 \x01(\tR\n" +
+	"calendarId\x12#\n" +
+	"\rbusiness_date\x18\x04 \x01(\tR\fbusinessDate\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x05 \x01(\tR\taccountId\x12\x1a\n" +
+	"\battempts\x18\x06 \x01(\x05R\battempts\x127\n" +
+	"\tfailed_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bfailedAt\x12\x14\n" +
+	"\x05error\x18\b \x01(\tR\x05error\"\x17\n" +
+	"\x15ListFailedJobsRequest\"D\n" +
+	"\x16ListFailedJobsResponse\x12*\n" +
+	"\x04jobs\x18\x01 \x03(\v2\x16.cbs.core.v1.FailedJobR\x04jobs\"V\n" +
+	"\x0fRetryJobRequest\x12,\n" +
+	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12\x15\n" +
+	"\x06job_id\x18\x02 \x01(\x03R\x05jobId\"=\n" +
+	"\x10RetryJobResponse\x12)\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xb4\x02\n" +
+	"\bCalendar\x12\x1f\n" +
+	"\vcalendar_id\x18\x01 \x01(\tR\n" +
+	"calendarId\x12\x17\n" +
+	"\acut_off\x18\x02 \x01(\tR\x06cutOff\x12\x12\n" +
+	"\x04zone\x18\x03 \x01(\tR\x04zone\x12\x1a\n" +
+	"\bweekdays\x18\x04 \x03(\x05R\bweekdays\x122\n" +
+	"\x15current_business_date\x18\x05 \x01(\tR\x13currentBusinessDate\x127\n" +
+	"\tcloses_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bclosesAt\x12\x18\n" +
+	"\aoverdue\x18\a \x01(\bR\aoverdue\x127\n" +
+	"\tclosed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bclosedAt\"\x16\n" +
+	"\x14ListCalendarsRequest\"L\n" +
+	"\x15ListCalendarsResponse\x123\n" +
+	"\tcalendars\x18\x01 \x03(\v2\x15.cbs.core.v1.CalendarR\tcalendars\"\x94\x01\n" +
+	"\x15SetCalendarDayRequest\x12,\n" +
+	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12\x1f\n" +
+	"\vcalendar_id\x18\x02 \x01(\tR\n" +
+	"calendarId\x12\x10\n" +
+	"\x03day\x18\x03 \x01(\tR\x03day\x12\x1a\n" +
+	"\bbusiness\x18\x04 \x01(\bR\bbusiness\"C\n" +
+	"\x16SetCalendarDayResponse\x12)\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason*Q\n" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDIRECTION_DEBIT\x10\x01\x12\x14\n" +
@@ -2795,7 +3724,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\vPartyStatus\x12\x1c\n" +
 	"\x18PARTY_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PARTY_STATUS_UNVERIFIED\x10\x01\x12\x19\n" +
-	"\x15PARTY_STATUS_VERIFIED\x10\x022\x95\v\n" +
+	"\x15PARTY_STATUS_VERIFIED\x10\x022\xb4\x0f\n" +
 	"\vCoreService\x12P\n" +
 	"\vOpenAccount\x12\x1f.cbs.core.v1.OpenAccountRequest\x1a .cbs.core.v1.OpenAccountResponse\x12\\\n" +
 	"\x0fPostTransaction\x12#.cbs.core.v1.PostTransactionRequest\x1a$.cbs.core.v1.PostTransactionResponse\x12Y\n" +
@@ -2808,13 +3737,19 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\fCloseAccount\x12 .cbs.core.v1.CloseAccountRequest\x1a!.cbs.core.v1.CloseAccountResponse\x12\\\n" +
 	"\x0fCompleteClosure\x12#.cbs.core.v1.CompleteClosureRequest\x1a$.cbs.core.v1.CompleteClosureResponse\x12D\n" +
 	"\aApprove\x12\x1b.cbs.core.v1.ApproveRequest\x1a\x1c.cbs.core.v1.ApproveResponse\x12A\n" +
-	"\x06Reject\x12\x1a.cbs.core.v1.RejectRequest\x1a\x1b.cbs.core.v1.RejectResponse\x12R\n" +
+	"\x06Reject\x12\x1a.cbs.core.v1.RejectRequest\x1a\x1b.cbs.core.v1.RejectResponse\x12V\n" +
+	"\rResolveIntent\x12!.cbs.core.v1.ResolveIntentRequest\x1a\".cbs.core.v1.ResolveIntentResponse\x12G\n" +
+	"\bRetryJob\x12\x1c.cbs.core.v1.RetryJobRequest\x1a\x1d.cbs.core.v1.RetryJobResponse\x12Y\n" +
+	"\x0eSetCalendarDay\x12\".cbs.core.v1.SetCalendarDayRequest\x1a#.cbs.core.v1.SetCalendarDayResponse\x12R\n" +
 	"\n" +
 	"GetAccount\x12\x1e.cbs.core.v1.GetAccountRequest\x1a\x1f.cbs.core.v1.GetAccountResponse\"\x03\x90\x02\x01\x12R\n" +
 	"\n" +
 	"GetBalance\x12\x1e.cbs.core.v1.GetBalanceRequest\x1a\x1f.cbs.core.v1.GetBalanceResponse\"\x03\x90\x02\x01\x12d\n" +
 	"\x10ListTransactions\x12$.cbs.core.v1.ListTransactionsRequest\x1a%.cbs.core.v1.ListTransactionsResponse\"\x03\x90\x02\x01\x12[\n" +
-	"\rListApprovals\x12!.cbs.core.v1.ListApprovalsRequest\x1a\".cbs.core.v1.ListApprovalsResponse\"\x03\x90\x02\x01B\x9e\x01\n" +
+	"\rListApprovals\x12!.cbs.core.v1.ListApprovalsRequest\x1a\".cbs.core.v1.ListApprovalsResponse\"\x03\x90\x02\x01\x12d\n" +
+	"\x10ListStuckIntents\x12$.cbs.core.v1.ListStuckIntentsRequest\x1a%.cbs.core.v1.ListStuckIntentsResponse\"\x03\x90\x02\x01\x12^\n" +
+	"\x0eListFailedJobs\x12\".cbs.core.v1.ListFailedJobsRequest\x1a#.cbs.core.v1.ListFailedJobsResponse\"\x03\x90\x02\x01\x12[\n" +
+	"\rListCalendars\x12!.cbs.core.v1.ListCalendarsRequest\x1a\".cbs.core.v1.ListCalendarsResponse\"\x03\x90\x02\x01B\x9e\x01\n" +
 	"\x0fcom.cbs.core.v1B\tCoreProtoP\x01Z2github.com/raphi011/cbs/api/gen/cbs/core/v1;corev1\xa2\x02\x03CCX\xaa\x02\vCbs.Core.V1\xca\x02\vCbs\\Core\\V1\xe2\x02\x17Cbs\\Core\\V1\\GPBMetadata\xea\x02\rCbs::Core::V1b\x06proto3"
 
 var (
@@ -2830,7 +3765,7 @@ func file_cbs_core_v1_core_proto_rawDescGZIP() []byte {
 }
 
 var file_cbs_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
 var file_cbs_core_v1_core_proto_goTypes = []any{
 	(Direction)(0),                       // 0: cbs.core.v1.Direction
 	(PartyRole)(0),                       // 1: cbs.core.v1.PartyRole
@@ -2874,7 +3809,22 @@ var file_cbs_core_v1_core_proto_goTypes = []any{
 	(*ListTransactionsRequest)(nil),      // 39: cbs.core.v1.ListTransactionsRequest
 	(*Entry)(nil),                        // 40: cbs.core.v1.Entry
 	(*ListTransactionsResponse)(nil),     // 41: cbs.core.v1.ListTransactionsResponse
-	(*timestamppb.Timestamp)(nil),        // 42: google.protobuf.Timestamp
+	(*StuckIntent)(nil),                  // 42: cbs.core.v1.StuckIntent
+	(*ListStuckIntentsRequest)(nil),      // 43: cbs.core.v1.ListStuckIntentsRequest
+	(*ListStuckIntentsResponse)(nil),     // 44: cbs.core.v1.ListStuckIntentsResponse
+	(*ResolveIntentRequest)(nil),         // 45: cbs.core.v1.ResolveIntentRequest
+	(*ResolveIntentResponse)(nil),        // 46: cbs.core.v1.ResolveIntentResponse
+	(*FailedJob)(nil),                    // 47: cbs.core.v1.FailedJob
+	(*ListFailedJobsRequest)(nil),        // 48: cbs.core.v1.ListFailedJobsRequest
+	(*ListFailedJobsResponse)(nil),       // 49: cbs.core.v1.ListFailedJobsResponse
+	(*RetryJobRequest)(nil),              // 50: cbs.core.v1.RetryJobRequest
+	(*RetryJobResponse)(nil),             // 51: cbs.core.v1.RetryJobResponse
+	(*Calendar)(nil),                     // 52: cbs.core.v1.Calendar
+	(*ListCalendarsRequest)(nil),         // 53: cbs.core.v1.ListCalendarsRequest
+	(*ListCalendarsResponse)(nil),        // 54: cbs.core.v1.ListCalendarsResponse
+	(*SetCalendarDayRequest)(nil),        // 55: cbs.core.v1.SetCalendarDayRequest
+	(*SetCalendarDayResponse)(nil),       // 56: cbs.core.v1.SetCalendarDayResponse
+	(*timestamppb.Timestamp)(nil),        // 57: google.protobuf.Timestamp
 }
 var file_cbs_core_v1_core_proto_depIdxs = []int32{
 	3,  // 0: cbs.core.v1.OpenAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
@@ -2897,59 +3847,81 @@ var file_cbs_core_v1_core_proto_depIdxs = []int32{
 	14, // 17: cbs.core.v1.PendingCommand.post_manual_adjustment:type_name -> cbs.core.v1.PostManualAdjustmentRequest
 	16, // 18: cbs.core.v1.PendingCommand.set_party_role:type_name -> cbs.core.v1.SetPartyRoleRequest
 	18, // 19: cbs.core.v1.PendingCommand.close_account:type_name -> cbs.core.v1.CloseAccountRequest
-	42, // 20: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
-	42, // 21: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
+	57, // 20: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
+	57, // 21: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
 	26, // 22: cbs.core.v1.Approval.command:type_name -> cbs.core.v1.PendingCommand
 	27, // 23: cbs.core.v1.ListApprovalsResponse.approvals:type_name -> cbs.core.v1.Approval
 	3,  // 24: cbs.core.v1.PostTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	42, // 25: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	57, // 25: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
 	32, // 26: cbs.core.v1.PostTransactionResponse.balance:type_name -> cbs.core.v1.Balance
-	42, // 27: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
+	57, // 27: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
 	34, // 28: cbs.core.v1.Account.parties:type_name -> cbs.core.v1.AccountParty
 	1,  // 29: cbs.core.v1.AccountParty.role:type_name -> cbs.core.v1.PartyRole
 	2,  // 30: cbs.core.v1.AccountParty.status:type_name -> cbs.core.v1.PartyStatus
 	33, // 31: cbs.core.v1.GetAccountResponse.account:type_name -> cbs.core.v1.Account
 	32, // 32: cbs.core.v1.GetBalanceResponse.balance:type_name -> cbs.core.v1.Balance
 	0,  // 33: cbs.core.v1.Entry.direction:type_name -> cbs.core.v1.Direction
-	42, // 34: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
+	57, // 34: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
 	40, // 35: cbs.core.v1.ListTransactionsResponse.entries:type_name -> cbs.core.v1.Entry
-	4,  // 36: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
-	30, // 37: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
-	6,  // 38: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
-	8,  // 39: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
-	10, // 40: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
-	12, // 41: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
-	14, // 42: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
-	16, // 43: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
-	18, // 44: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
-	20, // 45: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
-	22, // 46: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
-	24, // 47: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
-	35, // 48: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
-	37, // 49: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
-	39, // 50: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
-	28, // 51: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
-	5,  // 52: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
-	31, // 53: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
-	7,  // 54: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
-	9,  // 55: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
-	11, // 56: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
-	13, // 57: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
-	15, // 58: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
-	17, // 59: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
-	19, // 60: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
-	21, // 61: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
-	23, // 62: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
-	25, // 63: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
-	36, // 64: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
-	38, // 65: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
-	41, // 66: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
-	29, // 67: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
-	52, // [52:68] is the sub-list for method output_type
-	36, // [36:52] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	57, // 36: cbs.core.v1.StuckIntent.created_at:type_name -> google.protobuf.Timestamp
+	42, // 37: cbs.core.v1.ListStuckIntentsResponse.intents:type_name -> cbs.core.v1.StuckIntent
+	3,  // 38: cbs.core.v1.ResolveIntentRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	57, // 39: cbs.core.v1.FailedJob.failed_at:type_name -> google.protobuf.Timestamp
+	47, // 40: cbs.core.v1.ListFailedJobsResponse.jobs:type_name -> cbs.core.v1.FailedJob
+	3,  // 41: cbs.core.v1.RetryJobRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	57, // 42: cbs.core.v1.Calendar.closes_at:type_name -> google.protobuf.Timestamp
+	57, // 43: cbs.core.v1.Calendar.closed_at:type_name -> google.protobuf.Timestamp
+	52, // 44: cbs.core.v1.ListCalendarsResponse.calendars:type_name -> cbs.core.v1.Calendar
+	3,  // 45: cbs.core.v1.SetCalendarDayRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	4,  // 46: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
+	30, // 47: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
+	6,  // 48: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
+	8,  // 49: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
+	10, // 50: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
+	12, // 51: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
+	14, // 52: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
+	16, // 53: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
+	18, // 54: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
+	20, // 55: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
+	22, // 56: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
+	24, // 57: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
+	45, // 58: cbs.core.v1.CoreService.ResolveIntent:input_type -> cbs.core.v1.ResolveIntentRequest
+	50, // 59: cbs.core.v1.CoreService.RetryJob:input_type -> cbs.core.v1.RetryJobRequest
+	55, // 60: cbs.core.v1.CoreService.SetCalendarDay:input_type -> cbs.core.v1.SetCalendarDayRequest
+	35, // 61: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
+	37, // 62: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
+	39, // 63: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
+	28, // 64: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
+	43, // 65: cbs.core.v1.CoreService.ListStuckIntents:input_type -> cbs.core.v1.ListStuckIntentsRequest
+	48, // 66: cbs.core.v1.CoreService.ListFailedJobs:input_type -> cbs.core.v1.ListFailedJobsRequest
+	53, // 67: cbs.core.v1.CoreService.ListCalendars:input_type -> cbs.core.v1.ListCalendarsRequest
+	5,  // 68: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
+	31, // 69: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
+	7,  // 70: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
+	9,  // 71: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
+	11, // 72: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
+	13, // 73: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
+	15, // 74: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
+	17, // 75: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
+	19, // 76: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
+	21, // 77: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
+	23, // 78: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
+	25, // 79: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
+	46, // 80: cbs.core.v1.CoreService.ResolveIntent:output_type -> cbs.core.v1.ResolveIntentResponse
+	51, // 81: cbs.core.v1.CoreService.RetryJob:output_type -> cbs.core.v1.RetryJobResponse
+	56, // 82: cbs.core.v1.CoreService.SetCalendarDay:output_type -> cbs.core.v1.SetCalendarDayResponse
+	36, // 83: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
+	38, // 84: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
+	41, // 85: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
+	29, // 86: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
+	44, // 87: cbs.core.v1.CoreService.ListStuckIntents:output_type -> cbs.core.v1.ListStuckIntentsResponse
+	49, // 88: cbs.core.v1.CoreService.ListFailedJobs:output_type -> cbs.core.v1.ListFailedJobsResponse
+	54, // 89: cbs.core.v1.CoreService.ListCalendars:output_type -> cbs.core.v1.ListCalendarsResponse
+	68, // [68:90] is the sub-list for method output_type
+	46, // [46:68] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_cbs_core_v1_core_proto_init() }
@@ -2971,7 +3943,7 @@ func file_cbs_core_v1_core_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_core_v1_core_proto_rawDesc), len(file_cbs_core_v1_core_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   39,
+			NumMessages:   54,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

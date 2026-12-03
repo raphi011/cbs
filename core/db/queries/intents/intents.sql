@@ -15,5 +15,21 @@ SELECT * FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY cre
 -- name: PendingOn :one
 SELECT EXISTS (
     SELECT 1 FROM intents
-    WHERE account_id = sqlc.arg(account_id)::uuid AND status = 'pending' AND executes = ANY(sqlc.arg(executes)::text[])
+    WHERE account_id = sqlc.arg(account_id)::uuid AND status IN ('pending', 'stuck') AND executes = ANY(sqlc.arg(executes)::text[])
 );
+
+-- name: Failed :one
+-- One more failed recovery pass. The intent is stuck once it has had max.
+UPDATE intents SET attempts = attempts + 1, last_error = sqlc.arg(last_error),
+    status = CASE WHEN attempts + 1 >= sqlc.arg(max)::integer THEN 'stuck' ELSE status END
+WHERE intent_id = sqlc.arg(intent_id) AND status = 'pending'
+RETURNING status;
+
+-- name: ListStuck :many
+SELECT * FROM intents WHERE status = 'stuck' ORDER BY created_at, intent_id LIMIT $1;
+
+-- name: Lock :one
+SELECT * FROM intents WHERE intent_id = $1 FOR UPDATE;
+
+-- name: Fail :exec
+UPDATE intents SET status = 'failed', completed_at = $2 WHERE intent_id = $1;

@@ -26,6 +26,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
@@ -36,10 +37,18 @@ type Service struct {
 	router *tenant.Router
 	clock  clock.Clock
 	ledger ledgerv1connect.LedgerServiceClient
+	jobs   *scheduler.Queue
+	limits Limits
 }
 
-func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServiceClient) *Service {
-	return &Service{router: router, clock: c, ledger: ledger}
+// Limits bound the intent recovery.
+type Limits struct {
+	RecoveryAge      time.Duration // how long an intent is pending before recovery takes it
+	RecoveryAttempts int           // failed passes after which an intent is stuck
+}
+
+func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServiceClient, jobs *scheduler.Queue, limits Limits) *Service {
+	return &Service{router: router, clock: c, ledger: ledger, jobs: jobs, limits: limits}
 }
 
 // Handler returns the path and the HTTP handler of the CoreService.
@@ -65,9 +74,9 @@ func (s *Service) Handler(authenticate func(*http.Request) (authz.Staff, error),
 
 // Recover completes the intents that have been pending for at least minAge:
 // a command whose caller never saw the outcome, because Core or the Ledger
-// went away in between.
+// went away in between. One that fails in too many passes is stuck.
 func (s *Service) Recover(ctx context.Context, minAge time.Duration) (completed int, err error) {
-	return intents.Recover(ctx, s.router, s.clock, minAge, func(ctx context.Context, in intents.Intent) error {
+	return intents.Recover(ctx, s.router, s.clock, minAge, s.limits.RecoveryAttempts, func(ctx context.Context, in intents.Intent) error {
 		_, err := s.complete(ctx, in)
 		return err
 	})
@@ -114,24 +123,37 @@ const maxKeyLen = 255
 // Both steps work from the stored intent alone, so the recovery job can run
 // them without the original request.
 type kind struct {
-	// send repeats the stored Ledger request.
-	send func(ctx context.Context, ledger ledgerv1connect.LedgerServiceClient, request []byte) (proto.Message, error)
+	call
 	// apply records the answer in Core's tables and builds the response of
 	// the command. It runs in the transaction that writes the command log.
 	apply func(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (resp proto.Message, rejection string, err error)
 }
 
-func send[Req, Resp any](method func(ledgerv1connect.LedgerServiceClient, context.Context, *connect.Request[Req]) (*connect.Response[Resp], error)) func(context.Context, ledgerv1connect.LedgerServiceClient, []byte) (proto.Message, error) {
-	return func(ctx context.Context, ledger ledgerv1connect.LedgerServiceClient, request []byte) (proto.Message, error) {
-		req := new(Req)
-		if err := proto.Unmarshal(request, any(req).(proto.Message)); err != nil {
-			return nil, err
-		}
-		resp, err := method(ledger, ctx, connect.NewRequest(req))
-		if err != nil {
-			return nil, err
-		}
-		return any(resp.Msg).(proto.Message), nil
+// call is one operation of the Ledger, by its serialised forms.
+type call struct {
+	// send repeats the stored Ledger request.
+	send func(ctx context.Context, ledger ledgerv1connect.LedgerServiceClient, request []byte) (proto.Message, error)
+	// decode reads the answer as the Ledger stored it with the command.
+	decode func(response []byte) (proto.Message, error)
+}
+
+func send[Req, Resp any](method func(ledgerv1connect.LedgerServiceClient, context.Context, *connect.Request[Req]) (*connect.Response[Resp], error)) call {
+	return call{
+		send: func(ctx context.Context, ledger ledgerv1connect.LedgerServiceClient, request []byte) (proto.Message, error) {
+			req := new(Req)
+			if err := proto.Unmarshal(request, any(req).(proto.Message)); err != nil {
+				return nil, err
+			}
+			resp, err := method(ledger, ctx, connect.NewRequest(req))
+			if err != nil {
+				return nil, err
+			}
+			return any(resp.Msg).(proto.Message), nil
+		},
+		decode: func(response []byte) (proto.Message, error) {
+			resp := any(new(Resp)).(proto.Message)
+			return resp, proto.Unmarshal(response, resp)
+		},
 	}
 }
 
@@ -199,8 +221,16 @@ func (s *Service) run(
 		if in, found, err := intents.ByKey(ctx, tx, key); err != nil {
 			return err
 		} else if found {
-			if in.CommandType != commandType || !bytes.Equal(in.RequestHash, hash) {
+			switch {
+			case in.CommandType != commandType || !bytes.Equal(in.RequestHash, hash):
 				return used
+			case in.Status == intents.StatusStuck:
+				// Not sent again from here: it could execute long after it was asked.
+				return connect.NewError(connect.CodeUnavailable,
+					errors.New("the command is recorded but its outcome is not known; it waits for repair in the stuck-intent queue"))
+			case in.Status == intents.StatusFailed:
+				return connect.NewError(connect.CodeAborted,
+					errors.New("the command failed: the Ledger never executed it. Send it again as a new command"))
 			}
 			pending = &in
 			return nil
@@ -272,39 +302,47 @@ func (s *Service) complete(ctx context.Context, in intents.Intent) (response []b
 	if err != nil {
 		return nil, fmt.Errorf("intent %s: ledger: %w", in.IntentID, err)
 	}
-	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
-		if err := commandlog.Lock(ctx, tx, in.TenantID, in.IdempotencyKey); err != nil {
-			return err
-		}
-		// Someone else completed it in the meantime: a replay, or the
-		// recovery job.
-		if entry, found, err := commandlog.Get(ctx, tx, in.IdempotencyKey); err != nil || found {
-			response = entry.Response
-			return err
-		}
-		resp, rejection, err := k.apply(ctx, s, tx, in, answer)
-		if err != nil {
-			return err
-		}
-		if response, err = proto.Marshal(resp); err != nil {
-			return err
-		}
-		outcome := "accepted"
-		if rejection != "" {
-			outcome = "rejected"
-		}
-		err = commandlog.Insert(ctx, tx, commandlog.New{
-			TenantID: in.TenantID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType, RequestHash: in.RequestHash,
-			Outcome: outcome, RejectionReason: optional(rejection), Response: response, AccountID: in.AccountID,
-			IntentID: &in.IntentID, Actor: in.Actor, CorrelationID: in.CorrelationID, Traceparent: in.Traceparent,
-			ReceivedAt: in.CreatedAt,
-		})
-		if err != nil {
-			return err
-		}
-		return intents.Done(ctx, tx, in.IntentID, s.clock.Now())
+	err = s.router.InTx(ctx, func(tx pgx.Tx) (err error) {
+		response, err = s.record(ctx, tx, k, in, answer)
+		return err
 	})
 	return response, err
+}
+
+// record writes the outcome of an intent, given the Ledger's answer: what
+// the command changes in Core, the command log row and the intent as done.
+// It returns the stored response.
+func (s *Service) record(ctx context.Context, tx pgx.Tx, k kind, in intents.Intent, answer proto.Message) ([]byte, error) {
+	if err := commandlog.Lock(ctx, tx, in.TenantID, in.IdempotencyKey); err != nil {
+		return nil, err
+	}
+	// Someone else completed it in the meantime: a replay, or the
+	// recovery job.
+	if entry, found, err := commandlog.Get(ctx, tx, in.IdempotencyKey); err != nil || found {
+		return entry.Response, err
+	}
+	resp, rejection, err := k.apply(ctx, s, tx, in, answer)
+	if err != nil {
+		return nil, err
+	}
+	response, err := proto.Marshal(resp)
+	if err != nil {
+		return nil, err
+	}
+	outcome := "accepted"
+	if rejection != "" {
+		outcome = "rejected"
+	}
+	err = commandlog.Insert(ctx, tx, commandlog.New{
+		TenantID: in.TenantID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType, RequestHash: in.RequestHash,
+		Outcome: outcome, RejectionReason: optional(rejection), Response: response, AccountID: in.AccountID,
+		IntentID: &in.IntentID, Actor: in.Actor, CorrelationID: in.CorrelationID, Traceparent: in.Traceparent,
+		ReceivedAt: in.CreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return response, intents.Done(ctx, tx, in.IntentID, s.clock.Now())
 }
 
 // ledgerUnavailable answers a query the Ledger did not answer, without the

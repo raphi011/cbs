@@ -73,6 +73,7 @@ templ layout(title, user string) {
 					<a href="/"><strong>CBS console</strong></a>
 					if user != "" {
 						· <a href="/approvals">Approvals</a>
+						· <a href="/operations">Operations</a>
 					}
 				</span>
 				if user != "" {
@@ -184,6 +185,153 @@ templ approvalsPage(user string, approvals []*corev1.Approval, d decision) {
 				}
 			</table>
 		}
+	}
+}
+
+func weekdays(c *corev1.Calendar) string {
+	names := []string{"", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	out := ""
+	for _, d := range c.Weekdays {
+		out += " " + names[d]
+	}
+	return out
+}
+
+func subject(j *corev1.FailedJob) string {
+	if j.Kind == "close_day" {
+		return "close " + j.BusinessDate + " of calendar " + j.CalendarId
+	}
+	return "complete the closure of account " + j.AccountId
+}
+
+templ operationsPage(user string, calendars []*corev1.Calendar, intents []*corev1.StuckIntent, jobs []*corev1.FailedJob, p repair) {
+	@layout("Operations", user) {
+		<h2>Operations</h2>
+		if p.Outcome != "" {
+			<p role="status" class={ templ.KV("failed", p.Failed) }>{ p.Outcome }</p>
+		}
+		<section>
+			<h3>Day close</h3>
+			<p>The scheduler closes a calendar's business date at its cut-off on that date. A day can be made a holiday, or a business day, whatever its weekday.</p>
+			<table>
+				<tr>
+					<th>Calendar</th>
+					<th>Business date</th>
+					<th>Closes at</th>
+					<th>Cut-off</th>
+					<th>Business days</th>
+					<th>Last close</th>
+					<th>Set a day</th>
+				</tr>
+				for _, c := range calendars {
+					<tr>
+						<td class="id">{ c.CalendarId }</td>
+						<td>{ c.CurrentBusinessDate }</td>
+						<td>
+							{ timestamp(c.ClosesAt) }
+							if c.Overdue {
+								<strong>overdue</strong>
+							}
+						</td>
+						<td>{ c.CutOff } { c.Zone }</td>
+						<td>{ weekdays(c) }</td>
+						<td>
+							if c.ClosedAt != nil {
+								{ timestamp(c.ClosedAt) }
+							}
+						</td>
+						<td>
+							<form method="post" action={ templ.URL("/operations/calendars/" + c.CalendarId) } hx-disabled-elt="find button" hx-push-url="false">
+								<input type="hidden" name="key" value={ p.key("calendars", c.CalendarId) }/>
+								<input type="date" name="day" required/>
+								<select name="business">
+									<option value="no">holiday</option>
+									<option value="yes">business day</option>
+								</select>
+								<button>Set</button>
+							</form>
+						</td>
+					</tr>
+				}
+			</table>
+		</section>
+		<section>
+			<h3>Stuck intents</h3>
+			if len(intents) == 0 {
+				<p>No stuck intents.</p>
+			} else {
+				<p>Commands whose outcome at the Ledger is not known: the recovery job gave up. Resolving asks the Ledger. If it executed the command, the outcome is recorded; if it never saw it, the command has failed and can be entered again. The Ledger is not sent the command again.</p>
+				<table>
+					<tr>
+						<th>Command</th>
+						<th>Account</th>
+						<th>Actor</th>
+						<th>Created at</th>
+						<th class="num">Attempts</th>
+						<th>Last error</th>
+						<th>Intent</th>
+						<th></th>
+					</tr>
+					for _, in := range intents {
+						<tr>
+							<td>
+								{ in.CommandType }
+								if in.Executes != in.CommandType {
+									of { in.Executes }
+								}
+							</td>
+							<td class="id">
+								if in.AccountId != "" {
+									<a href={ templ.URL("/accounts/" + in.AccountId) }>{ in.AccountId }</a>
+								}
+							</td>
+							<td class="id">{ in.Actor }</td>
+							<td>{ timestamp(in.CreatedAt) }</td>
+							<td class="num">{ strconv.Itoa(int(in.Attempts)) }</td>
+							<td>{ in.LastError }</td>
+							<td class="id">{ in.IntentId }</td>
+							<td>
+								<form method="post" action={ templ.URL("/operations/intents/" + in.IntentId) } hx-disabled-elt="find button" hx-push-url="false">
+									<input type="hidden" name="key" value={ p.key("intents", in.IntentId) }/>
+									<button>Resolve</button>
+								</form>
+							</td>
+						</tr>
+					}
+				</table>
+			}
+		</section>
+		<section>
+			<h3>Failed jobs</h3>
+			if len(jobs) == 0 {
+				<p>No failed jobs.</p>
+			} else {
+				<p>Scheduled jobs that failed on every attempt. Fix the cause, then run the job again: one that had done its work does nothing the second time.</p>
+				<table>
+					<tr>
+						<th>Job</th>
+						<th class="num">Attempts</th>
+						<th>Failed at</th>
+						<th>Error</th>
+						<th></th>
+					</tr>
+					for _, j := range jobs {
+						<tr>
+							<td>{ subject(j) }</td>
+							<td class="num">{ strconv.Itoa(int(j.Attempts)) }</td>
+							<td>{ timestamp(j.FailedAt) }</td>
+							<td>{ j.Error }</td>
+							<td>
+								<form method="post" action={ templ.URL("/operations/jobs/" + strconv.FormatInt(j.JobId, 10)) } hx-disabled-elt="find button" hx-push-url="false">
+									<input type="hidden" name="key" value={ p.key("jobs", strconv.FormatInt(j.JobId, 10)) }/>
+									<button>Run again</button>
+								</form>
+							</td>
+						</tr>
+					}
+				</table>
+			}
+		</section>
 	}
 }
 
@@ -325,7 +473,7 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 		</section>
 		<section>
 			<h3>Closure</h3>
-			<p>An account that is closing takes manual adjustments only. It can be closed at a balance of zero with no holds.</p>
+			<p>An account that is closing takes manual adjustments only. The scheduler closes it once its balance is zero and it has no holds; completing it here does the same at once.</p>
 			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/close") } hx-disabled-elt="find button" hx-push-url="false">
 				<input type="hidden" name="key" value={ form.key("close") }/>
 				<button>Request closure</button>

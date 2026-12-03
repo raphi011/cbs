@@ -70,12 +70,18 @@ func TestAuthorisation(t *testing.T) {
 		"SetPartyRole":         {on + `, "partyId": "q", "role": "PARTY_ROLE_SIGNATORY"}`, true, false},
 		"CloseAccount":         {on + `}`, true, false},
 		"CompleteClosure":      {on + `}`, true, false},
+		"ResolveIntent":        {`{"meta": {"idempotencyKey": "KEY"}, "intentId": "` + account + `"}`, true, false},
+		"RetryJob":             {`{"meta": {"idempotencyKey": "KEY"}, "jobId": "1"}`, true, false},
+		"SetCalendarDay":       {`{"meta": {"idempotencyKey": "KEY"}, "calendarId": "` + account + `", "day": "2026-02-02"}`, true, false},
 		"Approve":              {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[0] + `"}`, false, true},
 		"Reject":               {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[1] + `"}`, false, true},
 		"GetAccount":           {`{"accountId": "` + account + `"}`, true, true},
 		"GetBalance":           {`{"accountId": "` + account + `"}`, true, true},
 		"ListTransactions":     {`{"accountId": "` + account + `"}`, true, true},
 		"ListApprovals":        {`{}`, true, true},
+		"ListStuckIntents":     {`{}`, true, true},
+		"ListFailedJobs":       {`{}`, true, true},
+		"ListCalendars":        {`{}`, true, true},
 	}
 	methods := corev1.File_cbs_core_v1_core_proto.Services().ByName("CoreService").Methods()
 	if methods.Len() != len(operations) {
@@ -144,7 +150,7 @@ func TestAuthorisation(t *testing.T) {
 	want := []command{
 		{"Approve", checker, 2}, {"BlockAccount", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
 		{"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
-		{"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
+		{"ResolveIntent", maker, 1}, {"RetryJob", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("command log: %v, want %v", got, want)
