@@ -4,7 +4,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,7 +11,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -150,27 +148,9 @@ func serve(ctx context.Context, args []string) error {
 	return errors.Join(err, shutdown(flush))
 }
 
-// parseFieldKeys reads LEDGER_FIELD_KEYS: id:hex pairs separated by commas,
-// the first being the key for new values. The dev form of a KeyProvider.
+// parseFieldKeys reads LEDGER_FIELD_KEYS, the dev form of a KeyProvider.
 func parseFieldKeys(s string) (fieldcrypt.Static, error) {
-	keys := fieldcrypt.Static{Keys: map[string][]byte{}}
-	if s == "" {
-		return keys, errors.New("LEDGER_FIELD_KEYS is not set")
-	}
-	for pair := range strings.SplitSeq(s, ",") {
-		keyID, hexKey, ok := strings.Cut(pair, ":")
-		key, err := hex.DecodeString(hexKey)
-		_, twice := keys.Keys[keyID]
-		// The key itself is never part of the message.
-		if !ok || keyID == "" || err != nil || len(key) != fieldcrypt.KeySize || twice {
-			return keys, fmt.Errorf("LEDGER_FIELD_KEYS: entry %d must be id:hex with a unique id and a %d-byte key", len(keys.Keys)+1, fieldcrypt.KeySize)
-		}
-		keys.Keys[keyID] = key
-		if keys.CurrentID == "" {
-			keys.CurrentID = keyID
-		}
-	}
-	return keys, nil
+	return fieldcrypt.ParseKeys("LEDGER_FIELD_KEYS", s)
 }
 
 func maintain(ctx context.Context, ownerDSN string, c clock.Clock) error {

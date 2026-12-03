@@ -130,10 +130,10 @@ func (s *service) CloseAccount(ctx context.Context, req *connect.Request[ledgerv
 }
 
 // holdOutcome fills the three response fields the hold commands share.
-func holdOutcome(res holds.Result, rejection *string, hold **ledgerv1.Hold, balance **ledgerv1.Balance) outcome {
+func holdOutcome(accountID id.ID, res holds.Result, rejection *string, hold **ledgerv1.Hold, balance **ledgerv1.Balance) outcome {
 	if res.Rejection != "" {
 		*rejection = res.Rejection
-		return outcome{rejection: res.Rejection}
+		return outcome{rejection: res.Rejection, rejectedBy: &accountID}
 	}
 	*hold, *balance = toHold(res.Hold, res.Open), toBalance(res.Balance)
 	return outcome{holdID: &res.Hold.HoldID}
@@ -179,7 +179,7 @@ func (s *service) CreateHold(ctx context.Context, req *connect.Request[ledgerv1.
 	err = s.run(ctx, req.Header(), m.GetMeta(), "CreateHold", hash, resp,
 		func(q *store.Queries, tenantID id.ID) (outcome, error) {
 			res, err := holds.Create(ctx, q, s.holdMeta(tenantID, req.Header(), m.GetMeta()), in)
-			return holdOutcome(res, &resp.RejectionReason, &resp.Hold, &resp.Balance), err
+			return holdOutcome(in.AccountID, res, &resp.RejectionReason, &resp.Hold, &resp.Balance), err
 		})
 	if err != nil {
 		return nil, err
@@ -213,7 +213,7 @@ func (s *service) AdjustHold(ctx context.Context, req *connect.Request[ledgerv1.
 	err = s.run(ctx, req.Header(), m.GetMeta(), "AdjustHold", hash, resp,
 		func(q *store.Queries, tenantID id.ID) (outcome, error) {
 			res, err := holds.Adjust(ctx, q, s.holdMeta(tenantID, req.Header(), m.GetMeta()), accountID, holdID, amount, minAvailable)
-			return holdOutcome(res, &resp.RejectionReason, &resp.Hold, &resp.Balance), err
+			return holdOutcome(accountID, res, &resp.RejectionReason, &resp.Hold, &resp.Balance), err
 		})
 	if err != nil {
 		return nil, err
@@ -235,7 +235,7 @@ func (s *service) ReleaseHold(ctx context.Context, req *connect.Request[ledgerv1
 	err = s.run(ctx, req.Header(), m.GetMeta(), "ReleaseHold", requestHash("ReleaseHold").ID(accountID).ID(holdID), resp,
 		func(q *store.Queries, tenantID id.ID) (outcome, error) {
 			res, err := holds.Release(ctx, q, s.holdMeta(tenantID, req.Header(), m.GetMeta()), accountID, holdID)
-			return holdOutcome(res, &resp.RejectionReason, &resp.Hold, &resp.Balance), err
+			return holdOutcome(accountID, res, &resp.RejectionReason, &resp.Hold, &resp.Balance), err
 		})
 	if err != nil {
 		return nil, err
@@ -293,7 +293,7 @@ func (s *service) CaptureHold(ctx context.Context, req *connect.Request[ledgerv1
 			}
 			if res.Rejection != "" {
 				resp.RejectionReason = res.Rejection
-				return outcome{rejection: res.Rejection}, nil
+				return outcome{rejection: res.Rejection, rejectedBy: res.RejectedBy}, nil
 			}
 			resp.TransactionId = res.TransactionID.String()
 			resp.BookedAt = timestamppb.New(res.BookedAt)

@@ -49,6 +49,17 @@ linters:
               desc: the console does not import a service
             - pkg: github.com/raphi011/cbs/api/gen/cbs/ledger
               desc: the console never talks to the Ledger
+        # The Gateway knows the other services by their contracts and their
+        # publications: it imports neither.
+        gateway:
+          files:
+            - "**/gateway/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/raphi011/cbs/ledger
+              desc: the gateway does not import a service
+            - pkg: github.com/raphi011/cbs/core
+              desc: the gateway does not import a service
         # Inside Core a module owns its tables: only the module imports its
         # store package. The others go through the module's functions.
         core-store-tenants:

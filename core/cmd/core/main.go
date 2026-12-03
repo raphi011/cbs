@@ -39,8 +39,9 @@ const usage = `usage: core <command>
                CORE_APP_DSN  connection string for core_app
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 
-  maintain   apply migrations and create the outbox's partitions for the
-             next 90 days. Run at deploy, and at least every month.
+  maintain   apply migrations, create the outbox's partitions for the next
+             90 days, and drop those older than 7 days once the relay has
+             published them. Run at deploy, and daily.
              Needs CORE_OWNER_DSN, a connection string for core_owner.
 
   admin bootstrap-tenant <tenant id>
@@ -126,7 +127,20 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		now := time.Now()
-		return db.EnsurePartitions(ctx, dsn, now, now.AddDate(0, 0, db.DaysAhead))
+		if err := db.EnsurePartitions(ctx, dsn, now, now.AddDate(0, 0, db.DaysAhead)); err != nil {
+			return err
+		}
+		// A relay that is behind keeps the old days and fails nothing here:
+		// its lag is the signal.
+		dropped, err := db.DropPartitions(ctx, dsn, now.AddDate(0, 0, -db.DaysKept), 30*time.Second)
+		if errors.Is(err, db.ErrNotPublished) {
+			slog.WarnContext(ctx, "outbox: old partitions kept", "reason", err)
+			return nil
+		}
+		if len(dropped) > 0 {
+			slog.InfoContext(ctx, "outbox: old partitions dropped", "count", len(dropped), "newest", dropped[len(dropped)-1])
+		}
+		return err
 	case len(args) >= 3 && args[0] == "admin" && args[1] == "bootstrap-tenant":
 		if err := flags.Parse(args[2:]); err != nil || flags.NArg() != 1 {
 			return cmp.Or(err, errors.New("bootstrap-tenant: want exactly one tenant id, after the flags"))

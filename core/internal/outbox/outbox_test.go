@@ -23,22 +23,6 @@ func activated(e *eventsv1.Event) {
 	e.Payload = &eventsv1.Event_AccountActivated{AccountActivated: &eventsv1.AccountActivated{AccountId: e.AggregateId}}
 }
 
-// Every payload of the envelope has a catalogue name, and no two share one.
-func TestTypes(t *testing.T) {
-	fields := (&eventsv1.Event{}).ProtoReflect().Descriptor().Oneofs().ByName("payload").Fields()
-	seen := map[string]bool{}
-	for i := range fields.Len() {
-		name := types[string(fields.Get(i).Name())]
-		if name == "" || seen[name] {
-			t.Errorf("payload %s has the type %q", fields.Get(i).Name(), name)
-		}
-		seen[name] = true
-	}
-	if len(types) != fields.Len() {
-		t.Errorf("%d types for %d payloads", len(types), fields.Len())
-	}
-}
-
 // Writers that race for one aggregate get the numbers 1 to n, each once,
 // and the stored event is the envelope with that number.
 func TestAppend(t *testing.T) {

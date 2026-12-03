@@ -108,6 +108,7 @@ type env struct {
 	feeTenant func(fee, option string)
 	setRole   func(email string, tenantID id.ID, role string)
 	coreDB    string // Core's database
+	ledgerDB  string
 	link      *link
 	core      *coreapp.App
 	c         corev1connect.CoreServiceClient // as the maker
@@ -149,7 +150,7 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 		t.Fatal(err)
 	}
 	ledgerTLS := mtls.DevFiles(dir, "ledger")
-	e := &env{t: t, tenant: d.NewTenant(t), link: &link{http: tlsClient(t, dir, "core")}, clock: d.Clock}
+	e := &env{t: t, tenant: d.NewTenant(t), link: &link{http: tlsClient(t, dir, "core")}, clock: d.Clock, ledgerDB: d.Name}
 
 	keyFile := filepath.Join(dir, "root.key")
 	if err := os.WriteFile(keyFile, []byte(hex.EncodeToString(make([]byte, 32))), 0o600); err != nil {

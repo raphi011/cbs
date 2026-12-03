@@ -13,7 +13,7 @@ import (
 )
 
 const getCommand = `-- name: GetCommand :one
-SELECT tenant_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id, rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at FROM commands WHERE idempotency_key = $1
+SELECT tenant_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id, rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at, account_id FROM commands WHERE idempotency_key = $1
 `
 
 func (q *Queries) GetCommand(ctx context.Context, idempotencyKey string) (Command, error) {
@@ -34,6 +34,7 @@ func (q *Queries) GetCommand(ctx context.Context, idempotencyKey string) (Comman
 		&i.CausationID,
 		&i.Traceparent,
 		&i.ReceivedAt,
+		&i.AccountID,
 	)
 	return i, err
 }
@@ -51,8 +52,8 @@ func (q *Queries) GetTenantStatus(ctx context.Context, tenantID id.ID) (string, 
 
 const insertCommand = `-- name: InsertCommand :exec
 INSERT INTO commands (tenant_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id,
-    rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at, account_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 `
 
 type InsertCommandParams struct {
@@ -70,6 +71,7 @@ type InsertCommandParams struct {
 	CausationID     *string
 	Traceparent     *string
 	ReceivedAt      pgtype.Timestamptz
+	AccountID       *id.ID
 }
 
 func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) error {
@@ -88,6 +90,7 @@ func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) er
 		arg.CausationID,
 		arg.Traceparent,
 		arg.ReceivedAt,
+		arg.AccountID,
 	)
 	return err
 }

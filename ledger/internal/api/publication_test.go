@@ -207,6 +207,14 @@ func TestLogicalDecoding(t *testing.T) {
 			t.Fatalf("transaction %d: commands rows %v, want one with a key not seen before", i, commands)
 		}
 		keys[commands[0]["idempotency_key"]] = true
+		// A rejection names the account it is about, and nothing else does.
+		by, isRejection := "", commands[0]["idempotency_key"] == rejected.Meta.IdempotencyKey
+		if isRejection {
+			by = b
+		}
+		if got := commands[0]["account_id"]; got != by {
+			t.Errorf("transaction %d: commands.account_id %q, want %q (rejection: %t)", i, got, by, isRejection)
+		}
 
 		transactions := d.of("public.transactions")
 		if len(transactions) == 0 {

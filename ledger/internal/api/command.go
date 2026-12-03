@@ -30,6 +30,7 @@ type outcome struct {
 	transactionID *id.ID
 	holdID        *id.ID
 	rejection     string // empty: accepted
+	rejectedBy    *id.ID // the account a rejection is about
 }
 
 // requestHash starts the canonical encoding of a command's payload: the
@@ -109,6 +110,7 @@ func (s *service) run(
 			CausationID:     optional(meta.GetCausationId()),
 			Traceparent:     optional(header.Get("Traceparent")),
 			ReceivedAt:      pgtype.Timestamptz{Time: s.clock.Now(), Valid: true},
+			AccountID:       out.rejectedBy,
 		})
 	})
 }
@@ -405,7 +407,7 @@ func (s *service) PostTransaction(ctx context.Context, req *connect.Request[ledg
 			}
 			if res.Rejection != "" {
 				resp.RejectionReason = res.Rejection
-				return outcome{rejection: res.Rejection}, nil
+				return outcome{rejection: res.Rejection, rejectedBy: res.RejectedBy}, nil
 			}
 			resp.TransactionId = res.TransactionID.String()
 			resp.BookedAt = timestamppb.New(res.BookedAt)
@@ -448,7 +450,7 @@ func (s *service) ReverseTransaction(ctx context.Context, req *connect.Request[l
 			}
 			if res.Rejection != "" {
 				resp.RejectionReason = res.Rejection
-				return outcome{rejection: res.Rejection}, nil
+				return outcome{rejection: res.Rejection, rejectedBy: res.RejectedBy}, nil
 			}
 			resp.TransactionId = res.TransactionID.String()
 			resp.BookedAt = timestamppb.New(res.BookedAt)

@@ -77,6 +77,7 @@ type Command struct {
 	CausationID     *string
 	Traceparent     *string
 	ReceivedAt      pgtype.Timestamptz
+	AccountID       *id.ID
 }
 
 type DayClose struct {

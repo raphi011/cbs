@@ -25,6 +25,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 )
@@ -33,7 +34,7 @@ import (
 const Version = 1
 
 // SaltSize is the size of a metadata field's salt.
-const SaltSize = 16
+const SaltSize = fieldcrypt.SaltSize
 
 type Hash = [sha256.Size]byte
 

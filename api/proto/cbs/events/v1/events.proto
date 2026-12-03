@@ -7,7 +7,12 @@ import "google/protobuf/timestamp.proto";
 // The public event contract: business facts in the past tense. An event is
 // committed in the database transaction of the change it describes and
 // published at least once; consumers deduplicate on event_id. Order holds
-// per aggregate, by sequence; there is no order across aggregates.
+// per message key on a topic: Core's events are keyed by aggregate_id, the
+// Ledger's by the ledger account id. There is no order across keys.
+//
+// A tenant has two topics. cbs.<tenant_id>.events has every event without
+// personal data; cbs.<tenant_id>.events.restricted has every event, with
+// the personal fields in clear. A message is a serialised Event.
 //
 // Within schema_version 1 this file only gains fields and payloads. How a
 // change that breaks a consumer is published is not decided yet.
@@ -21,17 +26,23 @@ message Event {
   string type = 2;
   int32 schema_version = 3;
   string tenant_id = 4;
-  // What the event is about, and the unit of ordering: an account, a
-  // calendar, or an intent that names no account.
+  // What the event is about: an account at Core, an account at the Ledger,
+  // a hold, a calendar, or an intent that names no account. Empty for a
+  // transaction.rejected that is about no account.
   string aggregate_id = 5;
-  // Counts the events of the aggregate from one publisher, from 1, without
-  // a gap.
+  // Core's events and the hold events count the events of the aggregate
+  // from 1 without a gap. transaction.posted, transaction.reversed and
+  // balance.changed carry the account's posting seq after the transaction:
+  // the events of one transaction share it, and it rises by the number of
+  // the transaction's postings to the account. transaction.rejected has 0.
   int64 sequence = 6;
   google.protobuf.Timestamp occurred_at = 7;
   string correlation_id = 8; // of the command that caused it; may be empty
-  string causation_id = 9; // the idempotency key of that command
+  // The idempotency key of that command at Core. Empty for a Ledger event
+  // that no Core command caused, such as an expired hold.
+  string causation_id = 9;
   string traceparent = 10; // W3C trace context of that command; may be empty
-  string actor = 11; // who did it: a member of staff, or core:scheduler
+  string actor = 11; // who did it: a member of staff, or a service such as core:scheduler or ledger:hold-expiry
 
   oneof payload {
     AccountOpened account_opened = 20; // account.opened
@@ -46,6 +57,18 @@ message Event {
     FeeWaived fee_waived = 29; // fee.waived
     BusinessDayClosed business_day_closed = 30; // business_day.closed
     CommandIntentStuck command_intent_stuck = 31; // command.intent_stuck
+
+    // The Ledger's events. account_id in them is the ledger account id,
+    // which account.opened gives as ledger_account_id.
+    TransactionPosted transaction_posted = 40; // transaction.posted
+    TransactionReversed transaction_reversed = 41; // transaction.reversed
+    TransactionRejected transaction_rejected = 42; // transaction.rejected
+    BalanceChanged balance_changed = 43; // balance.changed
+    HoldCreated hold_created = 44; // hold.created
+    HoldAdjusted hold_adjusted = 45; // hold.adjusted
+    HoldCaptured hold_captured = 46; // hold.captured
+    HoldReleased hold_released = 47; // hold.released
+    HoldExpired hold_expired = 48; // hold.expired
   }
 }
 
@@ -148,4 +171,117 @@ message CommandIntentStuck {
   string command_type = 2;
   string account_id = 3; // empty if the command names none
   int32 attempts = 4;
+}
+
+// A transaction was booked. There is one event per account it posts to,
+// each with the whole transaction; a consumer of several accounts
+// deduplicates on the transaction id.
+message TransactionPosted {
+  string account_id = 1; // the account this event is about
+  Transaction transaction = 2;
+}
+
+// A transaction was reversed: the reversal is booked. One event per account,
+// after the transaction.posted of the reversal.
+message TransactionReversed {
+  string account_id = 1;
+  string transaction_id = 2; // the transaction that was reversed
+  string reversal_transaction_id = 3;
+}
+
+// The Ledger refused a command that would have booked a transaction or
+// changed a hold. Nothing was booked.
+message TransactionRejected {
+  string account_id = 1; // the account the reason is about; may be empty
+  string command_type = 2; // PostTransaction, ReverseTransaction, CreateHold, AdjustHold, CaptureHold, ReleaseHold
+  string reason = 3; // such as insufficient_funds, debits_blocked, account_closed
+}
+
+// The balance of an account after a transaction. Derived from
+// transaction.posted, for consumers that want the balance alone.
+message BalanceChanged {
+  string account_id = 1;
+  string transaction_id = 2;
+  Balance balance = 3;
+}
+
+message HoldCreated {
+  Hold hold = 1;
+  Balance balance = 2;
+}
+
+// The amount of the hold was set anew.
+message HoldAdjusted {
+  Hold hold = 1;
+  Balance balance = 2;
+}
+
+// A part or all of the hold was booked. hold.amount is what stays held; a
+// rest that is given back has hold.released next.
+message HoldCaptured {
+  Hold hold = 1;
+  Balance balance = 2;
+  string transaction_id = 3;
+}
+
+message HoldReleased {
+  Hold hold = 1;
+  Balance balance = 2;
+}
+
+message HoldExpired {
+  Hold hold = 1;
+  Balance balance = 2;
+}
+
+message Transaction {
+  string transaction_id = 1;
+  string type_code = 2;
+  string reverses_transaction_id = 3; // set on a reversal
+  string hold_id = 4; // set on a capture
+  google.protobuf.Timestamp booked_at = 5;
+  repeated Posting postings = 6; // all of them, by account and seq
+  repeated Balance balances = 7; // of every account posted to, after the transaction
+  map<string, string> metadata = 8; // the fields that are not personal data
+  // The personal fields, such as a counterparty name or a reference text.
+  // On the restricted topic only.
+  map<string, string> personal_metadata = 9;
+}
+
+message Posting {
+  string account_id = 1;
+  int64 seq = 2; // per account, from 1, without a gap
+  string entity_id = 3;
+  string asset_id = 4;
+  string direction = 5; // debit or credit
+  string amount = 6;
+  string business_date = 7; // YYYY-MM-DD
+  string value_date = 8; // YYYY-MM-DD
+  string balance_after = 9; // booked, after this posting
+}
+
+// A balance is credits minus debits, signed.
+// available = booked - pending_debit - reserved + credit_limit.
+message Balance {
+  string account_id = 1;
+  string booked = 2;
+  string pending_debit = 3;
+  string reserved = 4;
+  string credit_limit = 5;
+  string available = 6;
+  int64 last_seq = 7; // the seq of the account's newest posting
+}
+
+// A hold as it is after the event.
+message Hold {
+  string hold_id = 1;
+  string account_id = 2;
+  string entity_id = 3;
+  string asset_id = 4;
+  string kind = 5; // authorisation, earmark, seizure, collateral
+  string amount = 6; // held after the event; 0 once released, expired or captured whole
+  google.protobuf.Timestamp expires_at = 7; // authorisation only; absent: never
+  optional int32 rank = 8;
+  string reason = 9;
+  string external_ref = 10;
 }

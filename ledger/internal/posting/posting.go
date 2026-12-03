@@ -90,6 +90,7 @@ type Capture struct {
 
 type Result struct {
 	Rejection     string // empty when the transaction was booked
+	RejectedBy    *id.ID // the account the rejection is about, if it is about one
 	TransactionID id.ID
 	BookedAt      time.Time
 	Postings      []store.Posting // in input order
@@ -158,8 +159,8 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, keys fieldcrypt.
 		accts[rows[i].AccountID] = &rows[i]
 	}
 
-	if reason := validate(in, accts); reason != "" {
-		return Result{Rejection: reason}, nil
+	if reason, by := validate(in, accts); reason != "" {
+		return Result{Rejection: reason, RejectedBy: by}, nil
 	}
 
 	// Hold changes, in memory first: nothing is written before the last check.
@@ -172,13 +173,13 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, keys fieldcrypt.
 		}
 		h, err := q.GetOpenHold(ctx, store.GetOpenHoldParams{HoldID: c.HoldID, AccountID: c.AccountID})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Result{Rejection: accounts.HoldNotFound}, nil
+			return Result{Rejection: accounts.HoldNotFound, RejectedBy: &c.AccountID}, nil
 		}
 		if err != nil {
 			return Result{}, err
 		}
 		if c.Amount.Cmp(h.Amount) > 0 {
-			return Result{Rejection: CaptureExceedsHold}, nil
+			return Result{Rejection: CaptureExceedsHold, RejectedBy: &c.AccountID}, nil
 		}
 		captured = &h
 		rest := h.Amount.Sub(c.Amount)
@@ -296,7 +297,7 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, keys fieldcrypt.
 	if !in.Force {
 		for _, b := range locked {
 			if accounts.Short(*accts[b.AccountID], available[b.AccountID], accounts.Available(b), floor[b.AccountID]) {
-				return Result{Rejection: accounts.InsufficientFunds}, nil
+				return Result{Rejection: accounts.InsufficientFunds, RejectedBy: &b.AccountID}, nil
 			}
 		}
 	}
@@ -422,17 +423,18 @@ func Reverse(ctx context.Context, q *store.Queries, c clock.Clock, in ReverseInp
 }
 
 // validate runs every check that needs no arithmetic on balances, one check
-// at a time over all postings, and returns the first rejection reason.
+// at a time over all postings, and returns the first rejection reason with
+// the account it is about.
 // A balances row exists exactly when the accounts row does.
-func validate(in Input, accts map[id.ID]*store.Account) string {
+func validate(in Input, accts map[id.ID]*store.Account) (reason string, by *id.ID) {
 	for _, p := range in.Postings {
 		if _, ok := accts[p.AccountID]; !ok {
-			return accounts.NotFound
+			return accounts.NotFound, &p.AccountID
 		}
 	}
 	for _, p := range in.Postings {
 		if accts[p.AccountID].Status != accounts.Open {
-			return accounts.Closed
+			return accounts.Closed, &p.AccountID
 		}
 	}
 	type group struct{ entity, asset id.ID }
@@ -440,10 +442,10 @@ func validate(in Input, accts map[id.ID]*store.Account) string {
 	for _, p := range in.Postings {
 		a := accts[p.AccountID]
 		if p.EntityID != a.EntityID {
-			return EntityMismatch
+			return EntityMismatch, &p.AccountID
 		}
 		if p.AssetID != a.AssetID {
-			return AssetMismatch
+			return AssetMismatch, &p.AccountID
 		}
 		g := group{p.EntityID, p.AssetID}
 		if p.Direction == Debit {
@@ -454,25 +456,25 @@ func validate(in Input, accts map[id.ID]*store.Account) string {
 	}
 	for _, sum := range net {
 		if !sum.IsZero() {
-			return Unbalanced
+			return Unbalanced, nil
 		}
 	}
 	for _, p := range in.Postings {
 		a := accts[p.AccountID]
 		if p.Direction == Debit && a.BlockDebits {
-			return accounts.DebitsBlocked
+			return accounts.DebitsBlocked, &p.AccountID
 		}
 		if p.Direction == Credit && a.BlockCredits {
-			return CreditsBlocked
+			return CreditsBlocked, &p.AccountID
 		}
 	}
 	for _, p := range in.Postings {
 		// NULL allows every type code.
 		if list := accts[p.AccountID].TypeCodeAllowlist; list != nil && !slices.Contains(list, in.TypeCode) {
-			return TypeCodeNotAllowed
+			return TypeCodeNotAllowed, &p.AccountID
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // StoredField is one entry of transactions.metadata.

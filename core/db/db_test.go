@@ -122,3 +122,77 @@ func TestOutboxPublication(t *testing.T) {
 		t.Errorf("bounds of the partition of 2028-01-02: %v", got)
 	}
 }
+
+// Old days of the outbox are dropped whole, and only once the relay's slot
+// has confirmed a position after everything in them.
+func TestDropPartitions(t *testing.T) {
+	ctx := context.Background()
+	database := coretest.New(t)
+	ownerDSN := coretest.DSN(database, "core_owner")
+	owner, relay := testdb.Pool(t, ownerDSN), testdb.Pool(t, coretest.DSN(database, "core_relay"))
+	tenantID := "019bc186-de00-7000-8000-000000000001"
+	insert := func(day string) error {
+		_, err := owner.Exec(ctx, `WITH t AS (SELECT set_config('cbs.tenant_id', $1, false))
+			INSERT INTO outbox SELECT $1::uuid, $2::timestamptz, gen_random_uuid(), 'account.closed', gen_random_uuid(), 1, '\x00' FROM t`, tenantID, day+" 12:00:00+00")
+		return err
+	}
+	partitions := func() int {
+		t.Helper()
+		var n int
+		if err := owner.QueryRow(ctx, "SELECT count(*) FROM pg_inherits WHERE inhparent = 'outbox'::regclass").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := time.Date(2026, 1, 4, 15, 0, 0, 0, time.UTC) // the first three days are old
+	all := partitions()
+
+	// No relay has ever read the outbox: everything stays.
+	if dropped, err := db.DropPartitions(ctx, ownerDSN, before, time.Second); !errors.Is(err, db.ErrNotPublished) || len(dropped) != 0 || partitions() != all {
+		t.Fatalf("without a slot: dropped %v, %v", dropped, err)
+	}
+	if _, err := relay.Exec(ctx, "SELECT pg_create_logical_replication_slot($1, 'pgoutput')", db.RelaySlot); err != nil {
+		t.Fatal(err)
+	}
+	// An event the relay has not confirmed: its day stays, and is writable
+	// again afterwards.
+	if err := insert("2026-01-02"); err != nil {
+		t.Fatal(err)
+	}
+	if dropped, err := db.DropPartitions(ctx, ownerDSN, before, 300*time.Millisecond); !errors.Is(err, db.ErrNotPublished) || len(dropped) != 0 || partitions() != all {
+		t.Fatalf("with the relay behind: dropped %v, %v", dropped, err)
+	}
+	if err := insert("2026-01-02"); err != nil {
+		t.Fatalf("the old day after a refused drop: %v", err)
+	}
+	// The relay catches up while the drop waits for it.
+	done := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(50 * time.Millisecond):
+				_, _ = relay.Exec(ctx, "SELECT pg_replication_slot_advance($1, pg_current_wal_flush_lsn())", db.RelaySlot)
+			}
+		}
+	}()
+	dropped, err := db.DropPartitions(ctx, ownerDSN, before, 10*time.Second)
+	close(done)
+	<-stopped
+	if want := []string{"outbox_20260101", "outbox_20260102", "outbox_20260103"}; err != nil || !slices.Equal(dropped, want) || partitions() != all-3 {
+		t.Fatalf("with the relay caught up: dropped %v, %v, want %v", dropped, err, want)
+	}
+	if err := insert("2026-01-04"); err != nil {
+		t.Errorf("the day of the cut: %v", err)
+	}
+	if err := insert("2026-01-03"); err == nil {
+		t.Error("a dropped day takes an event")
+	}
+	// Nothing old is left: nothing to do, whatever the relay does.
+	if dropped, err := db.DropPartitions(ctx, ownerDSN, before, 0); err != nil || len(dropped) != 0 {
+		t.Errorf("a second run: dropped %v, %v", dropped, err)
+	}
+}

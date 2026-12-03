@@ -19,7 +19,13 @@ import (
 // query reads Core's database as core_app, in the env's tenant.
 func query[T any](e *env, sql string, args ...any) []T {
 	e.t.Helper()
-	router := tenant.Router{Default: testdb.Pool(e.t, coretest.DSN(e.coreDB, "core_app"))}
+	return queryDB[T](e, coretest.DSN(e.coreDB, "core_app"), sql, args...)
+}
+
+// queryDB reads a database in the env's tenant.
+func queryDB[T any](e *env, dsn, sql string, args ...any) []T {
+	e.t.Helper()
+	router := tenant.Router{Default: testdb.Pool(e.t, dsn)}
 	var out []T
 	err := router.InTx(tenant.With(ctx, e.tenant), func(tx pgx.Tx) (err error) {
 		rows, _ := tx.Query(ctx, sql, args...)

@@ -28,27 +28,14 @@ type StoredField struct {
 	Salt  string `json:"salt"` // hex
 }
 
-// fieldContext binds the ciphertext of a personal field to its row.
-func fieldContext(tenantID, transactionID id.ID, field string) []byte {
-	return append(append(append([]byte{}, tenantID[:]...), transactionID[:]...), field...)
-}
-
-// SealField encrypts a personal metadata value together with its salt, so
-// read access to the database alone cannot test guesses against the field hash.
+// SealField encrypts a personal metadata value together with its salt.
 func SealField(ctx context.Context, keys fieldcrypt.KeyProvider, tenantID, transactionID id.ID, field string, salt [SaltSize]byte, value string) (ciphertext []byte, keyID string, err error) {
-	return fieldcrypt.Seal(ctx, keys, append(salt[:], value...), fieldContext(tenantID, transactionID, field))
+	return fieldcrypt.SealField(ctx, keys, tenantID, transactionID, field, salt, value)
 }
 
 // OpenField decrypts what SealField stored.
 func OpenField(ctx context.Context, keys fieldcrypt.KeyProvider, row store.TransactionPii) (salt [SaltSize]byte, value string, err error) {
-	plain, err := fieldcrypt.Open(ctx, keys, row.KeyID, row.Ciphertext, fieldContext(row.TenantID, row.TransactionID, row.Field))
-	if err != nil {
-		return salt, "", err
-	}
-	if len(plain) < SaltSize {
-		return salt, "", errors.New("chain: personal field is shorter than a salt")
-	}
-	return [SaltSize]byte(plain[:SaltSize]), string(plain[SaltSize:]), nil
+	return fieldcrypt.OpenField(ctx, keys, row.KeyID, row.Ciphertext, row.TenantID, row.TransactionID, row.Field)
 }
 
 // headerOf recomputes the header hash of a transaction from its row: each

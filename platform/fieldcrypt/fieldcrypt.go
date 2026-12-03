@@ -7,8 +7,12 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
+
+	"github.com/raphi011/cbs/platform/id"
 )
 
 // KeySize is the size of a key in bytes (AES-256).
@@ -85,4 +89,55 @@ func Open(ctx context.Context, keys KeyProvider, keyID string, ciphertext, conte
 		return nil, errors.New("fieldcrypt: ciphertext is shorter than a nonce")
 	}
 	return aead.Open(nil, ciphertext[:aead.NonceSize()], ciphertext[aead.NonceSize():], context)
+}
+
+// SaltSize is the size of the salt a personal field is stored with.
+const SaltSize = 16
+
+// fieldContext binds the ciphertext of a personal field to its row.
+func fieldContext(tenantID, rowID id.ID, field string) []byte {
+	return append(append(append([]byte{}, tenantID[:]...), rowID[:]...), field...)
+}
+
+// SealField encrypts a personal field of a row together with its salt, so
+// read access to the database alone cannot test guesses against a hash of
+// the field. This is the stored form every reader of such a row shares.
+func SealField(ctx context.Context, keys KeyProvider, tenantID, rowID id.ID, field string, salt [SaltSize]byte, value string) (ciphertext []byte, keyID string, err error) {
+	return Seal(ctx, keys, append(salt[:], value...), fieldContext(tenantID, rowID, field))
+}
+
+// OpenField decrypts what SealField returned.
+func OpenField(ctx context.Context, keys KeyProvider, keyID string, ciphertext []byte, tenantID, rowID id.ID, field string) (salt [SaltSize]byte, value string, err error) {
+	plain, err := Open(ctx, keys, keyID, ciphertext, fieldContext(tenantID, rowID, field))
+	if err != nil {
+		return salt, "", err
+	}
+	if len(plain) < SaltSize {
+		return salt, "", errors.New("fieldcrypt: personal field is shorter than a salt")
+	}
+	return [SaltSize]byte(plain[:SaltSize]), string(plain[SaltSize:]), nil
+}
+
+// ParseKeys reads the dev form of a KeyProvider: id:hex pairs separated by
+// commas, the first being the key for new values. name is the setting the
+// text comes from, for the error.
+func ParseKeys(name, s string) (Static, error) {
+	keys := Static{Keys: map[string][]byte{}}
+	if s == "" {
+		return keys, fmt.Errorf("%s is not set", name)
+	}
+	for pair := range strings.SplitSeq(s, ",") {
+		keyID, hexKey, ok := strings.Cut(pair, ":")
+		key, err := hex.DecodeString(hexKey)
+		_, twice := keys.Keys[keyID]
+		// The key itself is never part of the message.
+		if !ok || keyID == "" || err != nil || len(key) != KeySize || twice {
+			return keys, fmt.Errorf("%s: entry %d must be id:hex with a unique id and a %d-byte key", name, len(keys.Keys)+1, KeySize)
+		}
+		keys.Keys[keyID] = key
+		if keys.CurrentID == "" {
+			keys.CurrentID = keyID
+		}
+	}
+	return keys, nil
 }

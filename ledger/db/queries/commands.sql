@@ -11,5 +11,5 @@ SELECT * FROM commands WHERE idempotency_key = $1;
 
 -- name: InsertCommand :exec
 INSERT INTO commands (tenant_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id,
-    rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
+    rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at, account_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15);

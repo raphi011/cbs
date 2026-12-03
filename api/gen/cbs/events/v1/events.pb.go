@@ -25,7 +25,12 @@ const (
 // The public event contract: business facts in the past tense. An event is
 // committed in the database transaction of the change it describes and
 // published at least once; consumers deduplicate on event_id. Order holds
-// per aggregate, by sequence; there is no order across aggregates.
+// per message key on a topic: Core's events are keyed by aggregate_id, the
+// Ledger's by the ledger account id. There is no order across keys.
+//
+// A tenant has two topics. cbs.<tenant_id>.events has every event without
+// personal data; cbs.<tenant_id>.events.restricted has every event, with
+// the personal fields in clear. A message is a serialised Event.
 //
 // Within schema_version 1 this file only gains fields and payloads. How a
 // change that breaks a consumer is published is not decided yet.
@@ -40,17 +45,23 @@ type Event struct {
 	Type          string `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
 	SchemaVersion int32  `protobuf:"varint,3,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
 	TenantId      string `protobuf:"bytes,4,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	// What the event is about, and the unit of ordering: an account, a
-	// calendar, or an intent that names no account.
+	// What the event is about: an account at Core, an account at the Ledger,
+	// a hold, a calendar, or an intent that names no account. Empty for a
+	// transaction.rejected that is about no account.
 	AggregateId string `protobuf:"bytes,5,opt,name=aggregate_id,json=aggregateId,proto3" json:"aggregate_id,omitempty"`
-	// Counts the events of the aggregate from one publisher, from 1, without
-	// a gap.
+	// Core's events and the hold events count the events of the aggregate
+	// from 1 without a gap. transaction.posted, transaction.reversed and
+	// balance.changed carry the account's posting seq after the transaction:
+	// the events of one transaction share it, and it rises by the number of
+	// the transaction's postings to the account. transaction.rejected has 0.
 	Sequence      int64                  `protobuf:"varint,6,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
 	CorrelationId string                 `protobuf:"bytes,8,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"` // of the command that caused it; may be empty
-	CausationId   string                 `protobuf:"bytes,9,opt,name=causation_id,json=causationId,proto3" json:"causation_id,omitempty"`       // the idempotency key of that command
-	Traceparent   string                 `protobuf:"bytes,10,opt,name=traceparent,proto3" json:"traceparent,omitempty"`                         // W3C trace context of that command; may be empty
-	Actor         string                 `protobuf:"bytes,11,opt,name=actor,proto3" json:"actor,omitempty"`                                     // who did it: a member of staff, or core:scheduler
+	// The idempotency key of that command at Core. Empty for a Ledger event
+	// that no Core command caused, such as an expired hold.
+	CausationId string `protobuf:"bytes,9,opt,name=causation_id,json=causationId,proto3" json:"causation_id,omitempty"`
+	Traceparent string `protobuf:"bytes,10,opt,name=traceparent,proto3" json:"traceparent,omitempty"` // W3C trace context of that command; may be empty
+	Actor       string `protobuf:"bytes,11,opt,name=actor,proto3" json:"actor,omitempty"`             // who did it: a member of staff, or a service such as core:scheduler or ledger:hold-expiry
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*Event_AccountOpened
@@ -65,6 +76,15 @@ type Event struct {
 	//	*Event_FeeWaived
 	//	*Event_BusinessDayClosed
 	//	*Event_CommandIntentStuck
+	//	*Event_TransactionPosted
+	//	*Event_TransactionReversed
+	//	*Event_TransactionRejected
+	//	*Event_BalanceChanged
+	//	*Event_HoldCreated
+	//	*Event_HoldAdjusted
+	//	*Event_HoldCaptured
+	//	*Event_HoldReleased
+	//	*Event_HoldExpired
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -292,6 +312,87 @@ func (x *Event) GetCommandIntentStuck() *CommandIntentStuck {
 	return nil
 }
 
+func (x *Event) GetTransactionPosted() *TransactionPosted {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_TransactionPosted); ok {
+			return x.TransactionPosted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetTransactionReversed() *TransactionReversed {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_TransactionReversed); ok {
+			return x.TransactionReversed
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetTransactionRejected() *TransactionRejected {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_TransactionRejected); ok {
+			return x.TransactionRejected
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetBalanceChanged() *BalanceChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_BalanceChanged); ok {
+			return x.BalanceChanged
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetHoldCreated() *HoldCreated {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_HoldCreated); ok {
+			return x.HoldCreated
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetHoldAdjusted() *HoldAdjusted {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_HoldAdjusted); ok {
+			return x.HoldAdjusted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetHoldCaptured() *HoldCaptured {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_HoldCaptured); ok {
+			return x.HoldCaptured
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetHoldReleased() *HoldReleased {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_HoldReleased); ok {
+			return x.HoldReleased
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetHoldExpired() *HoldExpired {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_HoldExpired); ok {
+			return x.HoldExpired
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -344,6 +445,44 @@ type Event_CommandIntentStuck struct {
 	CommandIntentStuck *CommandIntentStuck `protobuf:"bytes,31,opt,name=command_intent_stuck,json=commandIntentStuck,proto3,oneof"` // command.intent_stuck
 }
 
+type Event_TransactionPosted struct {
+	// The Ledger's events. account_id in them is the ledger account id,
+	// which account.opened gives as ledger_account_id.
+	TransactionPosted *TransactionPosted `protobuf:"bytes,40,opt,name=transaction_posted,json=transactionPosted,proto3,oneof"` // transaction.posted
+}
+
+type Event_TransactionReversed struct {
+	TransactionReversed *TransactionReversed `protobuf:"bytes,41,opt,name=transaction_reversed,json=transactionReversed,proto3,oneof"` // transaction.reversed
+}
+
+type Event_TransactionRejected struct {
+	TransactionRejected *TransactionRejected `protobuf:"bytes,42,opt,name=transaction_rejected,json=transactionRejected,proto3,oneof"` // transaction.rejected
+}
+
+type Event_BalanceChanged struct {
+	BalanceChanged *BalanceChanged `protobuf:"bytes,43,opt,name=balance_changed,json=balanceChanged,proto3,oneof"` // balance.changed
+}
+
+type Event_HoldCreated struct {
+	HoldCreated *HoldCreated `protobuf:"bytes,44,opt,name=hold_created,json=holdCreated,proto3,oneof"` // hold.created
+}
+
+type Event_HoldAdjusted struct {
+	HoldAdjusted *HoldAdjusted `protobuf:"bytes,45,opt,name=hold_adjusted,json=holdAdjusted,proto3,oneof"` // hold.adjusted
+}
+
+type Event_HoldCaptured struct {
+	HoldCaptured *HoldCaptured `protobuf:"bytes,46,opt,name=hold_captured,json=holdCaptured,proto3,oneof"` // hold.captured
+}
+
+type Event_HoldReleased struct {
+	HoldReleased *HoldReleased `protobuf:"bytes,47,opt,name=hold_released,json=holdReleased,proto3,oneof"` // hold.released
+}
+
+type Event_HoldExpired struct {
+	HoldExpired *HoldExpired `protobuf:"bytes,48,opt,name=hold_expired,json=holdExpired,proto3,oneof"` // hold.expired
+}
+
 func (*Event_AccountOpened) isEvent_Payload() {}
 
 func (*Event_AccountActivated) isEvent_Payload() {}
@@ -367,6 +506,24 @@ func (*Event_FeeWaived) isEvent_Payload() {}
 func (*Event_BusinessDayClosed) isEvent_Payload() {}
 
 func (*Event_CommandIntentStuck) isEvent_Payload() {}
+
+func (*Event_TransactionPosted) isEvent_Payload() {}
+
+func (*Event_TransactionReversed) isEvent_Payload() {}
+
+func (*Event_TransactionRejected) isEvent_Payload() {}
+
+func (*Event_BalanceChanged) isEvent_Payload() {}
+
+func (*Event_HoldCreated) isEvent_Payload() {}
+
+func (*Event_HoldAdjusted) isEvent_Payload() {}
+
+func (*Event_HoldCaptured) isEvent_Payload() {}
+
+func (*Event_HoldReleased) isEvent_Payload() {}
+
+func (*Event_HoldExpired) isEvent_Payload() {}
 
 // The account exists at the Ledger. It is pending until its owner is
 // verified; an account that is active at once has account.activated next.
@@ -1220,12 +1377,952 @@ func (x *CommandIntentStuck) GetAttempts() int32 {
 	return 0
 }
 
+// A transaction was booked. There is one event per account it posts to,
+// each with the whole transaction; a consumer of several accounts
+// deduplicates on the transaction id.
+type TransactionPosted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // the account this event is about
+	Transaction   *Transaction           `protobuf:"bytes,2,opt,name=transaction,proto3" json:"transaction,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransactionPosted) Reset() {
+	*x = TransactionPosted{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransactionPosted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransactionPosted) ProtoMessage() {}
+
+func (x *TransactionPosted) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransactionPosted.ProtoReflect.Descriptor instead.
+func (*TransactionPosted) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *TransactionPosted) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *TransactionPosted) GetTransaction() *Transaction {
+	if x != nil {
+		return x.Transaction
+	}
+	return nil
+}
+
+// A transaction was reversed: the reversal is booked. One event per account,
+// after the transaction.posted of the reversal.
+type TransactionReversed struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	AccountId             string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	TransactionId         string                 `protobuf:"bytes,2,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"` // the transaction that was reversed
+	ReversalTransactionId string                 `protobuf:"bytes,3,opt,name=reversal_transaction_id,json=reversalTransactionId,proto3" json:"reversal_transaction_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *TransactionReversed) Reset() {
+	*x = TransactionReversed{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransactionReversed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransactionReversed) ProtoMessage() {}
+
+func (x *TransactionReversed) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransactionReversed.ProtoReflect.Descriptor instead.
+func (*TransactionReversed) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TransactionReversed) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *TransactionReversed) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *TransactionReversed) GetReversalTransactionId() string {
+	if x != nil {
+		return x.ReversalTransactionId
+	}
+	return ""
+}
+
+// The Ledger refused a command that would have booked a transaction or
+// changed a hold. Nothing was booked.
+type TransactionRejected struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`       // the account the reason is about; may be empty
+	CommandType   string                 `protobuf:"bytes,2,opt,name=command_type,json=commandType,proto3" json:"command_type,omitempty"` // PostTransaction, ReverseTransaction, CreateHold, AdjustHold, CaptureHold, ReleaseHold
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`                              // such as insufficient_funds, debits_blocked, account_closed
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransactionRejected) Reset() {
+	*x = TransactionRejected{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransactionRejected) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransactionRejected) ProtoMessage() {}
+
+func (x *TransactionRejected) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransactionRejected.ProtoReflect.Descriptor instead.
+func (*TransactionRejected) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *TransactionRejected) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *TransactionRejected) GetCommandType() string {
+	if x != nil {
+		return x.CommandType
+	}
+	return ""
+}
+
+func (x *TransactionRejected) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// The balance of an account after a transaction. Derived from
+// transaction.posted, for consumers that want the balance alone.
+type BalanceChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	TransactionId string                 `protobuf:"bytes,2,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	Balance       *Balance               `protobuf:"bytes,3,opt,name=balance,proto3" json:"balance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BalanceChanged) Reset() {
+	*x = BalanceChanged{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BalanceChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BalanceChanged) ProtoMessage() {}
+
+func (x *BalanceChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BalanceChanged.ProtoReflect.Descriptor instead.
+func (*BalanceChanged) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *BalanceChanged) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *BalanceChanged) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *BalanceChanged) GetBalance() *Balance {
+	if x != nil {
+		return x.Balance
+	}
+	return nil
+}
+
+type HoldCreated struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hold          *Hold                  `protobuf:"bytes,1,opt,name=hold,proto3" json:"hold,omitempty"`
+	Balance       *Balance               `protobuf:"bytes,2,opt,name=balance,proto3" json:"balance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldCreated) Reset() {
+	*x = HoldCreated{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldCreated) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldCreated) ProtoMessage() {}
+
+func (x *HoldCreated) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldCreated.ProtoReflect.Descriptor instead.
+func (*HoldCreated) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *HoldCreated) GetHold() *Hold {
+	if x != nil {
+		return x.Hold
+	}
+	return nil
+}
+
+func (x *HoldCreated) GetBalance() *Balance {
+	if x != nil {
+		return x.Balance
+	}
+	return nil
+}
+
+// The amount of the hold was set anew.
+type HoldAdjusted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hold          *Hold                  `protobuf:"bytes,1,opt,name=hold,proto3" json:"hold,omitempty"`
+	Balance       *Balance               `protobuf:"bytes,2,opt,name=balance,proto3" json:"balance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldAdjusted) Reset() {
+	*x = HoldAdjusted{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldAdjusted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldAdjusted) ProtoMessage() {}
+
+func (x *HoldAdjusted) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldAdjusted.ProtoReflect.Descriptor instead.
+func (*HoldAdjusted) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *HoldAdjusted) GetHold() *Hold {
+	if x != nil {
+		return x.Hold
+	}
+	return nil
+}
+
+func (x *HoldAdjusted) GetBalance() *Balance {
+	if x != nil {
+		return x.Balance
+	}
+	return nil
+}
+
+// A part or all of the hold was booked. hold.amount is what stays held; a
+// rest that is given back has hold.released next.
+type HoldCaptured struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hold          *Hold                  `protobuf:"bytes,1,opt,name=hold,proto3" json:"hold,omitempty"`
+	Balance       *Balance               `protobuf:"bytes,2,opt,name=balance,proto3" json:"balance,omitempty"`
+	TransactionId string                 `protobuf:"bytes,3,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldCaptured) Reset() {
+	*x = HoldCaptured{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldCaptured) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldCaptured) ProtoMessage() {}
+
+func (x *HoldCaptured) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldCaptured.ProtoReflect.Descriptor instead.
+func (*HoldCaptured) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *HoldCaptured) GetHold() *Hold {
+	if x != nil {
+		return x.Hold
+	}
+	return nil
+}
+
+func (x *HoldCaptured) GetBalance() *Balance {
+	if x != nil {
+		return x.Balance
+	}
+	return nil
+}
+
+func (x *HoldCaptured) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+type HoldReleased struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hold          *Hold                  `protobuf:"bytes,1,opt,name=hold,proto3" json:"hold,omitempty"`
+	Balance       *Balance               `protobuf:"bytes,2,opt,name=balance,proto3" json:"balance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldReleased) Reset() {
+	*x = HoldReleased{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldReleased) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldReleased) ProtoMessage() {}
+
+func (x *HoldReleased) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldReleased.ProtoReflect.Descriptor instead.
+func (*HoldReleased) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *HoldReleased) GetHold() *Hold {
+	if x != nil {
+		return x.Hold
+	}
+	return nil
+}
+
+func (x *HoldReleased) GetBalance() *Balance {
+	if x != nil {
+		return x.Balance
+	}
+	return nil
+}
+
+type HoldExpired struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hold          *Hold                  `protobuf:"bytes,1,opt,name=hold,proto3" json:"hold,omitempty"`
+	Balance       *Balance               `protobuf:"bytes,2,opt,name=balance,proto3" json:"balance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldExpired) Reset() {
+	*x = HoldExpired{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldExpired) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldExpired) ProtoMessage() {}
+
+func (x *HoldExpired) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldExpired.ProtoReflect.Descriptor instead.
+func (*HoldExpired) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *HoldExpired) GetHold() *Hold {
+	if x != nil {
+		return x.Hold
+	}
+	return nil
+}
+
+func (x *HoldExpired) GetBalance() *Balance {
+	if x != nil {
+		return x.Balance
+	}
+	return nil
+}
+
+type Transaction struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	TransactionId         string                 `protobuf:"bytes,1,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	TypeCode              string                 `protobuf:"bytes,2,opt,name=type_code,json=typeCode,proto3" json:"type_code,omitempty"`
+	ReversesTransactionId string                 `protobuf:"bytes,3,opt,name=reverses_transaction_id,json=reversesTransactionId,proto3" json:"reverses_transaction_id,omitempty"` // set on a reversal
+	HoldId                string                 `protobuf:"bytes,4,opt,name=hold_id,json=holdId,proto3" json:"hold_id,omitempty"`                                                // set on a capture
+	BookedAt              *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=booked_at,json=bookedAt,proto3" json:"booked_at,omitempty"`
+	Postings              []*Posting             `protobuf:"bytes,6,rep,name=postings,proto3" json:"postings,omitempty"`                                                                           // all of them, by account and seq
+	Balances              []*Balance             `protobuf:"bytes,7,rep,name=balances,proto3" json:"balances,omitempty"`                                                                           // of every account posted to, after the transaction
+	Metadata              map[string]string      `protobuf:"bytes,8,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // the fields that are not personal data
+	// The personal fields, such as a counterparty name or a reference text.
+	// On the restricted topic only.
+	PersonalMetadata map[string]string `protobuf:"bytes,9,rep,name=personal_metadata,json=personalMetadata,proto3" json:"personal_metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *Transaction) Reset() {
+	*x = Transaction{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Transaction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Transaction) ProtoMessage() {}
+
+func (x *Transaction) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Transaction.ProtoReflect.Descriptor instead.
+func (*Transaction) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *Transaction) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *Transaction) GetTypeCode() string {
+	if x != nil {
+		return x.TypeCode
+	}
+	return ""
+}
+
+func (x *Transaction) GetReversesTransactionId() string {
+	if x != nil {
+		return x.ReversesTransactionId
+	}
+	return ""
+}
+
+func (x *Transaction) GetHoldId() string {
+	if x != nil {
+		return x.HoldId
+	}
+	return ""
+}
+
+func (x *Transaction) GetBookedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.BookedAt
+	}
+	return nil
+}
+
+func (x *Transaction) GetPostings() []*Posting {
+	if x != nil {
+		return x.Postings
+	}
+	return nil
+}
+
+func (x *Transaction) GetBalances() []*Balance {
+	if x != nil {
+		return x.Balances
+	}
+	return nil
+}
+
+func (x *Transaction) GetMetadata() map[string]string {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
+}
+
+func (x *Transaction) GetPersonalMetadata() map[string]string {
+	if x != nil {
+		return x.PersonalMetadata
+	}
+	return nil
+}
+
+type Posting struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Seq           int64                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"` // per account, from 1, without a gap
+	EntityId      string                 `protobuf:"bytes,3,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	AssetId       string                 `protobuf:"bytes,4,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	Direction     string                 `protobuf:"bytes,5,opt,name=direction,proto3" json:"direction,omitempty"` // debit or credit
+	Amount        string                 `protobuf:"bytes,6,opt,name=amount,proto3" json:"amount,omitempty"`
+	BusinessDate  string                 `protobuf:"bytes,7,opt,name=business_date,json=businessDate,proto3" json:"business_date,omitempty"` // YYYY-MM-DD
+	ValueDate     string                 `protobuf:"bytes,8,opt,name=value_date,json=valueDate,proto3" json:"value_date,omitempty"`          // YYYY-MM-DD
+	BalanceAfter  string                 `protobuf:"bytes,9,opt,name=balance_after,json=balanceAfter,proto3" json:"balance_after,omitempty"` // booked, after this posting
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Posting) Reset() {
+	*x = Posting{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Posting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Posting) ProtoMessage() {}
+
+func (x *Posting) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Posting.ProtoReflect.Descriptor instead.
+func (*Posting) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *Posting) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *Posting) GetSeq() int64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *Posting) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
+func (x *Posting) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *Posting) GetDirection() string {
+	if x != nil {
+		return x.Direction
+	}
+	return ""
+}
+
+func (x *Posting) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
+func (x *Posting) GetBusinessDate() string {
+	if x != nil {
+		return x.BusinessDate
+	}
+	return ""
+}
+
+func (x *Posting) GetValueDate() string {
+	if x != nil {
+		return x.ValueDate
+	}
+	return ""
+}
+
+func (x *Posting) GetBalanceAfter() string {
+	if x != nil {
+		return x.BalanceAfter
+	}
+	return ""
+}
+
+// A balance is credits minus debits, signed.
+// available = booked - pending_debit - reserved + credit_limit.
+type Balance struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Booked        string                 `protobuf:"bytes,2,opt,name=booked,proto3" json:"booked,omitempty"`
+	PendingDebit  string                 `protobuf:"bytes,3,opt,name=pending_debit,json=pendingDebit,proto3" json:"pending_debit,omitempty"`
+	Reserved      string                 `protobuf:"bytes,4,opt,name=reserved,proto3" json:"reserved,omitempty"`
+	CreditLimit   string                 `protobuf:"bytes,5,opt,name=credit_limit,json=creditLimit,proto3" json:"credit_limit,omitempty"`
+	Available     string                 `protobuf:"bytes,6,opt,name=available,proto3" json:"available,omitempty"`
+	LastSeq       int64                  `protobuf:"varint,7,opt,name=last_seq,json=lastSeq,proto3" json:"last_seq,omitempty"` // the seq of the account's newest posting
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Balance) Reset() {
+	*x = Balance{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Balance) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Balance) ProtoMessage() {}
+
+func (x *Balance) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Balance.ProtoReflect.Descriptor instead.
+func (*Balance) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *Balance) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *Balance) GetBooked() string {
+	if x != nil {
+		return x.Booked
+	}
+	return ""
+}
+
+func (x *Balance) GetPendingDebit() string {
+	if x != nil {
+		return x.PendingDebit
+	}
+	return ""
+}
+
+func (x *Balance) GetReserved() string {
+	if x != nil {
+		return x.Reserved
+	}
+	return ""
+}
+
+func (x *Balance) GetCreditLimit() string {
+	if x != nil {
+		return x.CreditLimit
+	}
+	return ""
+}
+
+func (x *Balance) GetAvailable() string {
+	if x != nil {
+		return x.Available
+	}
+	return ""
+}
+
+func (x *Balance) GetLastSeq() int64 {
+	if x != nil {
+		return x.LastSeq
+	}
+	return 0
+}
+
+// A hold as it is after the event.
+type Hold struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	HoldId        string                 `protobuf:"bytes,1,opt,name=hold_id,json=holdId,proto3" json:"hold_id,omitempty"`
+	AccountId     string                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	EntityId      string                 `protobuf:"bytes,3,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	AssetId       string                 `protobuf:"bytes,4,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                            // authorisation, earmark, seizure, collateral
+	Amount        string                 `protobuf:"bytes,6,opt,name=amount,proto3" json:"amount,omitempty"`                        // held after the event; 0 once released, expired or captured whole
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"` // authorisation only; absent: never
+	Rank          *int32                 `protobuf:"varint,8,opt,name=rank,proto3,oneof" json:"rank,omitempty"`
+	Reason        string                 `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`
+	ExternalRef   string                 `protobuf:"bytes,10,opt,name=external_ref,json=externalRef,proto3" json:"external_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Hold) Reset() {
+	*x = Hold{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Hold) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Hold) ProtoMessage() {}
+
+func (x *Hold) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Hold.ProtoReflect.Descriptor instead.
+func (*Hold) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *Hold) GetHoldId() string {
+	if x != nil {
+		return x.HoldId
+	}
+	return ""
+}
+
+func (x *Hold) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *Hold) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
+func (x *Hold) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *Hold) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Hold) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
+func (x *Hold) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *Hold) GetRank() int32 {
+	if x != nil && x.Rank != nil {
+		return *x.Rank
+	}
+	return 0
+}
+
+func (x *Hold) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Hold) GetExternalRef() string {
+	if x != nil {
+		return x.ExternalRef
+	}
+	return ""
+}
+
 var File_cbs_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xaa\n" +
-	"\n" +
+	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc7\x0f\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12%\n" +
@@ -1253,7 +2350,16 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"fee_waived\x18\x1d \x01(\v2\x18.cbs.events.v1.FeeWaivedH\x00R\tfeeWaived\x12R\n" +
 	"\x13business_day_closed\x18\x1e \x01(\v2 .cbs.events.v1.BusinessDayClosedH\x00R\x11businessDayClosed\x12U\n" +
-	"\x14command_intent_stuck\x18\x1f \x01(\v2!.cbs.events.v1.CommandIntentStuckH\x00R\x12commandIntentStuckB\t\n" +
+	"\x14command_intent_stuck\x18\x1f \x01(\v2!.cbs.events.v1.CommandIntentStuckH\x00R\x12commandIntentStuck\x12Q\n" +
+	"\x12transaction_posted\x18( \x01(\v2 .cbs.events.v1.TransactionPostedH\x00R\x11transactionPosted\x12W\n" +
+	"\x14transaction_reversed\x18) \x01(\v2\".cbs.events.v1.TransactionReversedH\x00R\x13transactionReversed\x12W\n" +
+	"\x14transaction_rejected\x18* \x01(\v2\".cbs.events.v1.TransactionRejectedH\x00R\x13transactionRejected\x12H\n" +
+	"\x0fbalance_changed\x18+ \x01(\v2\x1d.cbs.events.v1.BalanceChangedH\x00R\x0ebalanceChanged\x12?\n" +
+	"\fhold_created\x18, \x01(\v2\x1a.cbs.events.v1.HoldCreatedH\x00R\vholdCreated\x12B\n" +
+	"\rhold_adjusted\x18- \x01(\v2\x1b.cbs.events.v1.HoldAdjustedH\x00R\fholdAdjusted\x12B\n" +
+	"\rhold_captured\x18. \x01(\v2\x1b.cbs.events.v1.HoldCapturedH\x00R\fholdCaptured\x12B\n" +
+	"\rhold_released\x18/ \x01(\v2\x1b.cbs.events.v1.HoldReleasedH\x00R\fholdReleased\x12?\n" +
+	"\fhold_expired\x180 \x01(\v2\x1a.cbs.events.v1.HoldExpiredH\x00R\vholdExpiredB\t\n" +
 	"\apayload\"\x9c\x02\n" +
 	"\rAccountOpened\x12\x1d\n" +
 	"\n" +
@@ -1326,7 +2432,94 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\fcommand_type\x18\x02 \x01(\tR\vcommandType\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x03 \x01(\tR\taccountId\x12\x1a\n" +
-	"\battempts\x18\x04 \x01(\x05R\battemptsB\xae\x01\n" +
+	"\battempts\x18\x04 \x01(\x05R\battempts\"p\n" +
+	"\x11TransactionPosted\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12<\n" +
+	"\vtransaction\x18\x02 \x01(\v2\x1a.cbs.events.v1.TransactionR\vtransaction\"\x93\x01\n" +
+	"\x13TransactionReversed\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12%\n" +
+	"\x0etransaction_id\x18\x02 \x01(\tR\rtransactionId\x126\n" +
+	"\x17reversal_transaction_id\x18\x03 \x01(\tR\x15reversalTransactionId\"o\n" +
+	"\x13TransactionRejected\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12!\n" +
+	"\fcommand_type\x18\x02 \x01(\tR\vcommandType\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\x88\x01\n" +
+	"\x0eBalanceChanged\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12%\n" +
+	"\x0etransaction_id\x18\x02 \x01(\tR\rtransactionId\x120\n" +
+	"\abalance\x18\x03 \x01(\v2\x16.cbs.events.v1.BalanceR\abalance\"h\n" +
+	"\vHoldCreated\x12'\n" +
+	"\x04hold\x18\x01 \x01(\v2\x13.cbs.events.v1.HoldR\x04hold\x120\n" +
+	"\abalance\x18\x02 \x01(\v2\x16.cbs.events.v1.BalanceR\abalance\"i\n" +
+	"\fHoldAdjusted\x12'\n" +
+	"\x04hold\x18\x01 \x01(\v2\x13.cbs.events.v1.HoldR\x04hold\x120\n" +
+	"\abalance\x18\x02 \x01(\v2\x16.cbs.events.v1.BalanceR\abalance\"\x90\x01\n" +
+	"\fHoldCaptured\x12'\n" +
+	"\x04hold\x18\x01 \x01(\v2\x13.cbs.events.v1.HoldR\x04hold\x120\n" +
+	"\abalance\x18\x02 \x01(\v2\x16.cbs.events.v1.BalanceR\abalance\x12%\n" +
+	"\x0etransaction_id\x18\x03 \x01(\tR\rtransactionId\"i\n" +
+	"\fHoldReleased\x12'\n" +
+	"\x04hold\x18\x01 \x01(\v2\x13.cbs.events.v1.HoldR\x04hold\x120\n" +
+	"\abalance\x18\x02 \x01(\v2\x16.cbs.events.v1.BalanceR\abalance\"h\n" +
+	"\vHoldExpired\x12'\n" +
+	"\x04hold\x18\x01 \x01(\v2\x13.cbs.events.v1.HoldR\x04hold\x120\n" +
+	"\abalance\x18\x02 \x01(\v2\x16.cbs.events.v1.BalanceR\abalance\"\xea\x04\n" +
+	"\vTransaction\x12%\n" +
+	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\x12\x1b\n" +
+	"\ttype_code\x18\x02 \x01(\tR\btypeCode\x126\n" +
+	"\x17reverses_transaction_id\x18\x03 \x01(\tR\x15reversesTransactionId\x12\x17\n" +
+	"\ahold_id\x18\x04 \x01(\tR\x06holdId\x127\n" +
+	"\tbooked_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bbookedAt\x122\n" +
+	"\bpostings\x18\x06 \x03(\v2\x16.cbs.events.v1.PostingR\bpostings\x122\n" +
+	"\bbalances\x18\a \x03(\v2\x16.cbs.events.v1.BalanceR\bbalances\x12D\n" +
+	"\bmetadata\x18\b \x03(\v2(.cbs.events.v1.Transaction.MetadataEntryR\bmetadata\x12]\n" +
+	"\x11personal_metadata\x18\t \x03(\v20.cbs.events.v1.Transaction.PersonalMetadataEntryR\x10personalMetadata\x1a;\n" +
+	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aC\n" +
+	"\x15PersonalMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x91\x02\n" +
+	"\aPosting\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12\x10\n" +
+	"\x03seq\x18\x02 \x01(\x03R\x03seq\x12\x1b\n" +
+	"\tentity_id\x18\x03 \x01(\tR\bentityId\x12\x19\n" +
+	"\basset_id\x18\x04 \x01(\tR\aassetId\x12\x1c\n" +
+	"\tdirection\x18\x05 \x01(\tR\tdirection\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\tR\x06amount\x12#\n" +
+	"\rbusiness_date\x18\a \x01(\tR\fbusinessDate\x12\x1d\n" +
+	"\n" +
+	"value_date\x18\b \x01(\tR\tvalueDate\x12#\n" +
+	"\rbalance_after\x18\t \x01(\tR\fbalanceAfter\"\xdd\x01\n" +
+	"\aBalance\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12\x16\n" +
+	"\x06booked\x18\x02 \x01(\tR\x06booked\x12#\n" +
+	"\rpending_debit\x18\x03 \x01(\tR\fpendingDebit\x12\x1a\n" +
+	"\breserved\x18\x04 \x01(\tR\breserved\x12!\n" +
+	"\fcredit_limit\x18\x05 \x01(\tR\vcreditLimit\x12\x1c\n" +
+	"\tavailable\x18\x06 \x01(\tR\tavailable\x12\x19\n" +
+	"\blast_seq\x18\a \x01(\x03R\alastSeq\"\xba\x02\n" +
+	"\x04Hold\x12\x17\n" +
+	"\ahold_id\x18\x01 \x01(\tR\x06holdId\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x02 \x01(\tR\taccountId\x12\x1b\n" +
+	"\tentity_id\x18\x03 \x01(\tR\bentityId\x12\x19\n" +
+	"\basset_id\x18\x04 \x01(\tR\aassetId\x12\x12\n" +
+	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\tR\x06amount\x129\n" +
+	"\n" +
+	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x17\n" +
+	"\x04rank\x18\b \x01(\x05H\x00R\x04rank\x88\x01\x01\x12\x16\n" +
+	"\x06reason\x18\t \x01(\tR\x06reason\x12!\n" +
+	"\fexternal_ref\x18\n" +
+	" \x01(\tR\vexternalRefB\a\n" +
+	"\x05_rankB\xae\x01\n" +
 	"\x11com.cbs.events.v1B\vEventsProtoP\x01Z6github.com/raphi011/cbs/api/gen/cbs/events/v1;eventsv1\xa2\x02\x03CEX\xaa\x02\rCbs.Events.V1\xca\x02\rCbs\\Events\\V1\xe2\x02\x19Cbs\\Events\\V1\\GPBMetadata\xea\x02\x0fCbs::Events::V1b\x06proto3"
 
 var (
@@ -1341,7 +2534,7 @@ func file_cbs_events_v1_events_proto_rawDescGZIP() []byte {
 	return file_cbs_events_v1_events_proto_rawDescData
 }
 
-var file_cbs_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_cbs_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_cbs_events_v1_events_proto_goTypes = []any{
 	(*Event)(nil),                   // 0: cbs.events.v1.Event
 	(*AccountOpened)(nil),           // 1: cbs.events.v1.AccountOpened
@@ -1357,10 +2550,25 @@ var file_cbs_events_v1_events_proto_goTypes = []any{
 	(*FeeState)(nil),                // 11: cbs.events.v1.FeeState
 	(*BusinessDayClosed)(nil),       // 12: cbs.events.v1.BusinessDayClosed
 	(*CommandIntentStuck)(nil),      // 13: cbs.events.v1.CommandIntentStuck
-	(*timestamppb.Timestamp)(nil),   // 14: google.protobuf.Timestamp
+	(*TransactionPosted)(nil),       // 14: cbs.events.v1.TransactionPosted
+	(*TransactionReversed)(nil),     // 15: cbs.events.v1.TransactionReversed
+	(*TransactionRejected)(nil),     // 16: cbs.events.v1.TransactionRejected
+	(*BalanceChanged)(nil),          // 17: cbs.events.v1.BalanceChanged
+	(*HoldCreated)(nil),             // 18: cbs.events.v1.HoldCreated
+	(*HoldAdjusted)(nil),            // 19: cbs.events.v1.HoldAdjusted
+	(*HoldCaptured)(nil),            // 20: cbs.events.v1.HoldCaptured
+	(*HoldReleased)(nil),            // 21: cbs.events.v1.HoldReleased
+	(*HoldExpired)(nil),             // 22: cbs.events.v1.HoldExpired
+	(*Transaction)(nil),             // 23: cbs.events.v1.Transaction
+	(*Posting)(nil),                 // 24: cbs.events.v1.Posting
+	(*Balance)(nil),                 // 25: cbs.events.v1.Balance
+	(*Hold)(nil),                    // 26: cbs.events.v1.Hold
+	nil,                             // 27: cbs.events.v1.Transaction.MetadataEntry
+	nil,                             // 28: cbs.events.v1.Transaction.PersonalMetadataEntry
+	(*timestamppb.Timestamp)(nil),   // 29: google.protobuf.Timestamp
 }
 var file_cbs_events_v1_events_proto_depIdxs = []int32{
-	14, // 0: cbs.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	29, // 0: cbs.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
 	1,  // 1: cbs.events.v1.Event.account_opened:type_name -> cbs.events.v1.AccountOpened
 	2,  // 2: cbs.events.v1.Event.account_activated:type_name -> cbs.events.v1.AccountActivated
 	3,  // 3: cbs.events.v1.Event.account_blocked:type_name -> cbs.events.v1.AccountBlocked
@@ -1373,13 +2581,40 @@ var file_cbs_events_v1_events_proto_depIdxs = []int32{
 	10, // 10: cbs.events.v1.Event.fee_waived:type_name -> cbs.events.v1.FeeWaived
 	12, // 11: cbs.events.v1.Event.business_day_closed:type_name -> cbs.events.v1.BusinessDayClosed
 	13, // 12: cbs.events.v1.Event.command_intent_stuck:type_name -> cbs.events.v1.CommandIntentStuck
-	11, // 13: cbs.events.v1.FeeCharged.fee:type_name -> cbs.events.v1.FeeState
-	11, // 14: cbs.events.v1.FeeWaived.fee:type_name -> cbs.events.v1.FeeState
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	14, // 13: cbs.events.v1.Event.transaction_posted:type_name -> cbs.events.v1.TransactionPosted
+	15, // 14: cbs.events.v1.Event.transaction_reversed:type_name -> cbs.events.v1.TransactionReversed
+	16, // 15: cbs.events.v1.Event.transaction_rejected:type_name -> cbs.events.v1.TransactionRejected
+	17, // 16: cbs.events.v1.Event.balance_changed:type_name -> cbs.events.v1.BalanceChanged
+	18, // 17: cbs.events.v1.Event.hold_created:type_name -> cbs.events.v1.HoldCreated
+	19, // 18: cbs.events.v1.Event.hold_adjusted:type_name -> cbs.events.v1.HoldAdjusted
+	20, // 19: cbs.events.v1.Event.hold_captured:type_name -> cbs.events.v1.HoldCaptured
+	21, // 20: cbs.events.v1.Event.hold_released:type_name -> cbs.events.v1.HoldReleased
+	22, // 21: cbs.events.v1.Event.hold_expired:type_name -> cbs.events.v1.HoldExpired
+	11, // 22: cbs.events.v1.FeeCharged.fee:type_name -> cbs.events.v1.FeeState
+	11, // 23: cbs.events.v1.FeeWaived.fee:type_name -> cbs.events.v1.FeeState
+	23, // 24: cbs.events.v1.TransactionPosted.transaction:type_name -> cbs.events.v1.Transaction
+	25, // 25: cbs.events.v1.BalanceChanged.balance:type_name -> cbs.events.v1.Balance
+	26, // 26: cbs.events.v1.HoldCreated.hold:type_name -> cbs.events.v1.Hold
+	25, // 27: cbs.events.v1.HoldCreated.balance:type_name -> cbs.events.v1.Balance
+	26, // 28: cbs.events.v1.HoldAdjusted.hold:type_name -> cbs.events.v1.Hold
+	25, // 29: cbs.events.v1.HoldAdjusted.balance:type_name -> cbs.events.v1.Balance
+	26, // 30: cbs.events.v1.HoldCaptured.hold:type_name -> cbs.events.v1.Hold
+	25, // 31: cbs.events.v1.HoldCaptured.balance:type_name -> cbs.events.v1.Balance
+	26, // 32: cbs.events.v1.HoldReleased.hold:type_name -> cbs.events.v1.Hold
+	25, // 33: cbs.events.v1.HoldReleased.balance:type_name -> cbs.events.v1.Balance
+	26, // 34: cbs.events.v1.HoldExpired.hold:type_name -> cbs.events.v1.Hold
+	25, // 35: cbs.events.v1.HoldExpired.balance:type_name -> cbs.events.v1.Balance
+	29, // 36: cbs.events.v1.Transaction.booked_at:type_name -> google.protobuf.Timestamp
+	24, // 37: cbs.events.v1.Transaction.postings:type_name -> cbs.events.v1.Posting
+	25, // 38: cbs.events.v1.Transaction.balances:type_name -> cbs.events.v1.Balance
+	27, // 39: cbs.events.v1.Transaction.metadata:type_name -> cbs.events.v1.Transaction.MetadataEntry
+	28, // 40: cbs.events.v1.Transaction.personal_metadata:type_name -> cbs.events.v1.Transaction.PersonalMetadataEntry
+	29, // 41: cbs.events.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
+	42, // [42:42] is the sub-list for method output_type
+	42, // [42:42] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_cbs_events_v1_events_proto_init() }
@@ -1400,14 +2635,24 @@ func file_cbs_events_v1_events_proto_init() {
 		(*Event_FeeWaived)(nil),
 		(*Event_BusinessDayClosed)(nil),
 		(*Event_CommandIntentStuck)(nil),
+		(*Event_TransactionPosted)(nil),
+		(*Event_TransactionReversed)(nil),
+		(*Event_TransactionRejected)(nil),
+		(*Event_BalanceChanged)(nil),
+		(*Event_HoldCreated)(nil),
+		(*Event_HoldAdjusted)(nil),
+		(*Event_HoldCaptured)(nil),
+		(*Event_HoldReleased)(nil),
+		(*Event_HoldExpired)(nil),
 	}
+	file_cbs_events_v1_events_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_events_v1_events_proto_rawDesc), len(file_cbs_events_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
