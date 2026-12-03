@@ -203,9 +203,10 @@ Reversal is a new transaction with mirrored postings and `reverses_transaction_i
 
 **Hash chain, canonical form version 1. Proposal, to be reviewed before the first migration is merged** (the book lists it as undesigned, gap 8).
 
+- Every hash input starts with a tag naming the kind of hash (field, metadata, header, posting, root, request), so no two kinds share an input.
 - `field_hash = SHA-256(salt || canonical value)` per metadata field, 16 random bytes of salt per field. For a personal field the salt is stored inside the ciphertext, so database read access alone cannot test guesses against `field_hash`. Redaction deletes the `transaction_pii` row and keeps `field_hash`.
 - `metadata_hash = SHA-256` over the `(field name, field_hash)` pairs sorted by name.
-- `header_hash = SHA-256(transaction_id || idempotency_key || type_code || reverses_transaction_id || hold_id || actor || correlation_id || metadata_hash)`.
+- `header_hash = SHA-256(transaction_id || idempotency_key || type_code || reverses_transaction_id || hold_id || actor || correlation_id || causation_id || metadata_hash)`.
 - `posting hash = SHA-256(hash_version || prev_hash || tenant_id || account_id || seq || entity_id || asset_id || direction || amount || booked_at || business_date || value_date || header_hash)`. Every field is length-prefixed, `amount` is a decimal string, `booked_at` is UTC microseconds. The first `prev_hash` is 32 zero bytes.
 - A root is the hash over a manifest of all `(account_id, last_seq, last_hash)` of a tenant at a cut. Root and signature go to `chain_roots`; root, signature and the manifest go to the `RootSink` interface. A restore is checked by recomputing each account's hash at the manifest's `last_seq` from postings. Dev implementations of `Signer` and `RootSink`: a key file and a local directory.
 

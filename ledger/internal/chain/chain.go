@@ -2,7 +2,8 @@
 //
 // Every hash is SHA-256 over a sequence of fields. Each field is written as
 // its length in bytes (4 bytes, big-endian) followed by the bytes, so no two
-// different field sequences share an encoding. Field forms:
+// different field sequences share an encoding. The first field is a tag that
+// names the kind of hash, so no two kinds share an input. Field forms:
 //
 //   - id: the 16 bytes of the UUID
 //   - text: UTF-8
@@ -40,7 +41,19 @@ type Hash = [sha256.Size]byte
 // written with it as well.
 type Encoder struct{ h hash.Hash }
 
-func NewEncoder() *Encoder { return &Encoder{sha256.New()} }
+// The kinds of hash. Each is the first field of its input.
+const (
+	TagField    = "cbs.ledger.field"
+	TagMetadata = "cbs.ledger.metadata"
+	TagHeader   = "cbs.ledger.header"
+	TagPosting  = "cbs.ledger.posting"
+	TagRoot     = "cbs.ledger.root"
+	TagRequest  = "cbs.ledger.request"
+)
+
+func NewEncoder(tag string) *Encoder {
+	return (&Encoder{sha256.New()}).Str(tag)
+}
 
 func (e *Encoder) Bytes(b []byte) *Encoder {
 	var n [4]byte
@@ -70,10 +83,9 @@ func (e *Encoder) Date(t time.Time) *Encoder { return e.Str(t.Format(time.DateOn
 
 func (e *Encoder) Sum() Hash { return Hash(e.h.Sum(nil)) }
 
-// FieldHash is SHA-256(salt || canonical value) of one metadata field. The
-// salt has a fixed size, so the two parts need no length prefix.
+// FieldHash covers the salt and the canonical value of one metadata field.
 func FieldHash(salt [SaltSize]byte, value string) Hash {
-	return sha256.Sum256(append(salt[:], value...))
+	return NewEncoder(TagField).Bytes(salt[:]).Str(value).Sum()
 }
 
 // MetadataHash covers the (field name, field hash) pairs, sorted by name.
@@ -83,7 +95,7 @@ func MetadataHash(fieldHashes map[string]Hash) Hash {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	e := NewEncoder()
+	e := NewEncoder(TagMetadata)
 	for _, name := range names {
 		h := fieldHashes[name]
 		e.Str(name).Bytes(h[:])
@@ -92,7 +104,7 @@ func MetadataHash(fieldHashes map[string]Hash) Hash {
 }
 
 // Header is what the header hash of a transaction covers. An empty
-// CorrelationID is an absent one.
+// CorrelationID or CausationID is an absent one.
 type Header struct {
 	TransactionID         id.ID
 	IdempotencyKey        string
@@ -101,11 +113,12 @@ type Header struct {
 	HoldID                *id.ID
 	Actor                 string
 	CorrelationID         string
+	CausationID           string
 	MetadataHash          Hash
 }
 
 func HeaderHash(h Header) Hash {
-	return NewEncoder().
+	return NewEncoder(TagHeader).
 		ID(h.TransactionID).
 		Str(h.IdempotencyKey).
 		Str(h.TypeCode).
@@ -113,6 +126,7 @@ func HeaderHash(h Header) Hash {
 		OptID(h.HoldID).
 		Str(h.Actor).
 		Str(h.CorrelationID).
+		Str(h.CausationID).
 		Bytes(h.MetadataHash[:]).
 		Sum()
 }
@@ -135,7 +149,7 @@ type Posting struct {
 }
 
 func PostingHash(p Posting) Hash {
-	return NewEncoder().
+	return NewEncoder(TagPosting).
 		Int(Version).
 		Bytes(p.Prev[:]).
 		ID(p.TenantID).

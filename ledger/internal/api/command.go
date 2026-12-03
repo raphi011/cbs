@@ -39,7 +39,7 @@ type outcome struct {
 // Ids are hashed as their 16 bytes, everything else as the validated text.
 // CommandMeta is not part of the payload.
 func requestHash(commandType string) *chain.Encoder {
-	return chain.NewEncoder().Str(commandType)
+	return chain.NewEncoder(chain.TagRequest).Str(commandType)
 }
 
 // run executes a command exactly once per idempotency key, in one database

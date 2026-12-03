@@ -93,7 +93,7 @@ func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) er
 }
 
 const lockIdempotencyKey = `-- name: LockIdempotencyKey :exec
-SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || $2::text, 0))
+SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':command:' || $2::text, 0))
 `
 
 type LockIdempotencyKeyParams struct {

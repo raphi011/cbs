@@ -538,3 +538,28 @@ func TestMonitor(t *testing.T) {
 		t.Errorf("monitor with one future month of partitions: %v", err)
 	}
 }
+
+// An idempotency key shaped like a calendar's lock key does not take that
+// calendar's lock: the key of the command lock has a namespace of its own.
+func TestIdempotencyKeyIsNotACalendarLock(t *testing.T) {
+	f := newEnv(t).seed(t)
+	meta := f.meta()
+	meta.IdempotencyKey = ":calendar:" + f.calendar
+	done := make(chan struct{})
+	f.inTx(t, f.tenantID, func(tx pgx.Tx) {
+		err := store.New(tx).LockCalendarForClose(ctx, store.LockCalendarForCloseParams{TenantID: f.tenantID, CalendarID: mustID(t, f.calendar)})
+		if err != nil {
+			t.Fatalf("lock calendar: %v", err)
+		}
+		go func() {
+			defer close(done)
+			call(t, f.c.CreateEntity, &ledgerv1.CreateEntityRequest{Meta: meta, Code: "E-LOCK"})
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("a command waited for the lock of the calendar its idempotency key names")
+		}
+	})
+	<-done
+}

@@ -14,7 +14,34 @@ To pick up the work: read `implementation-plan.md` sections 1 to 3 and the curre
 
 Chunks 2 to 5 are a proposed split, not confirmed by the user.
 
-Steps 2 to 10: not started.
+## Step 2. Core: account lifecycle and a current account
+
+Split confirmed by the user on 2026-12-03. Nothing built.
+
+- [ ] **Chunk 1. Core spine.** `cbs_core` roles and migrations (`accounts`, `account_ledger_accounts`, `account_state_history`, `products`, `product_versions` with one hand-written version, `intents`, `command_log`, `internal_accounts`, `posting_rules`). `api/proto/cbs/core/v1`: `OpenAccount`, `PostTransaction` by type code, `GetAccount`, `GetBalances`, `ListTransactions`. Intent, Ledger call, outcome; `intents.Recover` as a plain function. `ledgerclient`, `core/app`, `core serve` (loopback only, no authentication yet), `core admin bootstrap-tenant`. The `depguard` rule for Core's `store` packages (D20). Tests: a crash between intent and outcome converges with the same key; every end-to-end test ends with the Ledger monitor. `make demo-core`.
+- [ ] **Chunk 2. Thin console.** `console/cmd/console` with templ and htmx: find an account by id, open, post, balance and posting list. The actor is a selector (maker or checker) sent as a header; chunk 4 replaces it. `make run` starts Ledger, Core and console. Handler tests against a real Core and Ledger.
+- [ ] **Chunk 3. Service transport.** An interceptor option on `api.NewHandler` (D21): mTLS with an allow-list of caller and operation, and spans. `app.New` accepts a non-loopback address only with mTLS (C38, G9). Error mapping (G10). A DSN setting for the monitor, defaulting to the primary (C39). A dev CA from a Go command. Tests: no certificate, a wrong one, and an operation off the list are each refused.
+- [ ] **Chunk 4. Staff identity.** Dex in Compose with static maker and checker users, console sign-in, Core verifies the token, tenant from the credential, `authz`, actor in `command_log`, `readaudit`. Test: the authorisation matrix for every command and role.
+- [ ] **Chunk 5. Lifecycle and maker-checker.** `approvals`, `party_roles`, activation behind the party-status flag, block, unblock, overdraft limit, manual adjustment, closure as a process. A console screen for each. Tests: a maker cannot approve their own request; closure reaches zero balance with no holds.
+- [ ] **Chunk 6. Scheduler.** River through goose, the recovery job, the stuck-intent and failed-job queues with repair in the console, `calendars`, `calendar_days`, the close-day driver, day-close status. Test: a stuck intent appears in its queue and is resolved there.
+- [ ] **Chunk 7. Fees.** The monthly fee run, `fee_charges`, the four insufficient-funds options, pro rata at closure. Fee golden files across month ends. The step's "Done when" as a demo in CI.
+
+Questions for step 2, each with a proposal the user has not confirmed. The number in brackets is the chunk it blocks.
+
+- Q14 (1) Contract tests need Core's tests to start a Ledger, but `ledger/app` may be imported from `ledger/cmd` and `sim` only. Proposal: a top-level `e2e/` package with the same `depguard` exception as `sim`.
+- Q15 (1) Who creates the Ledger's reference data. Proposal: `core admin bootstrap-tenant` creates calendar, asset, entity, internal accounts and posting rules on both sides.
+- Q16 (4) Dex static users carry no tenant or role claims. Proposal: a `staff_roles` table in Core keyed by subject, which the plan's table list lacks.
+- Q17 (5) Which commands need a checker. Proposal: open account, unblock, limit change, manual adjustment, party role change, close.
+- Q18 (5) Where the party-status flag lives and who sets it. Proposal: a `SetPartyStatus` command and a column on the party's row; `tenant_flags` stays release flags.
+- Q19 (5) The closure payout needs a rail, which is step 3. Proposal: closure waits in `closing` until an adjustment or transfer brings the balance to zero.
+- Q20 (6) Cut-off time and time zone of a business day, which the book has not written. Proposal: a time and an IANA zone on Core's calendar.
+- Q21 (6) River's migration SQL export, and whether its scheduling follows the injected clock. Unverified; tests call the workers directly either way.
+- Q22 (7) The fee's due date. Proposal: the first business date after month end, with the job idempotent on account and period.
+- Q23 The outbox's payloads are the step 3 event contract and nothing reads it in step 2. Proposal: move the table and the package to step 3, as a deviation.
+
+Rule from C21 for chunk 5: `SetAccountConstraints` replaces all constraints, so Core sends the full set under its own lock on the account row. Otherwise a block and a limit change that race lose one update.
+
+Steps 3 to 10: not started.
 
 ## Next
 
@@ -25,7 +52,17 @@ Step 1 is built. What its "Done when" still lacks:
 - A CI run. The workflow exists and each of its commands passed locally; it runs for the first time when the branch is pushed (G26).
 - The user's review of the decisions C1 to C46 and of the chunk split.
 
-Then step 2 (Core: account lifecycle and a current account), which is not split into chunks yet. Things step 2 inherits from here: the tenant header is trusted and the listener is loopback only (C38, G9); `api.NewHandler` takes no interceptor, so requests have no spans (D21); the monitor runs inside `ledger serve` on the primary, the plan moves it to a replica (C39); the `depguard` rule for Core's `store` packages is not written (D20).
+Applied on 2026-12-03 at the user's request, after the review (version 1 changed in place, since nothing is merged):
+
+- Hash form: a tag is the first field of each kind of hash (field, metadata, header, posting, root, request), and the header hash covers `causation_id`. `FieldHash` is length-prefixed like the others. `TestGolden` has new vectors and one for the root.
+- The idempotency lock key has the namespace `':command:'`. Before, a key of `:calendar:<id>` took that calendar's exclusive lock (`TestIdempotencyKeyIsNotACalendarLock`).
+
+Review findings of 2026-12-03, proposed and not decided by the user:
+
+- C34: one key for all tenants with random nonces limits a key to about 2^32 fields. The stored form stays; per-tenant keys and rotation are a step 10 item.
+- Chunks 2 to 5 have had no review by a second agent.
+
+Then step 2, chunk 1. Things step 2 inherits from here: the tenant header is trusted and the listener is loopback only (C38, G9, chunk 3); `api.NewHandler` takes no interceptor, so requests have no spans (D21, chunk 3); an unmapped error returns the database error text (G10, chunk 3); the monitor runs inside `ledger serve` on the primary, the plan moves it to a replica (C39, chunk 3 adds a DSN setting, dev has no replica); the `depguard` rule for Core's `store` packages is not written (D20, chunk 1).
 
 ## Deviations from the plan
 
@@ -141,7 +178,7 @@ Open:
 
 ## Plan proposals implemented without review
 
-- R1 Hash chain canonical form version 1 (Q2), in `ledger/internal/chain/chain.go`. As the plan states it, with these details added: a field is a 4-byte big-endian length and the bytes; ids are their 16 bytes; `seq` and the hash version are 8-byte big-endian integers; `booked_at` is microseconds since the epoch as an 8-byte integer; dates are `YYYY-MM-DD`; an absent optional field (reverses, hold, correlation id) has length 0. `field_hash` is `SHA-256(salt || value)` without length prefixes, the salt being 16 bytes. Things a reviewer may want changed: `balance_after`, `causation_id` and `traceparent` are not hashed; the header hash has no version field of its own (the posting hash starts with the version and covers the header hash); no domain separation between the four kinds of hash. `TestGolden` freezes the output.
+- R1 Hash chain canonical form version 1 (Q2), in `ledger/internal/chain/chain.go`. As the plan states it, with these details added: a field is a 4-byte big-endian length and the bytes; ids are their 16 bytes; `seq` and the hash version are 8-byte big-endian integers; `booked_at` is microseconds since the epoch as an 8-byte integer; dates are `YYYY-MM-DD`; an absent optional field (reverses, hold, correlation id) has length 0. The first field of every hash is a tag naming its kind (`cbs.ledger.field`, `.metadata`, `.header`, `.posting`, `.root`, `.request`). `field_hash` covers the tag, the 16-byte salt and the value. The header hash covers `causation_id` after `correlation_id`. Things a reviewer may want changed: `balance_after` and `traceparent` are not hashed; the header hash has no version field of its own (the posting hash starts with the version and covers the header hash). `TestGolden` freezes the output.
 - R2 `READ COMMITTED` with row locks: advisory lock per idempotency key, calendars `FOR SHARE` by calendar id, balances `FOR UPDATE` by account id. The race tests pass; removing the `FOR UPDATE` or the advisory lock makes them fail.
 
 - R2, changed in chunk 4: the calendar lock is an advisory lock (D13).

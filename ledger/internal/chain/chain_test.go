@@ -24,6 +24,7 @@ func sampleHeader() Header {
 		TypeCode:       "TRANSFER",
 		Actor:          "core",
 		CorrelationID:  "corr-1",
+		CausationID:    "cause-1",
 		MetadataHash: MetadataHash(map[string]Hash{
 			"purpose": FieldHash([SaltSize]byte{1, 2, 3}, "rent"),
 			"channel": FieldHash([SaltSize]byte{4, 5, 6}, "app"),
@@ -54,10 +55,11 @@ func TestGolden(t *testing.T) {
 		got  Hash
 		want string
 	}{
-		"field":          {FieldHash([SaltSize]byte{1, 2, 3}, "rent"), "2be68e35b2a9765a600d7f765e3fbd33604e9a8a71f417eb9dc82e62c983dbe6"},
-		"metadata empty": {MetadataHash(nil), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-		"header":         {HeaderHash(sampleHeader()), "eeb50083004ebe965fe93c89e4822b557ebe0763143279e36c956f4f99960d23"},
-		"posting":        {PostingHash(samplePosting()), "a0248936d69c181508700b4e6563bb01d62a1c91bb1491bb846be480698ea897"},
+		"field":          {FieldHash([SaltSize]byte{1, 2, 3}, "rent"), "edfb166d768b1a069d8ec8554dc9c3c12bd25532df6b248618daec4e7b47f654"},
+		"metadata empty": {MetadataHash(nil), "78a601141e0f5cd9367b469f173e25b661f1fd209a4a57e4118bca19b4227d25"},
+		"header":         {HeaderHash(sampleHeader()), "8efda6d5ecab76838a56908ae1103aa97863bba5e621c9a69fea6426d7226a44"},
+		"posting":        {PostingHash(samplePosting()), "d47651d1d1835c4cfb6de20bbc4b370402e44695c035c2a043d79c2e8a0428d0"},
+		"root":           {RootHash(samplePosting().TenantID, samplePosting().BookedAt, []Head{{AccountID: samplePosting().AccountID, LastSeq: 1, LastHash: make([]byte, 32)}}), "4ff663850dbffce2d9392d53a1200c1b4ccdad1df75c3f26d908d0bff63f387a"},
 	} {
 		if got := hex.EncodeToString(c.got[:]); got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
@@ -77,6 +79,7 @@ func TestEveryFieldIsCovered(t *testing.T) {
 		"hold":            func(h *Header) { h.HoldID = &other },
 		"actor":           func(h *Header) { h.Actor = "ops" },
 		"correlation id":  func(h *Header) { h.CorrelationID = "" },
+		"causation id":    func(h *Header) { h.CausationID = "" },
 		"metadata":        func(h *Header) { h.MetadataHash = MetadataHash(nil) },
 		// The same bytes split differently between two neighbouring fields.
 		"field boundary": func(h *Header) { h.IdempotencyKey, h.TypeCode = "key-1T", "RANSFER" },

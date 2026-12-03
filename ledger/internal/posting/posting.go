@@ -213,6 +213,9 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, keys fieldcrypt.
 	if in.CorrelationID != nil {
 		header.CorrelationID = *in.CorrelationID
 	}
+	if in.CausationID != nil {
+		header.CausationID = *in.CausationID
+	}
 	headerHash := chain.HeaderHash(header)
 
 	floor := map[id.ID]money.Amount{}

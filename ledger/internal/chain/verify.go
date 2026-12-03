@@ -103,7 +103,7 @@ func headerOf(ctx context.Context, keys fieldcrypt.KeyProvider, t store.Transact
 	header := HeaderHash(Header{
 		TransactionID: t.TransactionID, IdempotencyKey: t.IdempotencyKey, TypeCode: t.TypeCode,
 		ReversesTransactionID: t.ReversesTransactionID, HoldID: t.HoldID, Actor: t.Actor, MetadataHash: metadataHash,
-		CorrelationID: deref(t.CorrelationID),
+		CorrelationID: deref(t.CorrelationID), CausationID: deref(t.CausationID),
 	})
 	if t.HashVersion != Version || metadataHash != Hash(t.MetadataHash) || header != Hash(t.HeaderHash) {
 		return Hash{}, broken("transaction %s: metadata or header hash differs from its row", t.TransactionID)

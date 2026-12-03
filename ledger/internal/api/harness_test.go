@@ -202,7 +202,7 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 		header := chain.HeaderHash(chain.Header{
 			TransactionID: txn.TransactionID, IdempotencyKey: txn.IdempotencyKey, TypeCode: txn.TypeCode,
 			ReversesTransactionID: txn.ReversesTransactionID, HoldID: txn.HoldID, Actor: txn.Actor,
-			CorrelationID: deref(txn.CorrelationID), MetadataHash: chain.Hash(txn.MetadataHash),
+			CorrelationID: deref(txn.CorrelationID), CausationID: deref(txn.CausationID), MetadataHash: chain.Hash(txn.MetadataHash),
 		})
 		if txn.HashVersion != chain.Version || header != chain.Hash(txn.HeaderHash) {
 			t.Fatalf("transaction %s: header hash mismatch", txn.TransactionID)

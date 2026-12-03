@@ -55,7 +55,7 @@ type RootSink interface {
 
 // RootHash covers the tenant, the cut time and the manifest in its order.
 func RootHash(tenantID id.ID, cutAt time.Time, manifest []Head) Hash {
-	e := NewEncoder().Int(Version).ID(tenantID).Int(cutAt.UnixMicro()).Int(int64(len(manifest)))
+	e := NewEncoder(TagRoot).Int(Version).ID(tenantID).Int(cutAt.UnixMicro()).Int(int64(len(manifest)))
 	for _, h := range manifest {
 		e.ID(h.AccountID).Int(h.LastSeq).Bytes(h.LastHash)
 	}

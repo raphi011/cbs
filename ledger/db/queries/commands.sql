@@ -4,7 +4,7 @@ SELECT status FROM tenants WHERE tenant_id = $1;
 -- Serialises commands that carry the same key. Taken before the lookup, so
 -- of two concurrent sends the second finds the row the first committed.
 -- name: LockIdempotencyKey :exec
-SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(tenant_id)::uuid::text || sqlc.arg(idempotency_key)::text, 0));
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(tenant_id)::uuid::text || ':command:' || sqlc.arg(idempotency_key)::text, 0));
 
 -- name: GetCommand :one
 SELECT * FROM commands WHERE idempotency_key = $1;
