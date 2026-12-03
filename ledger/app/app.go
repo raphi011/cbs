@@ -6,6 +6,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel"
@@ -28,12 +30,25 @@ import (
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/mtls"
+	"github.com/raphi011/cbs/platform/telemetry"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
 type Config struct {
 	DSN  string // connection string of ledger_app
-	Addr string // listen address; loopback only in step 1
+	Addr string // listen address; loopback only, unless TLS is set
+
+	// TLS makes the listener accept only callers with a certificate of its
+	// CA, and Allow then says which caller may call which operation. The
+	// tenant header of such a caller is trusted. Without TLS every caller
+	// is trusted, so the address must be loopback.
+	TLS   *mtls.Files
+	Allow mtls.Allow
+
+	// MonitorDSN is the database the invariant monitor reads, as ledger_app:
+	// a replica. Empty: the database of DSN.
+	MonitorDSN string
 
 	Keys        fieldcrypt.KeyProvider // encrypts personal metadata fields
 	RootKeyFile string                 // hex seed of the Ed25519 key that signs roots
@@ -62,6 +77,7 @@ type App struct {
 	cfg      Config
 	pool     *pgxpool.Pool
 	router   *tenant.Router
+	monitors *tenant.Router // what the invariant monitor reads; router, or a replica
 	signer   chain.Signer
 	sink     chain.RootSink
 	listener net.Listener
@@ -75,14 +91,22 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	if cfg.DSN == "" || cfg.Keys == nil || cfg.RootKeyFile == "" || cfg.RootDir == "" {
 		return nil, errors.New("ledger: database, field keys, root key file and root directory must all be configured")
 	}
-	// Until callers authenticate (step 2) the tenant header is trusted, so
-	// the listener must not be reachable from another host.
 	host, _, err := net.SplitHostPort(cfg.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("ledger: listen address: %w", err)
 	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return nil, fmt.Errorf("ledger: listen address %q is not a loopback address", cfg.Addr)
+	var tlsConfig *tls.Config
+	switch ip := net.ParseIP(host); {
+	case cfg.TLS != nil && len(cfg.Allow) == 0:
+		return nil, errors.New("ledger: TLS without an allow-list refuses every caller")
+	case cfg.TLS != nil:
+		if tlsConfig, err = cfg.TLS.Server(); err != nil {
+			return nil, fmt.Errorf("ledger: %w", err)
+		}
+	case len(cfg.Allow) > 0:
+		return nil, errors.New("ledger: an allow-list needs TLS: without it a caller has no name")
+	case host != "localhost" && (ip == nil || !ip.IsLoopback()):
+		return nil, fmt.Errorf("ledger: listen address %q is not a loopback address, and TLS is not configured", cfg.Addr)
 	}
 	signer, err := chain.LoadKeySigner(cfg.RootKeyFile)
 	if err != nil {
@@ -108,22 +132,55 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ledger: database: %w", err)
 	}
-	listener, err := net.Listen("tcp", cfg.Addr)
-	if err != nil {
-		pool.Close()
+	router := &tenant.Router{Default: pool}
+	monitors := router
+	if cfg.MonitorDSN != "" {
+		replica, err := pgxpool.New(ctx, cfg.MonitorDSN)
+		if err == nil {
+			if err = replica.Ping(ctx); err != nil {
+				replica.Close()
+			}
+		}
+		if err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("ledger: monitor database: %w", err)
+		}
+		monitors = &tenant.Router{Default: replica}
+	}
+	a := &App{cfg: cfg, pool: pool, router: router, monitors: monitors, signer: signer, sink: chain.DirSink(cfg.RootDir), passes: passes}
+	if a.listener, err = net.Listen("tcp", cfg.Addr); err != nil {
+		a.closePools()
 		return nil, err
 	}
-	router := &tenant.Router{Default: pool}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, cfg.Clock, tenant.HeaderResolver{}, cfg.Keys))
+	mux.Handle(api.NewHandler(router, cfg.Clock, tenant.HeaderResolver{}, cfg.Keys, connect.WithInterceptors(telemetry.Interceptor())))
 	// gRPC needs HTTP/2, and without TLS that is h2c.
+	var handler http.Handler = mux
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
-	protocols.SetUnencryptedHTTP2(true)
-	return &App{
-		cfg: cfg, pool: pool, router: router, signer: signer, sink: chain.DirSink(cfg.RootDir), listener: listener, passes: passes,
-		server: &http.Server{Handler: mux, Protocols: protocols, ReadHeaderTimeout: 10 * time.Second},
-	}, nil
+	if tlsConfig == nil {
+		protocols.SetUnencryptedHTTP2(true)
+	} else {
+		protocols.SetHTTP2(true)
+		handler = cfg.Allow.Handler(mux)
+	}
+	a.server = &http.Server{Handler: handler, TLSConfig: tlsConfig, Protocols: protocols, ReadHeaderTimeout: 10 * time.Second}
+	return a, nil
+}
+
+func (a *App) closePools() {
+	a.pool.Close()
+	if a.monitors != a.router {
+		a.monitors.Default.Close()
+	}
+}
+
+// serve serves the listener until the server is shut down.
+func (a *App) serve() error {
+	if a.server.TLSConfig != nil {
+		return a.server.ServeTLS(a.listener, "", "")
+	}
+	return a.server.Serve(a.listener)
 }
 
 // Addr is the address the App listens on.
@@ -132,7 +189,7 @@ func (a *App) Addr() string { return a.listener.Addr().String() }
 // Close releases the listener and the pool of an App that is not running.
 func (a *App) Close() {
 	_ = a.listener.Close()
-	a.pool.Close()
+	a.closePools()
 }
 
 // Run serves the API and runs the hold expiry worker, the root cuts and the
@@ -154,10 +211,10 @@ func (a *App) Run(ctx context.Context) error {
 			_ = a.server.Close()
 		}
 	})
-	err := a.server.Serve(a.listener)
+	err := a.serve()
 	cancel()
 	jobs.Wait()
-	a.pool.Close()
+	a.closePools()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -206,7 +263,7 @@ func (a *App) monitor(ctx context.Context) {
 // nothing of the database is a broken invariant. End-to-end tests of other
 // services end with it.
 func (a *App) CheckInvariants(ctx context.Context) error {
-	return monitor.Run(ctx, a.router, a.cfg.Clock, a.cfg.Keys, monitor.Options{Sample: a.cfg.MonitorSample, Window: a.cfg.MonitorWindow})
+	return monitor.Run(ctx, a.monitors, a.cfg.Clock, a.cfg.Keys, monitor.Options{Sample: a.cfg.MonitorSample, Window: a.cfg.MonitorWindow})
 }
 
 // CreateTenant registers a new active tenant and returns its id. It needs

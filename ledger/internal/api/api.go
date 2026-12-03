@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -35,9 +36,10 @@ type service struct {
 
 // NewHandler returns the path and the HTTP handler of the LedgerService.
 // The tenant of every request comes from the resolver. keys encrypts
-// personal metadata fields; without it they are refused.
-func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver, keys fieldcrypt.KeyProvider) (string, http.Handler) {
-	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c, keys: keys})
+// personal metadata fields; without it they are refused. The options are
+// those of the Connect handler, such as interceptors.
+func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver, keys fieldcrypt.KeyProvider, opts ...connect.HandlerOption) (string, http.Handler) {
+	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c, keys: keys}, opts...)
 	errs := connect.NewErrorWriter()
 	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tenantID, err := resolver.Resolve(r)
@@ -50,7 +52,8 @@ func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver, 
 }
 
 // inTx runs fn in one transaction of the request's tenant and maps errors to
-// Connect codes.
+// Connect codes. An error it does not know is logged and answered without
+// its text.
 func (s *service) inTx(ctx context.Context, fn func(q *store.Queries, tenantID id.ID) error) error {
 	tenantID, _ := tenant.From(ctx)
 	err := s.router.InTx(ctx, func(tx pgx.Tx) error { return fn(store.New(tx), tenantID) })
@@ -72,7 +75,9 @@ func (s *service) inTx(ctx context.Context, fn func(q *store.Queries, tenantID i
 	case errors.As(err, &pgErr) && pgErr.Code == "23503": // foreign_key_violation
 		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("a referenced object does not exist (%s)", pgErr.ConstraintName))
 	}
-	return connect.NewError(connect.CodeInternal, err)
+	// The text of a database error stays in the log.
+	slog.ErrorContext(ctx, "ledger: request failed", "error", err)
+	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
 }
 
 func invalid(format string, args ...any) error {

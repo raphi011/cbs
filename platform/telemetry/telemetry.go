@@ -7,16 +7,46 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 
+	"connectrpc.com/connect"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
 )
+
+// Interceptor gives every unary call a span named after its procedure, on
+// the client and on the server. A client sends the span's traceparent; a
+// server continues the trace of the one it receives. A failed call sets the
+// span's status and its Connect code.
+func Interceptor() connect.UnaryInterceptorFunc {
+	tracer := otel.Tracer("github.com/raphi011/cbs/platform/telemetry")
+	return func(next connect.UnaryFunc) connect.UnaryFunc {
+		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+			carrier, kind := propagation.HeaderCarrier(req.Header()), trace.SpanKindClient
+			if !req.Spec().IsClient {
+				ctx, kind = otel.GetTextMapPropagator().Extract(ctx, carrier), trace.SpanKindServer
+			}
+			ctx, span := tracer.Start(ctx, strings.TrimPrefix(req.Spec().Procedure, "/"), trace.WithSpanKind(kind))
+			defer span.End()
+			if req.Spec().IsClient {
+				otel.GetTextMapPropagator().Inject(ctx, carrier)
+			}
+			resp, err := next(ctx, req)
+			if err != nil {
+				span.SetStatus(codes.Error, connect.CodeOf(err).String())
+			}
+			return resp, err
+		}
+	}
+}
 
 // Setup makes a JSON handler on logs the default of slog and installs the
 // global tracer provider, meter provider and W3C propagator. Traces and

@@ -22,6 +22,7 @@ import (
 	"github.com/raphi011/cbs/ledger/db"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
+	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
 
@@ -30,11 +31,20 @@ const usage = `usage: ledger <command>
   serve      serve the API and run the hold expiry worker, the root cuts and
              the invariant monitor. Flags, each with an environment variable
              as its default:
-               -addr           LEDGER_ADDR           listen address, loopback only (127.0.0.1:8080)
+               -addr           LEDGER_ADDR           listen address (127.0.0.1:8080); loopback only without TLS
                -root-key-file  LEDGER_ROOT_KEY_FILE  file with the hex seed of the Ed25519 key that signs roots
                -root-dir       LEDGER_ROOT_DIR       directory the signed roots are written to
+             With these three the listener takes only callers that have
+             a certificate of the CA, and -allow is required:
+               -tls-ca         LEDGER_TLS_CA         PEM file with the CA of the callers' certificates
+               -tls-cert       LEDGER_TLS_CERT       PEM file with the Ledger's certificate
+               -tls-key        LEDGER_TLS_KEY        PEM file with its key
+               -allow          LEDGER_ALLOW          who may call what, by the certificate's common
+                                                     name: core=OpenAccount,PostTransaction;ops=*
              Secrets come from the environment only:
                LEDGER_APP_DSN     connection string for ledger_app
+               LEDGER_MONITOR_DSN connection string for ledger_app on the database
+                                  the invariant monitor reads, a replica; optional
                LEDGER_FIELD_KEYS  keys for personal metadata fields, as
                                   id:hex,id:hex with 32-byte keys; the first
                                   encrypts new values
@@ -95,7 +105,11 @@ func env(name string) (string, error) {
 
 func serve(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("ledger serve", flag.ContinueOnError)
-	addr := flags.String("addr", cmp.Or(os.Getenv("LEDGER_ADDR"), "127.0.0.1:8080"), "listen address, loopback only")
+	addr := flags.String("addr", cmp.Or(os.Getenv("LEDGER_ADDR"), "127.0.0.1:8080"), "listen address; loopback only without TLS")
+	tlsCA := flags.String("tls-ca", os.Getenv("LEDGER_TLS_CA"), "PEM file with the CA of the callers' certificates")
+	tlsCert := flags.String("tls-cert", os.Getenv("LEDGER_TLS_CERT"), "PEM file with the Ledger's certificate")
+	tlsKey := flags.String("tls-key", os.Getenv("LEDGER_TLS_KEY"), "PEM file with its key")
+	allow := flags.String("allow", os.Getenv("LEDGER_ALLOW"), "who may call what: caller=Operation,Operation;caller=*")
 	rootKeyFile := flags.String("root-key-file", os.Getenv("LEDGER_ROOT_KEY_FILE"), "file with the hex seed of the root signing key")
 	rootDir := flags.String("root-dir", os.Getenv("LEDGER_ROOT_DIR"), "directory the signed roots are written to")
 	if err := flags.Parse(args); err != nil {
@@ -116,7 +130,16 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, Keys: keys, RootKeyFile: *rootKeyFile, RootDir: *rootDir})
+	cfg := app.Config{DSN: dsn, Addr: *addr, Keys: keys, RootKeyFile: *rootKeyFile, RootDir: *rootDir, MonitorDSN: os.Getenv("LEDGER_MONITOR_DSN")}
+	if cfg.TLS, err = mtls.Optional(*tlsCA, *tlsCert, *tlsKey); err != nil {
+		return err
+	}
+	if *allow != "" {
+		if cfg.Allow, err = mtls.ParseAllow(*allow); err != nil {
+			return err
+		}
+	}
+	a, err := app.New(ctx, cfg)
 	if err != nil {
 		return err
 	}

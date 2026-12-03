@@ -40,9 +40,10 @@ func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServ
 }
 
 // Handler returns the path and the HTTP handler of the CoreService. The
-// tenant of every request comes from the resolver.
-func (s *Service) Handler(resolver tenant.Resolver) (string, http.Handler) {
-	path, h := corev1connect.NewCoreServiceHandler(s)
+// tenant of every request comes from the resolver. The options are those of
+// the Connect handler, such as interceptors.
+func (s *Service) Handler(resolver tenant.Resolver, opts ...connect.HandlerOption) (string, http.Handler) {
+	path, h := corev1connect.NewCoreServiceHandler(s, opts...)
 	errs := connect.NewErrorWriter()
 	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tenantID, err := resolver.Resolve(r)

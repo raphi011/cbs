@@ -2,8 +2,10 @@ package app_test
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -21,9 +23,11 @@ import (
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
 	"github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/internal/chain"
+	"github.com/raphi011/cbs/ledger/internal/monitor"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
@@ -220,6 +224,11 @@ func TestNewRefuses(t *testing.T) {
 		t.Fatalf("good configuration: %v", err)
 	}
 	a.Close()
+	tlsDir := t.TempDir()
+	if err := mtls.WriteDevCA(tlsDir, "ledger"); err != nil {
+		t.Fatal(err)
+	}
+	tlsFiles := mtls.DevFiles(tlsDir, "ledger")
 	for name, change := range map[string]func(*app.Config){
 		"all interfaces":   func(c *app.Config) { c.Addr = "0.0.0.0:0" },
 		"no host":          func(c *app.Config) { c.Addr = ":0" },
@@ -229,6 +238,13 @@ func TestNewRefuses(t *testing.T) {
 		"bad root key":     func(c *app.Config) { c.RootKeyFile = filepath.Join(t.TempDir(), "missing") },
 		"no root dir":      func(c *app.Config) { c.RootDir = "" },
 		"no database":      func(c *app.Config) { c.DSN = "" },
+		// Transport: a caller has a name only with TLS, and TLS needs a list.
+		"TLS without an allow-list": func(c *app.Config) { c.TLS = &tlsFiles },
+		"an allow-list without TLS": func(c *app.Config) { c.Allow = mtls.Allow{"core": {"*"}} },
+		"TLS without a certificate": func(c *app.Config) {
+			c.TLS, c.Allow = &mtls.Files{CA: tlsFiles.CA, Cert: tlsFiles.Key, Key: tlsFiles.Key}, mtls.Allow{"core": {"*"}}
+		},
+		"no monitor database": func(c *app.Config) { c.MonitorDSN = ledgertest.DSN("no_such_database", "ledger_app") },
 	} {
 		cfg := good
 		change(&cfg)
@@ -236,5 +252,145 @@ func TestNewRefuses(t *testing.T) {
 			a.Close()
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// start runs an App until the test ends.
+func start(t *testing.T, cfg app.Config) *app.App {
+	t.Helper()
+	a, err := app.New(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(runCtx) }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	return a
+}
+
+// With TLS the Ledger may listen on every interface: it serves only a
+// caller with a certificate of its CA, and only the operations on that
+// caller's list.
+func TestTLS(t *testing.T) {
+	d := ledgertest.New(t)
+	keyFile, _ := rootKeyFile(t)
+	dir, otherCA := t.TempDir(), t.TempDir()
+	if err := errors.Join(mtls.WriteDevCA(dir, "ledger", "core", "stranger"), mtls.WriteDevCA(otherCA, "core")); err != nil {
+		t.Fatal(err)
+	}
+	files := mtls.DevFiles(dir, "ledger")
+	a := start(t, app.Config{
+		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "0.0.0.0:0", Keys: keys, RootKeyFile: keyFile, RootDir: t.TempDir(), Clock: d.Clock,
+		TLS: &files, Allow: mtls.Allow{"core": {"CreateCalendar", "GetBalances"}},
+	})
+	_, port, _ := net.SplitHostPort(a.Addr())
+	tenantID, err := app.CreateTenant(ctx, ledgertest.DSN(d.Name, "ledger_owner"), d.Clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// client calls as name with a certificate from caDir; "" presents none.
+	client := func(caDir, name string, opts ...connect.ClientOption) ledgerv1connect.LedgerServiceClient {
+		cfg, err := mtls.DevFiles(dir, "core").Client()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Certificates = nil
+		if name != "" {
+			f := mtls.DevFiles(caDir, name)
+			cert, err := tls.LoadX509KeyPair(f.Cert, f.Key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Certificates = []tls.Certificate{cert}
+		}
+		return ledgerv1connect.NewLedgerServiceClient(&http.Client{Transport: &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true}}, "https://127.0.0.1:"+port, opts...)
+	}
+	calendar := func(c ledgerv1connect.LedgerServiceClient, key string) connect.Code {
+		req := connect.NewRequest(&ledgerv1.CreateCalendarRequest{Meta: &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: "test"}, CurrentBusinessDate: "2026-01-15"})
+		req.Header().Set(tenant.Header, tenantID.String())
+		_, err := c.CreateCalendar(ctx, req)
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	core := client(dir, "core")
+	for what, got := range map[string]connect.Code{
+		"no certificate":                   calendar(client(dir, ""), "none"),
+		"a certificate of another CA":      calendar(client(otherCA, "core"), "other"),
+		"a caller that is not on the list": calendar(client(dir, "stranger"), "stranger"),
+	} {
+		if want := map[bool]connect.Code{true: connect.CodePermissionDenied, false: connect.CodeUnavailable}[what == "a caller that is not on the list"]; got != want {
+			t.Errorf("%s: code %v, want %v", what, got, want)
+		}
+	}
+	if code := calendar(core, "core"); code != 0 {
+		t.Fatalf("core creating a calendar: %v", code)
+	}
+	// An operation that is not on core's list.
+	entity := connect.NewRequest(&ledgerv1.CreateEntityRequest{Meta: &ledgerv1.CommandMeta{IdempotencyKey: "entity", Actor: "test"}, Code: "E1"})
+	entity.Header().Set(tenant.Header, tenantID.String())
+	if _, err := core.CreateEntity(ctx, entity); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("core creating an entity: %v", err)
+	}
+	// Nothing of the refused calls was executed: the tenant has one calendar.
+	if calendars, err := ledgertest.Exec(d.Owner, tenantID, "SELECT 1 FROM calendars"); err != nil || calendars != 1 {
+		t.Errorf("%d calendars (%v), want 1", calendars, err)
+	}
+	// gRPC, now over HTTP/2 with TLS. A query of no accounts is malformed,
+	// which only the handler says.
+	if _, err := client(dir, "core", connect.WithGRPC()).GetBalances(ctx, connect.NewRequest(&ledgerv1.GetBalancesRequest{})); connect.CodeOf(err) == connect.CodeUnavailable || connect.CodeOf(err) == connect.CodePermissionDenied {
+		t.Errorf("gRPC over TLS: %v", err)
+	}
+}
+
+// The monitor reads the database of MonitorDSN: damage there is a violation,
+// though the database the service writes to is intact.
+func TestMonitorDatabase(t *testing.T) {
+	primary, replica := ledgertest.New(t), ledgertest.New(t)
+	keyFile, _ := rootKeyFile(t)
+	cfg := app.Config{DSN: ledgertest.DSN(primary.Name, "ledger_app"), Addr: "127.0.0.1:0", Keys: keys, RootKeyFile: keyFile, RootDir: t.TempDir(), Clock: primary.Clock}
+
+	// Stands in for a replica that differs: its own tenant, with a balance
+	// that no posting explains.
+	onReplica := cfg
+	onReplica.DSN = ledgertest.DSN(replica.Name, "ledger_app")
+	served := start(t, onReplica)
+	tenantID, err := app.CreateTenant(ctx, ledgertest.DSN(replica.Name, "ledger_owner"), replica.Clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := ledgerv1connect.NewLedgerServiceClient(http.DefaultClient, "http://"+served.Addr())
+	meta := func(key string) *ledgerv1.CommandMeta {
+		return &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: "test"}
+	}
+	calendar := call(t, c.CreateCalendar, tenantID, &ledgerv1.CreateCalendarRequest{Meta: meta("c"), CurrentBusinessDate: "2026-01-15"}).CalendarId
+	entity := call(t, c.CreateEntity, tenantID, &ledgerv1.CreateEntityRequest{Meta: meta("e"), Code: "E1"}).EntityId
+	asset := call(t, c.CreateAsset, tenantID, &ledgerv1.CreateAssetRequest{
+		Meta: meta("a"), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
+		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar,
+	}).AssetId
+	account := call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta("o"), EntityId: entity, AssetId: asset}).AccountId
+	if rows, err := ledgertest.Exec(replica.Owner, tenantID, "UPDATE balances SET booked = booked + 1 WHERE account_id = $1", account); err != nil || rows != 1 {
+		t.Fatalf("damage: %d rows, %v", rows, err)
+	}
+
+	for monitorDSN, wantViolation := range map[string]bool{"": false, onReplica.DSN: true} {
+		cfg.MonitorDSN = monitorDSN
+		a, err := app.New(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.CheckInvariants(ctx); errors.Is(err, monitor.ErrViolation) != wantViolation || (err != nil) != wantViolation {
+			t.Errorf("monitor database %q: %v, want a violation: %v", monitorDSN, err, wantViolation)
+		}
+		a.Close()
 	}
 }

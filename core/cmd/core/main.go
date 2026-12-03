@@ -16,6 +16,7 @@ import (
 	"github.com/raphi011/cbs/core/app"
 	"github.com/raphi011/cbs/core/db"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
 
@@ -25,6 +26,11 @@ const usage = `usage: core <command>
              environment variable as its default:
                -addr        CORE_ADDR        listen address, loopback only (127.0.0.1:8081)
                -ledger-url  CORE_LEDGER_URL  base URL of the Ledger (http://127.0.0.1:8080)
+             For a Ledger that takes only callers with a certificate (an
+             https URL), all three; bootstrap-tenant takes them too:
+               -ledger-tls-ca    CORE_LEDGER_TLS_CA    PEM file with the CA of the Ledger's certificate
+               -ledger-tls-cert  CORE_LEDGER_TLS_CERT  PEM file with Core's certificate
+               -ledger-tls-key   CORE_LEDGER_TLS_KEY   PEM file with its key
              Secrets come from the environment only:
                CORE_APP_DSN  connection string for core_app
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
@@ -61,6 +67,9 @@ func run(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("core", flag.ContinueOnError)
 	addr := flags.String("addr", cmp.Or(os.Getenv("CORE_ADDR"), "127.0.0.1:8081"), "listen address, loopback only")
 	ledgerURL := flags.String("ledger-url", cmp.Or(os.Getenv("CORE_LEDGER_URL"), "http://127.0.0.1:8080"), "base URL of the Ledger")
+	tlsCA := flags.String("ledger-tls-ca", os.Getenv("CORE_LEDGER_TLS_CA"), "PEM file with the CA of the Ledger's certificate")
+	tlsCert := flags.String("ledger-tls-cert", os.Getenv("CORE_LEDGER_TLS_CERT"), "PEM file with Core's certificate")
+	tlsKey := flags.String("ledger-tls-key", os.Getenv("CORE_LEDGER_TLS_KEY"), "PEM file with its key")
 	switch {
 	case len(args) >= 1 && args[0] == "serve":
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() > 0 {
@@ -74,7 +83,11 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL})
+		files, err := mtls.Optional(*tlsCA, *tlsCert, *tlsKey)
+		if err != nil {
+			return err
+		}
+		a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files})
 		if err != nil {
 			return err
 		}
@@ -105,7 +118,11 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, TenantID: tenantID})
+		files, err := mtls.Optional(*tlsCA, *tlsCert, *tlsKey)
+		if err != nil {
+			return err
+		}
+		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, LedgerTLS: files, TenantID: tenantID})
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return errors.New("unknown command")

@@ -1,6 +1,7 @@
 // Package devstack builds the Ledger and Core and runs them as processes
-// against the Postgres from `make up`, with one bootstrapped tenant. It is
-// what `make demo-core` and `make run` have in common.
+// against the Postgres from `make up`, with one bootstrapped tenant. Core
+// calls the Ledger over mutual TLS with certificates of a CA made for the
+// run. It is what `make demo-core` and `make run` have in common.
 package devstack
 
 import (
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/raphi011/cbs/platform/mtls"
 )
 
 // Stack is a running Ledger and Core. Stop ends them.
@@ -127,7 +130,16 @@ func Start() (s *Stack, err error) {
 			s.env = append(s.env, fmt.Sprintf("%s=postgres://%[2]s:%[2]s@localhost:54329/%s?sslmode=disable", name, role, database))
 		}
 	}
-	s.env = append(s.env, "LEDGER_FIELD_KEYS=demo:"+randomHex(), "CORE_LEDGER_URL=http://"+ledgerAddr)
+	if err := mtls.WriteDevCA(dir, "ledger", "core"); err != nil {
+		return nil, err
+	}
+	ledgerTLS, coreTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core")
+	s.env = append(s.env, "LEDGER_FIELD_KEYS=demo:"+randomHex(),
+		"LEDGER_TLS_CA="+ledgerTLS.CA, "LEDGER_TLS_CERT="+ledgerTLS.Cert, "LEDGER_TLS_KEY="+ledgerTLS.Key,
+		// What Core calls, and nothing else.
+		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,CreateEntity,OpenAccount,PostTransaction,GetBalances,ListPostings",
+		"CORE_LEDGER_URL=https://"+ledgerAddr,
+		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key)
 
 	Step("build the ledger and core binaries")
 	ledger, err := s.Build("./ledger/cmd/ledger")
@@ -153,7 +165,7 @@ func Start() (s *Stack, err error) {
 	s.TenantID = strings.TrimSpace(string(out))
 	fmt.Println("   tenant", s.TenantID)
 
-	Step("ledger serve on " + ledgerAddr)
+	Step("ledger serve on " + ledgerAddr + ", for callers with a certificate of the dev CA")
 	if err := s.Serve(ledgerAddr, ledger, "serve", "-addr", ledgerAddr, "-root-key-file", keyFile, "-root-dir", filepath.Join(dir, "roots")); err != nil {
 		return nil, err
 	}

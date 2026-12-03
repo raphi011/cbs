@@ -28,13 +28,17 @@ import (
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
 var ctx = context.Background()
 
 // link is the connection from Core to the Ledger, with faults.
-type link struct{ fault atomic.Value } // "", loseRequest or loseResponse
+type link struct {
+	http  *http.Client // presents Core's certificate
+	fault atomic.Value // "", loseRequest or loseResponse
+}
 
 const (
 	loseRequest  = "the request never reaches the Ledger"
@@ -46,7 +50,7 @@ func (l *link) Do(req *http.Request) (*http.Response, error) {
 	if fault == loseRequest {
 		return nil, errors.New(fault)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := l.http.Do(req)
 	if err == nil && fault == loseResponse {
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
@@ -74,14 +78,30 @@ func withTenant(tenantID *id.ID) connect.ClientOption {
 	}))
 }
 
+// tlsClient presents the certificate WriteDevCA made for name.
+func tlsClient(t *testing.T, dir, name string) *http.Client {
+	t.Helper()
+	cfg, err := mtls.DevFiles(dir, name).Client()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true}}
+}
+
 // newEnv starts a Ledger and a Core on fresh databases, with one tenant that
-// is bootstrapped. Recovery runs only when a test calls it.
+// is bootstrapped. The Ledger serves over mutual TLS: Core may call what it
+// says it calls, the tests everything. Recovery runs only when a test calls
+// it.
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	d := ledgertest.New(t)
-	e := &env{t: t, tenant: d.NewTenant(t), link: &link{}}
-
 	dir := t.TempDir()
+	if err := mtls.WriteDevCA(dir, "ledger", "core", "test"); err != nil {
+		t.Fatal(err)
+	}
+	ledgerTLS := mtls.DevFiles(dir, "ledger")
+	e := &env{t: t, tenant: d.NewTenant(t), link: &link{http: tlsClient(t, dir, "core")}}
+
 	keyFile := filepath.Join(dir, "root.key")
 	if err := os.WriteFile(keyFile, []byte(hex.EncodeToString(make([]byte, 32))), 0o600); err != nil {
 		t.Fatal(err)
@@ -90,11 +110,12 @@ func newEnv(t *testing.T) *env {
 		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", Clock: d.Clock,
 		Keys:        fieldcrypt.Static{CurrentID: "k1", Keys: map[string][]byte{"k1": make([]byte, fieldcrypt.KeySize)}},
 		RootKeyFile: keyFile, RootDir: filepath.Join(dir, "roots"),
+		TLS: &ledgerTLS, Allow: mtls.Allow{"core": coreapp.LedgerOperations, "test": {"*"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledgerURL := "http://" + ledger.Addr()
+	ledgerURL := "https://" + ledger.Addr()
 
 	database := coretest.New(t)
 	e.core, err = coreapp.New(ctx, coreapp.Config{
@@ -126,13 +147,13 @@ func newEnv(t *testing.T) *env {
 	})
 	err = coreapp.BootstrapTenant(ctx, coreapp.Bootstrap{
 		OwnerDSN: coretest.DSN(database, "core_owner"), AppDSN: coretest.DSN(database, "core_app"),
-		LedgerURL: ledgerURL, Clock: d.Clock, TenantID: e.tenant,
+		LedgerURL: ledgerURL, LedgerHTTP: e.link.http, Clock: d.Clock, TenantID: e.tenant,
 	})
 	if err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
 	e.c = corev1connect.NewCoreServiceClient(http.DefaultClient, "http://"+e.core.Addr(), withTenant(&e.tenant))
-	e.ledger = ledgerv1connect.NewLedgerServiceClient(http.DefaultClient, ledgerURL, withTenant(&e.tenant))
+	e.ledger = ledgerv1connect.NewLedgerServiceClient(tlsClient(t, dir, "test"), ledgerURL, withTenant(&e.tenant))
 	return e
 }
 

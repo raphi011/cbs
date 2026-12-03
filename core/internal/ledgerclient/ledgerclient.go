@@ -1,5 +1,5 @@
 // Package ledgerclient is Core's client of the Ledger. Every call carries
-// the tenant of its context.
+// the tenant of its context and has a span.
 package ledgerclient
 
 import (
@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
+	"github.com/raphi011/cbs/platform/telemetry"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
@@ -22,5 +23,5 @@ func New(httpClient connect.HTTPClient, baseURL string) ledgerv1connect.LedgerSe
 			return next(ctx, req)
 		}
 	})
-	return ledgerv1connect.NewLedgerServiceClient(httpClient, baseURL, connect.WithInterceptors(withTenant))
+	return ledgerv1connect.NewLedgerServiceClient(httpClient, baseURL, connect.WithInterceptors(telemetry.Interceptor(), withTenant))
 }

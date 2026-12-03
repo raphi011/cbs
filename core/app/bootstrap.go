@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"connectrpc.com/connect"
@@ -19,8 +18,13 @@ import (
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
+
+// LedgerOperations are the operations of the Ledger that Core calls: what
+// the Ledger's allow-list has to grant Core's certificate.
+var LedgerOperations = []string{"CreateCalendar", "CreateAsset", "CreateEntity", "OpenAccount", "PostTransaction", "GetBalances", "ListPostings"}
 
 // The template a tenant starts from. The tenant owns the data afterwards.
 const (
@@ -35,7 +39,8 @@ type Bootstrap struct {
 	OwnerDSN   string // core_owner: registers the tenant
 	AppDSN     string // core_app: writes the reference data
 	LedgerURL  string
-	LedgerHTTP connect.HTTPClient // nil: a client with a timeout
+	LedgerTLS  *mtls.Files        // as in Config
+	LedgerHTTP connect.HTTPClient // nil: a client with a timeout, and with LedgerTLS
 	Clock      clock.Clock        // nil: the system clock
 	TenantID   id.ID              // a tenant the Ledger knows
 }
@@ -48,7 +53,11 @@ type Bootstrap struct {
 // repeated on the same day; later the Ledger refuses the other calendar date.
 func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	b.Clock = cmp.Or[clock.Clock](b.Clock, clock.System{})
-	ledger := ledgerclient.New(cmp.Or[connect.HTTPClient](b.LedgerHTTP, &http.Client{Timeout: 30 * time.Second}), b.LedgerURL)
+	httpClient, err := ledgerHTTP(b.LedgerHTTP, b.LedgerTLS)
+	if err != nil {
+		return err
+	}
+	ledger := ledgerclient.New(httpClient, b.LedgerURL)
 	ctx = tenant.With(ctx, b.TenantID)
 
 	owner, err := pgx.Connect(ctx, b.OwnerDSN)

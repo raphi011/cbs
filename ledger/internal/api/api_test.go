@@ -1,20 +1,26 @@
 package api_test
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
+	"github.com/raphi011/cbs/ledger/internal/api"
 	"github.com/raphi011/cbs/ledger/internal/store"
+	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/tenant"
 )
 
 func TestPostTransaction(t *testing.T) {
@@ -563,5 +569,26 @@ func TestRegistry(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("%s: code %v, want %v", c.name, c.got, c.want)
 		}
+	}
+}
+
+// An error the handler does not know is answered as internal, without the
+// database's text (G10).
+func TestUnknownErrorHasNoText(t *testing.T) {
+	db := ledgertest.New(t)
+	pool, err := pgxpool.New(ctx, ledgertest.DSN(db.Name, "ledger_app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Close() // every transaction now fails with "closed pool"
+	mux := http.NewServeMux()
+	mux.Handle(api.NewHandler(&tenant.Router{Default: pool}, db.Clock, tenant.HeaderResolver{}, testKeys))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	e := &env{db: db, url: srv.URL}
+	_, err = e.client(db.NewTenant(t)).GetBalances(ctx, connect.NewRequest(&ledgerv1.GetBalancesRequest{AccountIds: []string{db.NewTenant(t).String()}}))
+	var connectErr *connect.Error
+	if !errors.As(err, &connectErr) || connectErr.Code() != connect.CodeInternal || connectErr.Message() != "internal error" {
+		t.Errorf("error: %v", err)
 	}
 }

@@ -20,6 +20,8 @@ import (
 	"github.com/raphi011/cbs/core/internal/api"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/mtls"
+	"github.com/raphi011/cbs/platform/telemetry"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
@@ -27,9 +29,13 @@ type Config struct {
 	DSN       string // connection string of core_app
 	Addr      string // listen address; loopback only until callers authenticate
 	LedgerURL string // base URL of the Ledger
+	// LedgerTLS is Core's certificate for the Ledger and the CA of the
+	// Ledger's. Nil: the Ledger is called without TLS.
+	LedgerTLS *mtls.Files
 
 	// LedgerHTTP sends the calls to the Ledger; nil is a client with a
-	// timeout. The simulator and the tests put faults here.
+	// timeout, and with LedgerTLS. The simulator and the tests put faults
+	// here.
 	LedgerHTTP connect.HTTPClient
 	Clock      clock.Clock // nil: the system clock
 
@@ -68,7 +74,9 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		return nil, fmt.Errorf("core: listen address %q is not a loopback address", cfg.Addr)
 	}
 	cfg.Clock = cmp.Or[clock.Clock](cfg.Clock, clock.System{})
-	cfg.LedgerHTTP = cmp.Or[connect.HTTPClient](cfg.LedgerHTTP, &http.Client{Timeout: 30 * time.Second})
+	if cfg.LedgerHTTP, err = ledgerHTTP(cfg.LedgerHTTP, cfg.LedgerTLS); err != nil {
+		return nil, err
+	}
 	cfg.RecoveryInterval = cmp.Or(cfg.RecoveryInterval, DefaultRecoveryInterval)
 	cfg.RecoveryAge = cmp.Or(cfg.RecoveryAge, DefaultRecoveryAge)
 
@@ -87,7 +95,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL))
 	mux := http.NewServeMux()
-	mux.Handle(service.Handler(tenant.HeaderResolver{}))
+	mux.Handle(service.Handler(tenant.HeaderResolver{}, connect.WithInterceptors(telemetry.Interceptor())))
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true) // gRPC without TLS
@@ -95,6 +103,23 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		cfg: cfg, pool: pool, service: service, listener: listener,
 		server: &http.Server{Handler: mux, Protocols: protocols, ReadHeaderTimeout: 10 * time.Second},
 	}, nil
+}
+
+// ledgerHTTP is the client for the calls to the Ledger: the one given, or
+// one with a timeout that presents Core's certificate if there is one.
+func ledgerHTTP(given connect.HTTPClient, files *mtls.Files) (connect.HTTPClient, error) {
+	if given != nil {
+		return given, nil
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	if files != nil {
+		cfg, err := files.Client()
+		if err != nil {
+			return nil, fmt.Errorf("core: %w", err)
+		}
+		client.Transport = &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true}
+	}
+	return client, nil
 }
 
 // Addr is the address the App listens on.
