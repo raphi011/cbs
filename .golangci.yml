@@ -117,6 +117,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/calendar/store
               desc: only core/internal/calendar imports its store
+        core-store-fees:
+          files:
+            - "!**/core/internal/fees/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/fees/store
+              desc: only core/internal/fees imports its store
         # Test databases are for tests.
         test-helpers:
           files:

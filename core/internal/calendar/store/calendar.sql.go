@@ -71,6 +71,25 @@ func (q *Queries) DaysAfter(ctx context.Context, arg DaysAfterParams) ([]DaysAft
 	return items, nil
 }
 
+const get = `-- name: Get :one
+SELECT tenant_id, calendar_id, cut_off, zone, weekdays, current_business_date, closed_at FROM calendars WHERE calendar_id = $1
+`
+
+func (q *Queries) Get(ctx context.Context, calendarID id.ID) (Calendar, error) {
+	row := q.db.QueryRow(ctx, get, calendarID)
+	var i Calendar
+	err := row.Scan(
+		&i.TenantID,
+		&i.CalendarID,
+		&i.CutOff,
+		&i.Zone,
+		&i.Weekdays,
+		&i.CurrentBusinessDate,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
 const insert = `-- name: Insert :exec
 INSERT INTO calendars (tenant_id, calendar_id, cut_off, zone, weekdays, current_business_date)
 VALUES ($1, $2, $3, $4, $5, $6)

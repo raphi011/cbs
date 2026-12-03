@@ -108,6 +108,13 @@ func SetConstraints(ctx context.Context, db store.DBTX, accountID id.ID, blockDe
 	})
 }
 
+// StatusDates are the days, in the zone, on which the account first became
+// active and on which its closure was approved; zero if it never was.
+func StatusDates(ctx context.Context, db store.DBTX, accountID id.ID, zone string) (activeFrom, closingOn time.Time, err error) {
+	d, err := store.New(db).StatusDates(ctx, store.StatusDatesParams{AccountID: accountID, Zone: zone})
+	return d.ActiveFrom.Time, d.ClosingOn.Time, err
+}
+
 // ListClosing returns the accounts whose closure is approved and not completed.
 func ListClosing(ctx context.Context, db store.DBTX) ([]id.ID, error) {
 	return store.New(db).ListClosing(ctx)

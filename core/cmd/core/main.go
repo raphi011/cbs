@@ -50,6 +50,9 @@ const usage = `usage: core <command>
              when the calendar's business dates end:
                -cut-off  time of day, HH:MM up to 24:00 (24:00)
                -zone     IANA time zone of the cut-off (UTC)
+             and the current account's monthly fee:
+               -monthly-fee             in the asset's smallest unit (0)
+               -fee-insufficient-funds  overdraw, partial, defer or waive (overdraw)
 
   admin set-staff-role <tenant id> <subject> <maker|checker>
              give the subject of the issuer's tokens a tenant and a role
@@ -85,6 +88,8 @@ func run(ctx context.Context, args []string) error {
 	audience := flags.String("oidc-audience", os.Getenv("CORE_OIDC_AUDIENCE"), "audience of the tokens: the console's client id")
 	cutOff := flags.String("cut-off", "", "bootstrap-tenant: when a business date ends, HH:MM up to 24:00")
 	zone := flags.String("zone", "", "bootstrap-tenant: IANA time zone of the cut-off")
+	monthlyFee := flags.String("monthly-fee", "", "bootstrap-tenant: the current account's monthly fee, in the asset's smallest unit")
+	feeOption := flags.String("fee-insufficient-funds", "", "bootstrap-tenant: overdraw, partial, defer or waive")
 	switch {
 	case len(args) >= 1 && args[0] == "serve":
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() > 0 {
@@ -137,7 +142,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, LedgerTLS: files, TenantID: tenantID, CutOff: *cutOff, Zone: *zone})
+		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, LedgerTLS: files, TenantID: tenantID, CutOff: *cutOff, Zone: *zone, MonthlyFee: *monthlyFee, FeeInsufficientFunds: *feeOption})
 	case len(args) == 5 && args[0] == "admin" && args[1] == "set-staff-role":
 		tenantID, err := id.Parse(args[2])
 		if err != nil || tenantID.IsZero() {

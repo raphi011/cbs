@@ -249,3 +249,28 @@ func (q *Queries) SetStatus(ctx context.Context, arg SetStatusParams) error {
 	_, err := q.db.Exec(ctx, setStatus, arg.AccountID, arg.Status)
 	return err
 }
+
+const statusDates = `-- name: StatusDates :one
+SELECT (min(changed_at) FILTER (WHERE status = 'active') AT TIME ZONE $1::text)::date AS active_from,
+       (min(changed_at) FILTER (WHERE status = 'closing') AT TIME ZONE $1::text)::date AS closing_on
+FROM account_state_history
+WHERE account_id = $2
+`
+
+type StatusDatesParams struct {
+	Zone      string
+	AccountID id.ID
+}
+
+type StatusDatesRow struct {
+	ActiveFrom pgtype.Date
+	ClosingOn  pgtype.Date
+}
+
+// The days, in a zone, on which the account first became active and closing.
+func (q *Queries) StatusDates(ctx context.Context, arg StatusDatesParams) (StatusDatesRow, error) {
+	row := q.db.QueryRow(ctx, statusDates, arg.Zone, arg.AccountID)
+	var i StatusDatesRow
+	err := row.Scan(&i.ActiveFrom, &i.ClosingOn)
+	return i, err
+}

@@ -20,6 +20,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/calendar"
 	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/fees"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/readaudit"
 	"github.com/raphi011/cbs/core/internal/scheduler"
@@ -40,13 +41,14 @@ func (s *Service) RecoverIntents(ctx context.Context) error {
 }
 
 // Due lists, over all active tenants, the calendars whose business date has
-// reached its cut-off and the accounts that are closing.
-func (s *Service) Due(ctx context.Context) (closes []scheduler.CloseDay, closures []scheduler.CompleteClosure, err error) {
+// reached its cut-off, the accounts that may owe a fee and the accounts
+// that are closing.
+func (s *Service) Due(ctx context.Context) (closes []scheduler.CloseDay, charges []scheduler.ChargeFee, closures []scheduler.CompleteClosure, err error) {
 	now := s.clock.Now()
 	for _, pool := range s.router.Pools() {
 		tenantIDs, err := tenants.ListActive(ctx, pool)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, tenantID := range tenantIDs {
 			if s.router.Pool(tenantID) != pool {
@@ -69,6 +71,13 @@ func (s *Service) Due(ctx context.Context) (closes []scheduler.CloseDay, closure
 						})
 					}
 				}
+				owing, err := fees.Due(ctx, tx)
+				if err != nil {
+					return err
+				}
+				for _, accountID := range owing {
+					charges = append(charges, scheduler.ChargeFee{TenantID: tenantID.String(), AccountID: accountID.String()})
+				}
 				closing, err := accounts.ListClosing(ctx, tx)
 				for _, accountID := range closing {
 					closures = append(closures, scheduler.CompleteClosure{TenantID: tenantID.String(), AccountID: accountID.String()})
@@ -76,11 +85,11 @@ func (s *Service) Due(ctx context.Context) (closes []scheduler.CloseDay, closure
 				return err
 			})
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 		}
 	}
-	return closes, closures, nil
+	return closes, charges, closures, nil
 }
 
 // CloseDay closes the job's business date at the Ledger and moves Core's
@@ -162,6 +171,10 @@ func (s *Service) Closure(ctx context.Context, job scheduler.CompleteClosure, ke
 			return err
 		}
 		if busy, err := intents.PendingOn(ctx, tx, accountID, []string{"CompleteClosure"}); err != nil || busy {
+			return err
+		}
+		// Its last fee first: the command would refuse.
+		if _, due, err := s.nextFee(ctx, tx, tenantID, a, nil); err != nil || due {
 			return err
 		}
 		ledgerAccount = a.LedgerAccountID.String()

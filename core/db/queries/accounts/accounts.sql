@@ -41,3 +41,10 @@ UPDATE accounts SET status = 'active' WHERE account_id = $1 AND status = 'pendin
 
 -- name: ListClosing :many
 SELECT account_id FROM accounts WHERE status = 'closing' ORDER BY account_id;
+
+-- name: StatusDates :one
+-- The days, in a zone, on which the account first became active and closing.
+SELECT (min(changed_at) FILTER (WHERE status = 'active') AT TIME ZONE sqlc.arg(zone)::text)::date AS active_from,
+       (min(changed_at) FILTER (WHERE status = 'closing') AT TIME ZONE sqlc.arg(zone)::text)::date AS closing_on
+FROM account_state_history
+WHERE account_id = sqlc.arg(account_id);

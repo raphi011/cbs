@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/money"
 )
 
 const code = `-- name: Code :one
@@ -45,17 +46,21 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) er
 }
 
 const insertVersion = `-- name: InsertVersion :exec
-INSERT INTO product_versions (tenant_id, product_id, version, asset_id, entity_id, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO product_versions (tenant_id, product_id, version, asset_id, entity_id, created_at,
+                              calendar_id, monthly_fee, fee_insufficient_funds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertVersionParams struct {
-	TenantID  id.ID
-	ProductID id.ID
-	Version   int32
-	AssetID   id.ID
-	EntityID  id.ID
-	CreatedAt pgtype.Timestamptz
+	TenantID             id.ID
+	ProductID            id.ID
+	Version              int32
+	AssetID              id.ID
+	EntityID             id.ID
+	CreatedAt            pgtype.Timestamptz
+	CalendarID           *id.ID
+	MonthlyFee           money.Amount
+	FeeInsufficientFunds string
 }
 
 func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) error {
@@ -66,6 +71,9 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) er
 		arg.AssetID,
 		arg.EntityID,
 		arg.CreatedAt,
+		arg.CalendarID,
+		arg.MonthlyFee,
+		arg.FeeInsufficientFunds,
 	)
 	return err
 }
@@ -97,5 +105,27 @@ func (q *Queries) LatestVersion(ctx context.Context, code string) (LatestVersion
 		&i.AssetID,
 		&i.EntityID,
 	)
+	return i, err
+}
+
+const terms = `-- name: Terms :one
+SELECT calendar_id, monthly_fee, fee_insufficient_funds FROM product_versions WHERE product_id = $1 AND version = $2
+`
+
+type TermsParams struct {
+	ProductID id.ID
+	Version   int32
+}
+
+type TermsRow struct {
+	CalendarID           *id.ID
+	MonthlyFee           money.Amount
+	FeeInsufficientFunds string
+}
+
+func (q *Queries) Terms(ctx context.Context, arg TermsParams) (TermsRow, error) {
+	row := q.db.QueryRow(ctx, terms, arg.ProductID, arg.Version)
+	var i TermsRow
+	err := row.Scan(&i.CalendarID, &i.MonthlyFee, &i.FeeInsufficientFunds)
 	return i, err
 }

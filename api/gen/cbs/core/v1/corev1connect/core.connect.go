@@ -74,6 +74,8 @@ const (
 	// CoreServiceSetCalendarDayProcedure is the fully-qualified name of the CoreService's
 	// SetCalendarDay RPC.
 	CoreServiceSetCalendarDayProcedure = "/cbs.core.v1.CoreService/SetCalendarDay"
+	// CoreServiceChargeFeeProcedure is the fully-qualified name of the CoreService's ChargeFee RPC.
+	CoreServiceChargeFeeProcedure = "/cbs.core.v1.CoreService/ChargeFee"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
 	// CoreServiceGetBalanceProcedure is the fully-qualified name of the CoreService's GetBalance RPC.
@@ -112,6 +114,7 @@ type CoreServiceClient interface {
 	ResolveIntent(context.Context, *connect.Request[v1.ResolveIntentRequest]) (*connect.Response[v1.ResolveIntentResponse], error)
 	RetryJob(context.Context, *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error)
 	SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error)
+	ChargeFee(context.Context, *connect.Request[v1.ChargeFeeRequest]) (*connect.Response[v1.ChargeFeeResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
@@ -222,6 +225,12 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("SetCalendarDay")),
 			connect.WithClientOptions(opts...),
 		),
+		chargeFee: connect.NewClient[v1.ChargeFeeRequest, v1.ChargeFeeResponse](
+			httpClient,
+			baseURL+CoreServiceChargeFeeProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ChargeFee")),
+			connect.WithClientOptions(opts...),
+		),
 		getAccount: connect.NewClient[v1.GetAccountRequest, v1.GetAccountResponse](
 			httpClient,
 			baseURL+CoreServiceGetAccountProcedure,
@@ -291,6 +300,7 @@ type coreServiceClient struct {
 	resolveIntent        *connect.Client[v1.ResolveIntentRequest, v1.ResolveIntentResponse]
 	retryJob             *connect.Client[v1.RetryJobRequest, v1.RetryJobResponse]
 	setCalendarDay       *connect.Client[v1.SetCalendarDayRequest, v1.SetCalendarDayResponse]
+	chargeFee            *connect.Client[v1.ChargeFeeRequest, v1.ChargeFeeResponse]
 	getAccount           *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
 	getBalance           *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
 	listTransactions     *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
@@ -375,6 +385,11 @@ func (c *coreServiceClient) SetCalendarDay(ctx context.Context, req *connect.Req
 	return c.setCalendarDay.CallUnary(ctx, req)
 }
 
+// ChargeFee calls cbs.core.v1.CoreService.ChargeFee.
+func (c *coreServiceClient) ChargeFee(ctx context.Context, req *connect.Request[v1.ChargeFeeRequest]) (*connect.Response[v1.ChargeFeeResponse], error) {
+	return c.chargeFee.CallUnary(ctx, req)
+}
+
 // GetAccount calls cbs.core.v1.CoreService.GetAccount.
 func (c *coreServiceClient) GetAccount(ctx context.Context, req *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return c.getAccount.CallUnary(ctx, req)
@@ -427,6 +442,7 @@ type CoreServiceHandler interface {
 	ResolveIntent(context.Context, *connect.Request[v1.ResolveIntentRequest]) (*connect.Response[v1.ResolveIntentResponse], error)
 	RetryJob(context.Context, *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error)
 	SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error)
+	ChargeFee(context.Context, *connect.Request[v1.ChargeFeeRequest]) (*connect.Response[v1.ChargeFeeResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
@@ -533,6 +549,12 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("SetCalendarDay")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceChargeFeeHandler := connect.NewUnaryHandler(
+		CoreServiceChargeFeeProcedure,
+		svc.ChargeFee,
+		connect.WithSchema(coreServiceMethods.ByName("ChargeFee")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceGetAccountHandler := connect.NewUnaryHandler(
 		CoreServiceGetAccountProcedure,
 		svc.GetAccount,
@@ -614,6 +636,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceRetryJobHandler.ServeHTTP(w, r)
 		case CoreServiceSetCalendarDayProcedure:
 			coreServiceSetCalendarDayHandler.ServeHTTP(w, r)
+		case CoreServiceChargeFeeProcedure:
+			coreServiceChargeFeeHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
 		case CoreServiceGetBalanceProcedure:
@@ -695,6 +719,10 @@ func (UnimplementedCoreServiceHandler) RetryJob(context.Context, *connect.Reques
 
 func (UnimplementedCoreServiceHandler) SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetCalendarDay is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ChargeFee(context.Context, *connect.Request[v1.ChargeFeeRequest]) (*connect.Response[v1.ChargeFeeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ChargeFee is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {

@@ -39,6 +39,12 @@ type CompleteClosure struct {
 	AccountID string `json:"account_id"`
 }
 
+// ChargeFee does the next step of an account's fee.
+type ChargeFee struct {
+	TenantID  string `json:"tenant_id"`
+	AccountID string `json:"account_id"`
+}
+
 type (
 	recoverIntents struct{}
 	dispatch       struct{}
@@ -46,6 +52,7 @@ type (
 
 func (CloseDay) Kind() string        { return "close_day" }
 func (CompleteClosure) Kind() string { return "complete_closure" }
+func (ChargeFee) Kind() string       { return "charge_fee" }
 func (recoverIntents) Kind() string  { return "recover_intents" }
 func (dispatch) Kind() string        { return "dispatch" }
 
@@ -58,6 +65,7 @@ var perItem = river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true, ByStat
 
 func (CloseDay) InsertOpts() river.InsertOpts        { return perItem }
 func (CompleteClosure) InsertOpts() river.InsertOpts { return perItem }
+func (ChargeFee) InsertOpts() river.InsertOpts       { return perItem }
 
 // A pass that fails is not repeated: the next one is.
 var perPass = river.InsertOpts{MaxAttempts: 1}
@@ -70,10 +78,12 @@ type Work interface {
 	// RecoverIntents is one pass of the intent recovery over all tenants.
 	RecoverIntents(ctx context.Context) error
 	// Due lists what is to do now, over all tenants.
-	Due(ctx context.Context) ([]CloseDay, []CompleteClosure, error)
+	Due(ctx context.Context) ([]CloseDay, []ChargeFee, []CompleteClosure, error)
 	CloseDay(ctx context.Context, job CloseDay) error
 	// key is the idempotency key of the job's command: the same on a retry.
 	Closure(ctx context.Context, job CompleteClosure, key string) error
+	// key is new with every attempt: a retry decides again.
+	Fee(ctx context.Context, job ChargeFee, key string) error
 }
 
 type Config struct {
@@ -89,9 +99,12 @@ func Start(ctx context.Context, pool *pgxpool.Pool, work Work, cfg Config) (stop
 		return logged(ctx, "intent recovery", work.RecoverIntents(ctx))
 	}))
 	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, _ *river.Job[dispatch]) error {
-		closes, closures, err := work.Due(ctx)
+		closes, charges, closures, err := work.Due(ctx)
 		var jobs []river.InsertManyParams
 		for _, c := range closes {
+			jobs = append(jobs, river.InsertManyParams{Args: c})
+		}
+		for _, c := range charges {
 			jobs = append(jobs, river.InsertManyParams{Args: c})
 		}
 		for _, c := range closures {
@@ -108,6 +121,9 @@ func Start(ctx context.Context, pool *pgxpool.Pool, work Work, cfg Config) (stop
 	}))
 	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, job *river.Job[CompleteClosure]) error {
 		return work.Closure(ctx, job.Args, "scheduler:"+strconv.FormatInt(job.ID, 10))
+	}))
+	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, job *river.Job[ChargeFee]) error {
+		return work.Fee(ctx, job.Args, "scheduler:"+strconv.FormatInt(job.ID, 10)+":"+strconv.Itoa(job.Attempt))
 	}))
 	every := func(interval time.Duration, args river.JobArgs) *river.PeriodicJob {
 		return river.NewPeriodicJob(river.PeriodicInterval(interval),

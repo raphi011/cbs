@@ -66,6 +66,10 @@ func Create(ctx context.Context, db store.DBTX, tenantID, calendarID id.ID, cutO
 
 func List(ctx context.Context, db store.DBTX) ([]Calendar, error) { return store.New(db).List(ctx) }
 
+func Get(ctx context.Context, db store.DBTX, calendarID id.ID) (Calendar, error) {
+	return store.New(db).Get(ctx, calendarID)
+}
+
 // Lock returns the calendar with its row locked until the transaction ends.
 func Lock(ctx context.Context, db store.DBTX, calendarID id.ID) (c Calendar, found bool, err error) {
 	c, err = store.New(db).Lock(ctx, calendarID)

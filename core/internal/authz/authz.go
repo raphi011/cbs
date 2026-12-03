@@ -45,6 +45,7 @@ var may = map[string][]Role{
 	"ResolveIntent":        {Maker},
 	"RetryJob":             {Maker},
 	"SetCalendarDay":       {Maker},
+	"ChargeFee":            {Maker},
 	"Approve":              {Checker},
 	"Reject":               {Checker},
 	"GetAccount":           {Maker, Checker},

@@ -221,7 +221,7 @@ func (e *env) calendar() *corev1.Calendar {
 // dispatch is one pass of the scheduler's work, at the test's clock.
 func (e *env) dispatch(wantClosed int) {
 	e.t.Helper()
-	if closed, _, err := e.core.Dispatch(ctx); err != nil || closed != wantClosed {
+	if closed, _, _, err := e.core.Dispatch(ctx); err != nil || closed != wantClosed {
 		e.t.Fatalf("dispatch closed %d days (%v), want %d", closed, err, wantClosed)
 	}
 }
@@ -304,7 +304,7 @@ func TestDayClose(t *testing.T) {
 	// The Ledger closes and its answer is lost: Core's calendar stays, and
 	// the next pass converges on the same close.
 	e.link.fault.Store(loseResponse)
-	if _, _, err := e.core.Dispatch(ctx); err == nil {
+	if _, _, _, err := e.core.Dispatch(ctx); err == nil {
 		t.Fatal("a day closed without the Ledger's answer")
 	}
 	e.link.fault.Store("")
@@ -363,7 +363,7 @@ func TestClosureCompletesByItself(t *testing.T) {
 	}
 	pass := func(what, wantStatus string, wantCommands int64) {
 		t.Helper()
-		if _, _, err := e.core.Dispatch(ctx); err != nil {
+		if _, _, _, err := e.core.Dispatch(ctx); err != nil {
 			t.Fatalf("%s: %v", what, err)
 		}
 		if got := e.account(account).Status; got != wantStatus || closures() != wantCommands {
@@ -393,7 +393,7 @@ func TestClosureCompletesByItself(t *testing.T) {
 	// pass leaves to the recovery.
 	e.link.only.Store("CloseAccount")
 	e.link.fault.Store(loseResponse)
-	if _, _, err := e.core.Dispatch(ctx); err != nil {
+	if _, _, _, err := e.core.Dispatch(ctx); err != nil {
 		t.Fatalf("dispatch with the fault: %v", err)
 	}
 	e.link.fault.Store("")

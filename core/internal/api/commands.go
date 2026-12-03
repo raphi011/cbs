@@ -16,6 +16,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/fees"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/parties"
 	"github.com/raphi011/cbs/core/internal/postingrules"
@@ -47,8 +48,8 @@ func (s *Service) PostTransaction(ctx context.Context, req *connect.Request[core
 	err = s.run(ctx, req.Header(), m.GetMeta(), "PostTransaction", hash, resp,
 		func(tx pgx.Tx, _ id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
 			p, err := func() (prepared, error) {
-				// A manual adjustment has a command of its own, with a checker.
-				if slices.Contains(adjustmentCodes, m.GetTypeCode()) {
+				// A manual adjustment and a fee have commands of their own.
+				if slices.Contains(reservedCodes, m.GetTypeCode()) {
 					return prepared{rejection: "type_code_reserved"}, nil
 				}
 				account, err := accounts.Get(ctx, tx, accountID)
@@ -151,8 +152,12 @@ func (s *Service) account(ctx context.Context, operation, text string, also ...f
 func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.GetAccountRequest]) (*connect.Response[corev1.GetAccountResponse], error) {
 	accountID, _ := id.Parse(req.Msg.GetAccountId())
 	var roles []parties.Role
+	var charges []fees.Charge
 	a, productCode, err := s.account(ctx, "GetAccount", req.Msg.GetAccountId(), func(tx pgx.Tx) (err error) {
-		roles, err = parties.Roles(ctx, tx, accountID)
+		if roles, err = parties.Roles(ctx, tx, accountID); err != nil {
+			return err
+		}
+		charges, err = fees.List(ctx, tx, accountID)
 		return err
 	})
 	if err != nil {
@@ -174,6 +179,9 @@ func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.Ge
 			}
 		}
 		account.Parties = append(account.Parties, p)
+	}
+	for _, c := range charges {
+		account.Fees = append(account.Fees, toFee(c))
 	}
 	return connect.NewResponse(&corev1.GetAccountResponse{Account: account}), nil
 }

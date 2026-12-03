@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -17,9 +18,11 @@ import (
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
+	"github.com/raphi011/cbs/core/internal/products/currentaccount"
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
@@ -38,8 +41,10 @@ const (
 	TypeWithdrawal        = "WITHDRAWAL" // cash out: the reverse
 	cashClearing          = "cash_clearing"
 	adjustments           = "adjustments" // the other side of a manual adjustment
+	feeIncome             = "fee_income"  // the other side of a fee
 	glCash, glDeposits    = "1000", "2000"
 	glAdjustments         = "2990"
+	glFeeIncome           = "4000"
 )
 
 type Bootstrap struct {
@@ -53,14 +58,19 @@ type Bootstrap struct {
 	// When the calendar's business dates end: a time of day up to 24:00 and
 	// an IANA zone. Empty: 24:00 and UTC.
 	CutOff, Zone string
+	// The current account's monthly fee, an integer in the asset's smallest
+	// unit, and what is booked of it when the account cannot pay: overdraw,
+	// partial, defer or waive. Empty: no fee, and overdraw.
+	MonthlyFee, FeeInsufficientFunds string
 }
 
 // BootstrapTenant gives a tenant of the Ledger what Core needs to open and
 // post to a current account: in the Ledger a calendar at today's date in
 // the calendar's zone, which Core records with its cut-off, the
-// asset EUR, the entity MAIN, a cash clearing account and one for manual
-// adjustments; in Core the tenant, the product and the posting rules of
-// deposits, withdrawals and adjustments. A tenant
+// asset EUR, the entity MAIN, a cash clearing account, one for manual
+// adjustments and one for fee income; in Core the tenant, the product with
+// its fee and the posting rules of deposits, withdrawals, adjustments and
+// fees. A tenant
 // that has the product is left as it is. A run that stopped half way can be
 // repeated on the same day; later the Ledger refuses the other calendar date.
 func BootstrapTenant(ctx context.Context, b Bootstrap) error {
@@ -72,6 +82,13 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	today, err := calendar.Today(b.Zone, b.Clock.Now())
 	if err != nil {
 		return err
+	}
+	terms := products.Terms{FeeInsufficientFunds: cmp.Or(b.FeeInsufficientFunds, currentaccount.Overdraw)}
+	if terms.MonthlyFee, err = money.Parse(cmp.Or(b.MonthlyFee, "0")); err != nil || terms.MonthlyFee.Sign() < 0 {
+		return fmt.Errorf("monthly fee %q: want an integer in the asset's smallest unit, not negative", b.MonthlyFee)
+	}
+	if !slices.Contains(currentaccount.Options, terms.FeeInsufficientFunds) {
+		return fmt.Errorf("fee on insufficient funds %q: want one of %v", b.FeeInsufficientFunds, currentaccount.Options)
 	}
 	httpClient, err := ledgerHTTP(b.LedgerHTTP, b.LedgerTLS)
 	if err != nil {
@@ -142,10 +159,16 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	if err != nil {
 		return fmt.Errorf("ledger: %s: %w", adjustments, err)
 	}
-	var calendarID, assetID, entityID, clearingID, adjustingID id.ID
+	income, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
+		Meta: meta(feeIncome), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
+	}))
+	if err != nil {
+		return fmt.Errorf("ledger: %s: %w", feeIncome, err)
+	}
+	var calendarID, assetID, entityID, clearingID, adjustingID, incomeID id.ID
 	for text, to := range map[string]*id.ID{
 		ledgerCalendar.Msg.GetCalendarId(): &calendarID, asset.Msg.GetAssetId(): &assetID, entity.Msg.GetEntityId(): &entityID,
-		clearing.Msg.GetAccountId(): &clearingID, adjusting.Msg.GetAccountId(): &adjustingID,
+		clearing.Msg.GetAccountId(): &clearingID, adjusting.Msg.GetAccountId(): &adjustingID, income.Msg.GetAccountId(): &incomeID,
 	} {
 		if *to, err = id.Parse(text); err != nil {
 			return err
@@ -153,14 +176,15 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	}
 
 	return router.InTx(ctx, func(tx pgx.Tx) error {
-		err := products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, b.Clock.Now())
-		if err != nil {
-			return err
-		}
 		if err := calendar.Create(ctx, tx, b.TenantID, calendarID, b.CutOff, b.Zone, today); err != nil {
 			return err
 		}
-		for code, ledgerAccountID := range map[string]id.ID{cashClearing: clearingID, adjustments: adjustingID} {
+		terms.CalendarID = &calendarID
+		err := products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, terms, b.Clock.Now())
+		if err != nil {
+			return err
+		}
+		for code, ledgerAccountID := range map[string]id.ID{cashClearing: clearingID, adjustments: adjustingID, feeIncome: incomeID} {
 			err = postingrules.CreateInternalAccount(ctx, tx, postingrules.InternalAccount{
 				TenantID: b.TenantID, Code: code, AssetID: assetID, EntityID: entityID, LedgerAccountID: ledgerAccountID,
 			})
@@ -173,6 +197,7 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 			{TypeCode: TypeWithdrawal, CustomerDirection: postingrules.Debit, InternalAccountCode: cashClearing, GlDebit: glDeposits, GlCredit: glCash},
 			{TypeCode: postingrules.AdjustmentCredit, CustomerDirection: postingrules.Credit, InternalAccountCode: adjustments, GlDebit: glAdjustments, GlCredit: glDeposits},
 			{TypeCode: postingrules.AdjustmentDebit, CustomerDirection: postingrules.Debit, InternalAccountCode: adjustments, GlDebit: glDeposits, GlCredit: glAdjustments},
+			{TypeCode: postingrules.Fee, CustomerDirection: postingrules.Debit, InternalAccountCode: feeIncome, GlDebit: glDeposits, GlCredit: glFeeIncome},
 		} {
 			rule.TenantID = b.TenantID
 			if err := postingrules.CreateRule(ctx, tx, rule); err != nil {

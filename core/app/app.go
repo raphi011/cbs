@@ -167,28 +167,34 @@ func (a *App) Recover(ctx context.Context, minAge time.Duration) (completed int,
 }
 
 // Dispatch does once, and at once, what the scheduler's jobs do when they
-// are due: it closes the business dates that have reached their cut-off and
-// completes the closures that can be completed. It stops at the first
-// failure. Run does it on a schedule; the simulator and the tests call it,
+// are due: it closes the business dates that have reached their cut-off,
+// does the next step of every fee that is owed and completes the closures
+// that can be completed, and counts each. It stops at the first failure. Run does it on a schedule; the simulator and the tests call it,
 // because the schedule follows the wall clock and not Config.Clock.
-func (a *App) Dispatch(ctx context.Context) (closed, closures int, err error) {
-	closes, completions, err := a.service.Due(ctx)
+func (a *App) Dispatch(ctx context.Context) (closed, fees, closures int, err error) {
+	closes, charges, completions, err := a.service.Due(ctx)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	for _, job := range closes {
 		if err := a.service.CloseDay(ctx, job); err != nil {
-			return closed, 0, err
+			return closed, 0, 0, err
 		}
 		closed++
 	}
+	for _, job := range charges {
+		if err := a.service.Fee(ctx, job, "dispatch:"+id.New(a.cfg.Clock).String()); err != nil {
+			return closed, fees, 0, err
+		}
+		fees++
+	}
 	for _, job := range completions {
 		if err := a.service.Closure(ctx, job, "dispatch:"+id.New(a.cfg.Clock).String()); err != nil {
-			return closed, closures, err
+			return closed, fees, closures, err
 		}
 		closures++
 	}
-	return closed, closures, nil
+	return closed, fees, closures, nil
 }
 
 // Run serves the API and runs the scheduler until ctx is done.

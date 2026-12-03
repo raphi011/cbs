@@ -136,5 +136,73 @@ func run() error {
 	if entries, _ := list["entries"].([]any); len(entries) != 2 || str(entries[0], "balanceAfter") != "7500" {
 		return fmt.Errorf("entries %v, want the withdrawal and the deposit", list["entries"])
 	}
+
+	// approved sends a command that needs a checker and has the checker approve it.
+	approved := func(method string, body map[string]any) error {
+		body["accountId"] = account
+		requested, err := call(method, body, true)
+		if err != nil || str(requested, "approvalId") == "" {
+			return errors.Join(err, fmt.Errorf("%s: no approval id", method))
+		}
+		token = checker
+		resp, err := call("Approve", map[string]any{"approvalId": str(requested, "approvalId")}, true)
+		token = maker
+		if err == nil && str(resp, "rejectionReason") != "" {
+			err = fmt.Errorf("%s: %s", method, str(resp, "rejectionReason"))
+		}
+		return err
+	}
+	devstack.Step("block debits: a withdrawal is refused; unblock through the checker")
+	if _, err := call("BlockAccount", map[string]any{"accountId": account, "debits": true}, true); err != nil {
+		return err
+	}
+	if err := post("WITHDRAWAL", account, "100", "debits_blocked", ""); err != nil {
+		return err
+	}
+	if err := approved("UnblockAccount", map[string]any{"debits": true}); err != nil {
+		return err
+	}
+	devstack.Step("a manual adjustment: credit 5.00, approved by the checker")
+	adjustment := map[string]any{"direction": "DIRECTION_CREDIT", "amount": "500", "reasonCode": "GOODWILL", "documentRef": "demo"}
+	if err := approved("PostManualAdjustment", adjustment); err != nil {
+		return err
+	}
+	devstack.Step("closure: approved; it cannot complete before the fee for the account's days of this month")
+	if err := approved("CloseAccount", map[string]any{}); err != nil {
+		return err
+	}
+	// The scheduler does both steps below by itself within a minute; the
+	// demo does not wait for it, and takes either as done.
+	if _, err := call("CompleteClosure", map[string]any{"accountId": account}, true); err != nil {
+		return err
+	}
+	if _, err := call("ChargeFee", map[string]any{"accountId": account}, true); err != nil {
+		return err
+	}
+	shown, err := call("GetAccount", map[string]any{"accountId": account}, false)
+	if err != nil {
+		return err
+	}
+	fees, _ := shown["account"].(map[string]any)["fees"].([]any)
+	if len(fees) != 1 || str(fees[0], "charged") == "0" || str(fees[0], "charged") != str(fees[0], "amount") || str(shown, "account", "status") != "closing" {
+		return fmt.Errorf("account %v: want it closing with one fee, charged in full", shown["account"])
+	}
+	devstack.Step("pay out the rest by an adjustment; the closure completes")
+	if balance, err = call("GetBalance", map[string]any{"accountId": account}, false); err != nil {
+		return err
+	}
+	payout := map[string]any{"direction": "DIRECTION_DEBIT", "amount": str(balance, "balance", "booked"), "reasonCode": "PAYOUT", "documentRef": "demo"}
+	if err := approved("PostManualAdjustment", payout); err != nil {
+		return err
+	}
+	if _, err := call("CompleteClosure", map[string]any{"accountId": account}, true); err != nil {
+		return err
+	}
+	if shown, err = call("GetAccount", map[string]any{"accountId": account}, false); err != nil {
+		return err
+	}
+	if got := str(shown, "account", "status"); got != "closed" {
+		return fmt.Errorf("the account is %s, want closed", got)
+	}
 	return nil
 }

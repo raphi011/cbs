@@ -20,6 +20,8 @@ const (
 	// books them.
 	AdjustmentCredit = "ADJUSTMENT_CREDIT"
 	AdjustmentDebit  = "ADJUSTMENT_DEBIT"
+	// Fee is the type code of a fee. Only the fee command books it.
+	Fee = "FEE"
 )
 
 var ErrNotFound = errors.New("postingrules: no rule for the type code")

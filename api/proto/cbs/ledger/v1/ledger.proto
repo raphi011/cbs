@@ -114,7 +114,7 @@ enum HoldKind {
   HOLD_KIND_COLLATERAL = 4;
 }
 
-// What a reversal does when it would overdraw a checked account.
+// What a reversal or a posting does when it would overdraw a checked account.
 enum Overdraw {
   OVERDRAW_UNSPECIFIED = 0;
   OVERDRAW_REJECT = 1; // rejected with insufficient_funds
@@ -247,6 +247,9 @@ message PostTransactionRequest {
   repeated PostingInput postings = 3;
   // Values of defined metadata fields, in the form of the field's type.
   map<string, string> metadata = 4;
+  // Optional. OVERDRAW_FORCE books without the funds check, for what the
+  // bank charges whatever the balance; unspecified is OVERDRAW_REJECT.
+  Overdraw overdraw = 5;
 }
 
 message PostTransactionResponse {

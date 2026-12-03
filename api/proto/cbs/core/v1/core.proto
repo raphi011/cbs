@@ -43,6 +43,7 @@ service CoreService {
   rpc ResolveIntent(ResolveIntentRequest) returns (ResolveIntentResponse);
   rpc RetryJob(RetryJobRequest) returns (RetryJobResponse);
   rpc SetCalendarDay(SetCalendarDayRequest) returns (SetCalendarDayResponse);
+  rpc ChargeFee(ChargeFeeRequest) returns (ChargeFeeResponse);
 
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -212,7 +213,44 @@ message CompleteClosureRequest {
 }
 
 message CompleteClosureResponse {
-  string rejection_reason = 1; // account_not_found, account_not_closing, balance_not_zero, holds_open
+  string rejection_reason = 1; // account_not_found, account_not_closing, fees_due, balance_not_zero, holds_open
+}
+
+// Does the next step of the account's monthly fee, if one is due: collects
+// an open amount of an earlier month that the account can pay now, or else
+// charges the oldest month that has ended, by the business date of the
+// product's calendar, and has no fee yet. The fee is pro rata by the days
+// the account was active. A closing account is charged up to the day its
+// closure was approved, at once. What is booked of a fee the account cannot
+// pay is the product's term: all of it (overdraw), what is available with
+// the rest waived (partial), nothing until it can be paid in full (defer),
+// or nothing with the fee waived (waive). The scheduler sends this command
+// for every account that owes; staff may send it too.
+message ChargeFeeRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+}
+
+message ChargeFeeResponse {
+  // account_not_found, account_not_active, nothing_due, or the Ledger's
+  // reason for refusing the posting; the fee is then set, with nothing
+  // booked by this command.
+  string rejection_reason = 1;
+  FeeCharge fee = 2; // the month this command worked on, as it stands now
+  string transaction_id = 3; // of the posting, if the command booked one
+}
+
+// The fee of an account for one calendar month.
+message FeeCharge {
+  string period = 1; // YYYY-MM
+  int32 days = 2; // of the month that the account was active
+  int32 days_in_period = 3;
+  string monthly_fee = 4; // the product's, in the asset's smallest unit
+  string amount = 5; // the fee: monthly_fee by days, rounded half even
+  string charged = 6; // booked at the Ledger
+  string waived = 7;
+  string open = 8; // neither: deferred
+  string insufficient_funds = 9; // the product's term: overdraw, partial, defer, waive
 }
 
 // Executes the command of a pending approval. The approval is used up even
@@ -306,6 +344,7 @@ message Account {
   bool block_debits = 7;
   bool block_credits = 8;
   repeated AccountParty parties = 9; // by party id
+  repeated FeeCharge fees = 10; // oldest month first
 }
 
 message AccountParty {

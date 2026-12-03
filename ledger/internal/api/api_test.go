@@ -592,3 +592,36 @@ func TestUnknownErrorHasNoText(t *testing.T) {
 		t.Errorf("error: %v", err)
 	}
 }
+
+// A posting with OVERDRAW_FORCE is booked without the funds check, and is
+// another request than the same postings without it.
+func TestForcedOverdraw(t *testing.T) {
+	f := newEnv(t).seed(t)
+	world, checked := f.account(false), f.account(true)
+	req := f.request(f.debit(checked, "30"), f.credit(world, "30"))
+	if resp := call(t, f.c.PostTransaction, req); resp.RejectionReason != "insufficient_funds" {
+		t.Fatalf("without the option: %v", resp)
+	}
+	forced := f.request(f.debit(checked, "30"), f.credit(world, "30"))
+	forced.Overdraw = ledgerv1.Overdraw_OVERDRAW_FORCE
+	for range 2 {
+		if resp := call(t, f.c.PostTransaction, forced); resp.RejectionReason != "" {
+			t.Fatalf("forced: %v", resp)
+		}
+	}
+	f.wantPostings(checked, "1 D 30 -30")
+	f.wantBalance(checked, "-30", "0", "0", "-30")
+	// The option is part of the request: the key of the forced one does not
+	// answer the plain one.
+	forced.Overdraw = ledgerv1.Overdraw_OVERDRAW_REJECT
+	if code := codeOf(f.c.PostTransaction, forced); code != connect.CodeAlreadyExists {
+		t.Errorf("the forced key with the option dropped: %v", code)
+	}
+	// It lifts the funds check and nothing else.
+	f.constrain(checked, func(r *ledgerv1.SetAccountConstraintsRequest) { r.BlockDebits = true })
+	blocked := f.request(f.debit(checked, "1"), f.credit(world, "1"))
+	blocked.Overdraw = ledgerv1.Overdraw_OVERDRAW_FORCE
+	if resp := call(t, f.c.PostTransaction, blocked); resp.RejectionReason != "debits_blocked" {
+		t.Errorf("forced on a blocked account: %v", resp)
+	}
+}

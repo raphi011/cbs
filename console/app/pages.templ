@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"strconv"
@@ -200,6 +201,9 @@ func weekdays(c *corev1.Calendar) string {
 func subject(j *corev1.FailedJob) string {
 	if j.Kind == "close_day" {
 		return "close " + j.BusinessDate + " of calendar " + j.CalendarId
+	}
+	if j.Kind == "charge_fee" {
+		return "charge the fee of account " + j.AccountId
 	}
 	return "complete the closure of account " + j.AccountId
 }
@@ -472,8 +476,42 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 			</form>
 		</section>
 		<section>
+			<h3>Fees</h3>
+			<p>The monthly fee, pro rata by the days the account was active. The scheduler charges a month once it has ended, and a closing account's last month at once; charging here does the next step now.</p>
+			if len(account.Fees) == 0 {
+				<p>None yet.</p>
+			} else {
+				<table>
+					<tr>
+						<th>Month</th>
+						<th class="num">Days</th>
+						<th class="num">Fee</th>
+						<th class="num">Charged</th>
+						<th class="num">Waived</th>
+						<th class="num">Open</th>
+						<th>If short</th>
+					</tr>
+					for _, f := range account.Fees {
+						<tr>
+							<td>{ f.Period }</td>
+							<td class="num">{ fmt.Sprintf("%d of %d", f.Days, f.DaysInPeriod) }</td>
+							<td class="num">{ f.Amount }</td>
+							<td class="num">{ f.Charged }</td>
+							<td class="num">{ f.Waived }</td>
+							<td class="num">{ f.Open }</td>
+							<td>{ f.InsufficientFunds }</td>
+						</tr>
+					}
+				</table>
+			}
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/fee") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("fee") }/>
+				<button>Charge fees due</button>
+			</form>
+		</section>
+		<section>
 			<h3>Closure</h3>
-			<p>An account that is closing takes manual adjustments only. The scheduler closes it once its balance is zero and it has no holds; completing it here does the same at once.</p>
+			<p>An account that is closing takes manual adjustments and fees only. The scheduler closes it once its last fee is charged, its balance is zero and it has no holds; completing it here does the same at once.</p>
 			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/close") } hx-disabled-elt="find button" hx-push-url="false">
 				<input type="hidden" name="key" value={ form.key("close") }/>
 				<button>Request closure</button>

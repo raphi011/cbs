@@ -233,8 +233,8 @@ func Start(staff map[string]string) (s *Stack, err error) {
 	if err := s.Serve(ledgerAddr, ledger, "serve", "-addr", ledgerAddr, "-root-key-file", keyFile, "-root-dir", filepath.Join(dir, "roots")); err != nil {
 		return nil, err
 	}
-	Step("core admin bootstrap-tenant (calendar, EUR, entity, cash clearing, product, posting rules)")
-	if err := s.command(core, "admin", "bootstrap-tenant", s.TenantID).Run(); err != nil {
+	Step("core admin bootstrap-tenant (calendar, EUR, entity, internal accounts, product with a monthly fee of 5.00, posting rules)")
+	if err := s.command(core, "admin", "bootstrap-tenant", "-monthly-fee", "500", s.TenantID).Run(); err != nil {
 		return nil, err
 	}
 	Step("core admin set-staff-role: the tenant's staff, by the subject of their Dex tokens")

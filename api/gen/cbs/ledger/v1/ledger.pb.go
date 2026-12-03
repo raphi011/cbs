@@ -450,7 +450,7 @@ func (HoldKind) EnumDescriptor() ([]byte, []int) {
 	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{7}
 }
 
-// What a reversal does when it would overdraw a checked account.
+// What a reversal or a posting does when it would overdraw a checked account.
 type Overdraw int32
 
 const (
@@ -1665,7 +1665,10 @@ type PostTransactionRequest struct {
 	// Debits must equal credits per entity and asset.
 	Postings []*PostingInput `protobuf:"bytes,3,rep,name=postings,proto3" json:"postings,omitempty"`
 	// Values of defined metadata fields, in the form of the field's type.
-	Metadata      map[string]string `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Metadata map[string]string `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Optional. OVERDRAW_FORCE books without the funds check, for what the
+	// bank charges whatever the balance; unspecified is OVERDRAW_REJECT.
+	Overdraw      Overdraw `protobuf:"varint,5,opt,name=overdraw,proto3,enum=cbs.ledger.v1.Overdraw" json:"overdraw,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1726,6 +1729,13 @@ func (x *PostTransactionRequest) GetMetadata() map[string]string {
 		return x.Metadata
 	}
 	return nil
+}
+
+func (x *PostTransactionRequest) GetOverdraw() Overdraw {
+	if x != nil {
+		return x.Overdraw
+	}
+	return Overdraw_OVERDRAW_UNSPECIFIED
 }
 
 type PostTransactionResponse struct {
@@ -3829,12 +3839,13 @@ const file_cbs_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x06amount\x18\x05 \x01(\tR\x06amount\x12\x1d\n" +
 	"\n" +
 	"value_date\x18\x06 \x01(\tR\tvalueDate\x12#\n" +
-	"\rmin_available\x18\a \x01(\tR\fminAvailable\"\xac\x02\n" +
+	"\rmin_available\x18\a \x01(\tR\fminAvailable\"\xe1\x02\n" +
 	"\x16PostTransactionRequest\x12.\n" +
 	"\x04meta\x18\x01 \x01(\v2\x1a.cbs.ledger.v1.CommandMetaR\x04meta\x12\x1b\n" +
 	"\ttype_code\x18\x02 \x01(\tR\btypeCode\x127\n" +
 	"\bpostings\x18\x03 \x03(\v2\x1b.cbs.ledger.v1.PostingInputR\bpostings\x12O\n" +
-	"\bmetadata\x18\x04 \x03(\v23.cbs.ledger.v1.PostTransactionRequest.MetadataEntryR\bmetadata\x1a;\n" +
+	"\bmetadata\x18\x04 \x03(\v23.cbs.ledger.v1.PostTransactionRequest.MetadataEntryR\bmetadata\x123\n" +
+	"\boverdraw\x18\x05 \x01(\x0e2\x17.cbs.ledger.v1.OverdrawR\boverdraw\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8c\x02\n" +
@@ -4195,93 +4206,94 @@ var file_cbs_ledger_v1_ledger_proto_depIdxs = []int32{
 	10, // 17: cbs.ledger.v1.PostTransactionRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
 	28, // 18: cbs.ledger.v1.PostTransactionRequest.postings:type_name -> cbs.ledger.v1.PostingInput
 	58, // 19: cbs.ledger.v1.PostTransactionRequest.metadata:type_name -> cbs.ledger.v1.PostTransactionRequest.MetadataEntry
-	61, // 20: cbs.ledger.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	43, // 21: cbs.ledger.v1.PostTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
-	42, // 22: cbs.ledger.v1.PostTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
-	10, // 23: cbs.ledger.v1.ReverseTransactionRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	8,  // 24: cbs.ledger.v1.ReverseTransactionRequest.overdraw:type_name -> cbs.ledger.v1.Overdraw
-	61, // 25: cbs.ledger.v1.ReverseTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	43, // 26: cbs.ledger.v1.ReverseTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
-	42, // 27: cbs.ledger.v1.ReverseTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
-	7,  // 28: cbs.ledger.v1.Hold.kind:type_name -> cbs.ledger.v1.HoldKind
-	61, // 29: cbs.ledger.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
-	10, // 30: cbs.ledger.v1.CreateHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	7,  // 31: cbs.ledger.v1.CreateHoldRequest.kind:type_name -> cbs.ledger.v1.HoldKind
-	61, // 32: cbs.ledger.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
-	33, // 33: cbs.ledger.v1.CreateHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	42, // 34: cbs.ledger.v1.CreateHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
-	10, // 35: cbs.ledger.v1.AdjustHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	33, // 36: cbs.ledger.v1.AdjustHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	42, // 37: cbs.ledger.v1.AdjustHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
-	10, // 38: cbs.ledger.v1.CaptureHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	9,  // 39: cbs.ledger.v1.CaptureHoldRequest.remainder:type_name -> cbs.ledger.v1.Remainder
-	28, // 40: cbs.ledger.v1.CaptureHoldRequest.postings:type_name -> cbs.ledger.v1.PostingInput
-	59, // 41: cbs.ledger.v1.CaptureHoldRequest.metadata:type_name -> cbs.ledger.v1.CaptureHoldRequest.MetadataEntry
-	61, // 42: cbs.ledger.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
-	43, // 43: cbs.ledger.v1.CaptureHoldResponse.postings:type_name -> cbs.ledger.v1.Posting
-	42, // 44: cbs.ledger.v1.CaptureHoldResponse.balances:type_name -> cbs.ledger.v1.Balance
-	33, // 45: cbs.ledger.v1.CaptureHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	10, // 46: cbs.ledger.v1.ReleaseHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	33, // 47: cbs.ledger.v1.ReleaseHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	42, // 48: cbs.ledger.v1.ReleaseHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
-	5,  // 49: cbs.ledger.v1.Posting.direction:type_name -> cbs.ledger.v1.Direction
-	61, // 50: cbs.ledger.v1.Posting.booked_at:type_name -> google.protobuf.Timestamp
-	42, // 51: cbs.ledger.v1.GetBalancesResponse.balances:type_name -> cbs.ledger.v1.Balance
-	43, // 52: cbs.ledger.v1.ListPostingsResponse.postings:type_name -> cbs.ledger.v1.Posting
-	33, // 53: cbs.ledger.v1.ListHoldsResponse.holds:type_name -> cbs.ledger.v1.Hold
-	61, // 54: cbs.ledger.v1.GetTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	60, // 55: cbs.ledger.v1.GetTransactionResponse.metadata:type_name -> cbs.ledger.v1.GetTransactionResponse.MetadataEntry
-	43, // 56: cbs.ledger.v1.GetTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
-	6,  // 57: cbs.ledger.v1.GetCommandResponse.outcome:type_name -> cbs.ledger.v1.CommandOutcome
-	61, // 58: cbs.ledger.v1.GetCommandResponse.received_at:type_name -> google.protobuf.Timestamp
-	10, // 59: cbs.ledger.v1.CloseDayRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	11, // 60: cbs.ledger.v1.LedgerService.CreateCalendar:input_type -> cbs.ledger.v1.CreateCalendarRequest
-	13, // 61: cbs.ledger.v1.LedgerService.CreateAsset:input_type -> cbs.ledger.v1.CreateAssetRequest
-	15, // 62: cbs.ledger.v1.LedgerService.SetAssetStatus:input_type -> cbs.ledger.v1.SetAssetStatusRequest
-	17, // 63: cbs.ledger.v1.LedgerService.CreateEntity:input_type -> cbs.ledger.v1.CreateEntityRequest
-	19, // 64: cbs.ledger.v1.LedgerService.DefineMetadataField:input_type -> cbs.ledger.v1.DefineMetadataFieldRequest
-	21, // 65: cbs.ledger.v1.LedgerService.OpenAccount:input_type -> cbs.ledger.v1.OpenAccountRequest
-	24, // 66: cbs.ledger.v1.LedgerService.SetAccountConstraints:input_type -> cbs.ledger.v1.SetAccountConstraintsRequest
-	26, // 67: cbs.ledger.v1.LedgerService.CloseAccount:input_type -> cbs.ledger.v1.CloseAccountRequest
-	29, // 68: cbs.ledger.v1.LedgerService.PostTransaction:input_type -> cbs.ledger.v1.PostTransactionRequest
-	31, // 69: cbs.ledger.v1.LedgerService.ReverseTransaction:input_type -> cbs.ledger.v1.ReverseTransactionRequest
-	34, // 70: cbs.ledger.v1.LedgerService.CreateHold:input_type -> cbs.ledger.v1.CreateHoldRequest
-	36, // 71: cbs.ledger.v1.LedgerService.AdjustHold:input_type -> cbs.ledger.v1.AdjustHoldRequest
-	38, // 72: cbs.ledger.v1.LedgerService.CaptureHold:input_type -> cbs.ledger.v1.CaptureHoldRequest
-	40, // 73: cbs.ledger.v1.LedgerService.ReleaseHold:input_type -> cbs.ledger.v1.ReleaseHoldRequest
-	54, // 74: cbs.ledger.v1.LedgerService.CloseDay:input_type -> cbs.ledger.v1.CloseDayRequest
-	44, // 75: cbs.ledger.v1.LedgerService.GetBalances:input_type -> cbs.ledger.v1.GetBalancesRequest
-	46, // 76: cbs.ledger.v1.LedgerService.ListPostings:input_type -> cbs.ledger.v1.ListPostingsRequest
-	48, // 77: cbs.ledger.v1.LedgerService.ListHolds:input_type -> cbs.ledger.v1.ListHoldsRequest
-	50, // 78: cbs.ledger.v1.LedgerService.GetTransaction:input_type -> cbs.ledger.v1.GetTransactionRequest
-	52, // 79: cbs.ledger.v1.LedgerService.GetCommand:input_type -> cbs.ledger.v1.GetCommandRequest
-	56, // 80: cbs.ledger.v1.LedgerService.VerifyChain:input_type -> cbs.ledger.v1.VerifyChainRequest
-	12, // 81: cbs.ledger.v1.LedgerService.CreateCalendar:output_type -> cbs.ledger.v1.CreateCalendarResponse
-	14, // 82: cbs.ledger.v1.LedgerService.CreateAsset:output_type -> cbs.ledger.v1.CreateAssetResponse
-	16, // 83: cbs.ledger.v1.LedgerService.SetAssetStatus:output_type -> cbs.ledger.v1.SetAssetStatusResponse
-	18, // 84: cbs.ledger.v1.LedgerService.CreateEntity:output_type -> cbs.ledger.v1.CreateEntityResponse
-	20, // 85: cbs.ledger.v1.LedgerService.DefineMetadataField:output_type -> cbs.ledger.v1.DefineMetadataFieldResponse
-	22, // 86: cbs.ledger.v1.LedgerService.OpenAccount:output_type -> cbs.ledger.v1.OpenAccountResponse
-	25, // 87: cbs.ledger.v1.LedgerService.SetAccountConstraints:output_type -> cbs.ledger.v1.SetAccountConstraintsResponse
-	27, // 88: cbs.ledger.v1.LedgerService.CloseAccount:output_type -> cbs.ledger.v1.CloseAccountResponse
-	30, // 89: cbs.ledger.v1.LedgerService.PostTransaction:output_type -> cbs.ledger.v1.PostTransactionResponse
-	32, // 90: cbs.ledger.v1.LedgerService.ReverseTransaction:output_type -> cbs.ledger.v1.ReverseTransactionResponse
-	35, // 91: cbs.ledger.v1.LedgerService.CreateHold:output_type -> cbs.ledger.v1.CreateHoldResponse
-	37, // 92: cbs.ledger.v1.LedgerService.AdjustHold:output_type -> cbs.ledger.v1.AdjustHoldResponse
-	39, // 93: cbs.ledger.v1.LedgerService.CaptureHold:output_type -> cbs.ledger.v1.CaptureHoldResponse
-	41, // 94: cbs.ledger.v1.LedgerService.ReleaseHold:output_type -> cbs.ledger.v1.ReleaseHoldResponse
-	55, // 95: cbs.ledger.v1.LedgerService.CloseDay:output_type -> cbs.ledger.v1.CloseDayResponse
-	45, // 96: cbs.ledger.v1.LedgerService.GetBalances:output_type -> cbs.ledger.v1.GetBalancesResponse
-	47, // 97: cbs.ledger.v1.LedgerService.ListPostings:output_type -> cbs.ledger.v1.ListPostingsResponse
-	49, // 98: cbs.ledger.v1.LedgerService.ListHolds:output_type -> cbs.ledger.v1.ListHoldsResponse
-	51, // 99: cbs.ledger.v1.LedgerService.GetTransaction:output_type -> cbs.ledger.v1.GetTransactionResponse
-	53, // 100: cbs.ledger.v1.LedgerService.GetCommand:output_type -> cbs.ledger.v1.GetCommandResponse
-	57, // 101: cbs.ledger.v1.LedgerService.VerifyChain:output_type -> cbs.ledger.v1.VerifyChainResponse
-	81, // [81:102] is the sub-list for method output_type
-	60, // [60:81] is the sub-list for method input_type
-	60, // [60:60] is the sub-list for extension type_name
-	60, // [60:60] is the sub-list for extension extendee
-	0,  // [0:60] is the sub-list for field type_name
+	8,  // 20: cbs.ledger.v1.PostTransactionRequest.overdraw:type_name -> cbs.ledger.v1.Overdraw
+	61, // 21: cbs.ledger.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	43, // 22: cbs.ledger.v1.PostTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
+	42, // 23: cbs.ledger.v1.PostTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
+	10, // 24: cbs.ledger.v1.ReverseTransactionRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	8,  // 25: cbs.ledger.v1.ReverseTransactionRequest.overdraw:type_name -> cbs.ledger.v1.Overdraw
+	61, // 26: cbs.ledger.v1.ReverseTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	43, // 27: cbs.ledger.v1.ReverseTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
+	42, // 28: cbs.ledger.v1.ReverseTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
+	7,  // 29: cbs.ledger.v1.Hold.kind:type_name -> cbs.ledger.v1.HoldKind
+	61, // 30: cbs.ledger.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 31: cbs.ledger.v1.CreateHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	7,  // 32: cbs.ledger.v1.CreateHoldRequest.kind:type_name -> cbs.ledger.v1.HoldKind
+	61, // 33: cbs.ledger.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
+	33, // 34: cbs.ledger.v1.CreateHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	42, // 35: cbs.ledger.v1.CreateHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
+	10, // 36: cbs.ledger.v1.AdjustHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	33, // 37: cbs.ledger.v1.AdjustHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	42, // 38: cbs.ledger.v1.AdjustHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
+	10, // 39: cbs.ledger.v1.CaptureHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	9,  // 40: cbs.ledger.v1.CaptureHoldRequest.remainder:type_name -> cbs.ledger.v1.Remainder
+	28, // 41: cbs.ledger.v1.CaptureHoldRequest.postings:type_name -> cbs.ledger.v1.PostingInput
+	59, // 42: cbs.ledger.v1.CaptureHoldRequest.metadata:type_name -> cbs.ledger.v1.CaptureHoldRequest.MetadataEntry
+	61, // 43: cbs.ledger.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
+	43, // 44: cbs.ledger.v1.CaptureHoldResponse.postings:type_name -> cbs.ledger.v1.Posting
+	42, // 45: cbs.ledger.v1.CaptureHoldResponse.balances:type_name -> cbs.ledger.v1.Balance
+	33, // 46: cbs.ledger.v1.CaptureHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	10, // 47: cbs.ledger.v1.ReleaseHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	33, // 48: cbs.ledger.v1.ReleaseHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	42, // 49: cbs.ledger.v1.ReleaseHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
+	5,  // 50: cbs.ledger.v1.Posting.direction:type_name -> cbs.ledger.v1.Direction
+	61, // 51: cbs.ledger.v1.Posting.booked_at:type_name -> google.protobuf.Timestamp
+	42, // 52: cbs.ledger.v1.GetBalancesResponse.balances:type_name -> cbs.ledger.v1.Balance
+	43, // 53: cbs.ledger.v1.ListPostingsResponse.postings:type_name -> cbs.ledger.v1.Posting
+	33, // 54: cbs.ledger.v1.ListHoldsResponse.holds:type_name -> cbs.ledger.v1.Hold
+	61, // 55: cbs.ledger.v1.GetTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	60, // 56: cbs.ledger.v1.GetTransactionResponse.metadata:type_name -> cbs.ledger.v1.GetTransactionResponse.MetadataEntry
+	43, // 57: cbs.ledger.v1.GetTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
+	6,  // 58: cbs.ledger.v1.GetCommandResponse.outcome:type_name -> cbs.ledger.v1.CommandOutcome
+	61, // 59: cbs.ledger.v1.GetCommandResponse.received_at:type_name -> google.protobuf.Timestamp
+	10, // 60: cbs.ledger.v1.CloseDayRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	11, // 61: cbs.ledger.v1.LedgerService.CreateCalendar:input_type -> cbs.ledger.v1.CreateCalendarRequest
+	13, // 62: cbs.ledger.v1.LedgerService.CreateAsset:input_type -> cbs.ledger.v1.CreateAssetRequest
+	15, // 63: cbs.ledger.v1.LedgerService.SetAssetStatus:input_type -> cbs.ledger.v1.SetAssetStatusRequest
+	17, // 64: cbs.ledger.v1.LedgerService.CreateEntity:input_type -> cbs.ledger.v1.CreateEntityRequest
+	19, // 65: cbs.ledger.v1.LedgerService.DefineMetadataField:input_type -> cbs.ledger.v1.DefineMetadataFieldRequest
+	21, // 66: cbs.ledger.v1.LedgerService.OpenAccount:input_type -> cbs.ledger.v1.OpenAccountRequest
+	24, // 67: cbs.ledger.v1.LedgerService.SetAccountConstraints:input_type -> cbs.ledger.v1.SetAccountConstraintsRequest
+	26, // 68: cbs.ledger.v1.LedgerService.CloseAccount:input_type -> cbs.ledger.v1.CloseAccountRequest
+	29, // 69: cbs.ledger.v1.LedgerService.PostTransaction:input_type -> cbs.ledger.v1.PostTransactionRequest
+	31, // 70: cbs.ledger.v1.LedgerService.ReverseTransaction:input_type -> cbs.ledger.v1.ReverseTransactionRequest
+	34, // 71: cbs.ledger.v1.LedgerService.CreateHold:input_type -> cbs.ledger.v1.CreateHoldRequest
+	36, // 72: cbs.ledger.v1.LedgerService.AdjustHold:input_type -> cbs.ledger.v1.AdjustHoldRequest
+	38, // 73: cbs.ledger.v1.LedgerService.CaptureHold:input_type -> cbs.ledger.v1.CaptureHoldRequest
+	40, // 74: cbs.ledger.v1.LedgerService.ReleaseHold:input_type -> cbs.ledger.v1.ReleaseHoldRequest
+	54, // 75: cbs.ledger.v1.LedgerService.CloseDay:input_type -> cbs.ledger.v1.CloseDayRequest
+	44, // 76: cbs.ledger.v1.LedgerService.GetBalances:input_type -> cbs.ledger.v1.GetBalancesRequest
+	46, // 77: cbs.ledger.v1.LedgerService.ListPostings:input_type -> cbs.ledger.v1.ListPostingsRequest
+	48, // 78: cbs.ledger.v1.LedgerService.ListHolds:input_type -> cbs.ledger.v1.ListHoldsRequest
+	50, // 79: cbs.ledger.v1.LedgerService.GetTransaction:input_type -> cbs.ledger.v1.GetTransactionRequest
+	52, // 80: cbs.ledger.v1.LedgerService.GetCommand:input_type -> cbs.ledger.v1.GetCommandRequest
+	56, // 81: cbs.ledger.v1.LedgerService.VerifyChain:input_type -> cbs.ledger.v1.VerifyChainRequest
+	12, // 82: cbs.ledger.v1.LedgerService.CreateCalendar:output_type -> cbs.ledger.v1.CreateCalendarResponse
+	14, // 83: cbs.ledger.v1.LedgerService.CreateAsset:output_type -> cbs.ledger.v1.CreateAssetResponse
+	16, // 84: cbs.ledger.v1.LedgerService.SetAssetStatus:output_type -> cbs.ledger.v1.SetAssetStatusResponse
+	18, // 85: cbs.ledger.v1.LedgerService.CreateEntity:output_type -> cbs.ledger.v1.CreateEntityResponse
+	20, // 86: cbs.ledger.v1.LedgerService.DefineMetadataField:output_type -> cbs.ledger.v1.DefineMetadataFieldResponse
+	22, // 87: cbs.ledger.v1.LedgerService.OpenAccount:output_type -> cbs.ledger.v1.OpenAccountResponse
+	25, // 88: cbs.ledger.v1.LedgerService.SetAccountConstraints:output_type -> cbs.ledger.v1.SetAccountConstraintsResponse
+	27, // 89: cbs.ledger.v1.LedgerService.CloseAccount:output_type -> cbs.ledger.v1.CloseAccountResponse
+	30, // 90: cbs.ledger.v1.LedgerService.PostTransaction:output_type -> cbs.ledger.v1.PostTransactionResponse
+	32, // 91: cbs.ledger.v1.LedgerService.ReverseTransaction:output_type -> cbs.ledger.v1.ReverseTransactionResponse
+	35, // 92: cbs.ledger.v1.LedgerService.CreateHold:output_type -> cbs.ledger.v1.CreateHoldResponse
+	37, // 93: cbs.ledger.v1.LedgerService.AdjustHold:output_type -> cbs.ledger.v1.AdjustHoldResponse
+	39, // 94: cbs.ledger.v1.LedgerService.CaptureHold:output_type -> cbs.ledger.v1.CaptureHoldResponse
+	41, // 95: cbs.ledger.v1.LedgerService.ReleaseHold:output_type -> cbs.ledger.v1.ReleaseHoldResponse
+	55, // 96: cbs.ledger.v1.LedgerService.CloseDay:output_type -> cbs.ledger.v1.CloseDayResponse
+	45, // 97: cbs.ledger.v1.LedgerService.GetBalances:output_type -> cbs.ledger.v1.GetBalancesResponse
+	47, // 98: cbs.ledger.v1.LedgerService.ListPostings:output_type -> cbs.ledger.v1.ListPostingsResponse
+	49, // 99: cbs.ledger.v1.LedgerService.ListHolds:output_type -> cbs.ledger.v1.ListHoldsResponse
+	51, // 100: cbs.ledger.v1.LedgerService.GetTransaction:output_type -> cbs.ledger.v1.GetTransactionResponse
+	53, // 101: cbs.ledger.v1.LedgerService.GetCommand:output_type -> cbs.ledger.v1.GetCommandResponse
+	57, // 102: cbs.ledger.v1.LedgerService.VerifyChain:output_type -> cbs.ledger.v1.VerifyChainResponse
+	82, // [82:103] is the sub-list for method output_type
+	61, // [61:82] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_cbs_ledger_v1_ledger_proto_init() }

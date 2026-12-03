@@ -31,8 +31,10 @@ var (
 	// constraintKinds are the commands whose Ledger call replaces the
 	// account's constraints.
 	constraintKinds = []string{"BlockAccount", "UnblockAccount", "SetOverdraftLimit", "CloseAccount"}
-	// adjustmentCodes are all the Ledger takes on an account that is closing.
-	adjustmentCodes = []string{postingrules.AdjustmentCredit, postingrules.AdjustmentDebit}
+	// reservedCodes are the type codes that have a command of their own:
+	// PostTransaction refuses them, and they are all the Ledger takes on an
+	// account that is closing.
+	reservedCodes = []string{postingrules.AdjustmentCredit, postingrules.AdjustmentDebit, postingrules.Fee}
 
 	partyRoles = map[corev1.PartyRole]string{
 		corev1.PartyRole_PARTY_ROLE_OWNER: parties.Owner, corev1.PartyRole_PARTY_ROLE_JOINT_HOLDER: parties.JointHolder,
@@ -436,7 +438,7 @@ func constrain(ctx context.Context, tx pgx.Tx, a accounts.Account, executes stri
 		BlockDebits: a.BlockDebits, BlockCredits: a.BlockCredits, CreditLimit: a.CreditLimit.String(),
 	}
 	if a.Status == accounts.StatusClosing {
-		req.TypeCodeAllowlist = &ledgerv1.TypeCodeAllowlist{TypeCodes: adjustmentCodes}
+		req.TypeCodeAllowlist = &ledgerv1.TypeCodeAllowlist{TypeCodes: reservedCodes}
 	}
 	return prepared{accountID: &a.AccountID, executes: executes, ledgerRequest: req}, nil
 }
@@ -593,7 +595,7 @@ func (s *Service) CompleteClosure(ctx context.Context, req *connect.Request[core
 	}
 	resp := &corev1.CompleteClosureResponse{}
 	err = s.run(ctx, req.Header(), m.GetMeta(), "CompleteClosure", commandlog.Hash("CompleteClosure", accountID.String()), resp,
-		func(tx pgx.Tx, _ id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
+		func(tx pgx.Tx, tenantID id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
 			a, err := accounts.Get(ctx, tx, accountID)
 			switch {
 			case errors.Is(err, accounts.ErrNotFound):
@@ -602,6 +604,13 @@ func (s *Service) CompleteClosure(ctx context.Context, req *connect.Request[core
 				return prepared{}, err
 			case a.Status != accounts.StatusClosing:
 				resp.RejectionReason = "account_not_closing"
+			default:
+				// The last fee comes before the end: after it nothing is booked.
+				if _, due, err := s.nextFee(ctx, tx, tenantID, a, nil); err != nil {
+					return prepared{}, err
+				} else if due {
+					resp.RejectionReason = "fees_due"
+				}
 			}
 			return prepared{accountID: &accountID, rejection: resp.RejectionReason, ledgerRequest: &ledgerv1.CloseAccountRequest{
 				Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(),

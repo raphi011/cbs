@@ -18,3 +18,6 @@ ON CONFLICT (tenant_id, calendar_id, day) DO UPDATE SET business = EXCLUDED.busi
 
 -- name: DaysAfter :many
 SELECT day, business FROM calendar_days WHERE calendar_id = $1 AND day > $2 ORDER BY day;
+
+-- name: Get :one
+SELECT * FROM calendars WHERE calendar_id = $1;

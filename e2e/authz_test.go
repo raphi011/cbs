@@ -73,6 +73,7 @@ func TestAuthorisation(t *testing.T) {
 		"ResolveIntent":        {`{"meta": {"idempotencyKey": "KEY"}, "intentId": "` + account + `"}`, true, false},
 		"RetryJob":             {`{"meta": {"idempotencyKey": "KEY"}, "jobId": "1"}`, true, false},
 		"SetCalendarDay":       {`{"meta": {"idempotencyKey": "KEY"}, "calendarId": "` + account + `", "day": "2026-02-02"}`, true, false},
+		"ChargeFee":            {on + `}`, true, false},
 		"Approve":              {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[0] + `"}`, false, true},
 		"Reject":               {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[1] + `"}`, false, true},
 		"GetAccount":           {`{"accountId": "` + account + `"}`, true, true},
@@ -148,7 +149,7 @@ func TestAuthorisation(t *testing.T) {
 	}
 	got := query[command](e, "SELECT command_type, actor, count(*) FROM command_log GROUP BY 1, 2 ORDER BY 1, 2")
 	want := []command{
-		{"Approve", checker, 2}, {"BlockAccount", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
+		{"Approve", checker, 2}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
 		{"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
 		{"ResolveIntent", maker, 1}, {"RetryJob", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
 	}

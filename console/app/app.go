@@ -434,6 +434,8 @@ func (a *App) act(w http.ResponseWriter, r *http.Request) {
 		rejection, approvalID, err = send(ctx, a.core.CloseAccount, &corev1.CloseAccountRequest{Meta: meta(r), AccountId: accountID})
 	case "complete":
 		rejection, _, err = send(ctx, a.core.CompleteClosure, &corev1.CompleteClosureRequest{Meta: meta(r), AccountId: accountID})
+	case "fee":
+		rejection, _, err = send(ctx, a.core.ChargeFee, &corev1.ChargeFeeRequest{Meta: meta(r), AccountId: accountID})
 	default:
 		http.NotFound(w, r)
 		return

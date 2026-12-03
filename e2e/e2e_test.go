@@ -105,6 +105,7 @@ type env struct {
 	tenant id.ID
 	// newTenant bootstraps another tenant; setRole gives a dev user a tenant and a role.
 	newTenant func() id.ID
+	feeTenant func(fee, option string)
 	setRole   func(email string, tenantID id.ID, role string)
 	coreDB    string // Core's database
 	link      *link
@@ -199,20 +200,30 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 		stop()
 		running.Wait()
 	})
-	bootstrap := func(tenantID id.ID) {
+	bootstrap := func(tenantID id.ID, fee, option string) {
 		err := coreapp.BootstrapTenant(ctx, coreapp.Bootstrap{
 			OwnerDSN: coretest.DSN(database, "core_owner"), AppDSN: coretest.DSN(database, "core_app"),
 			LedgerURL: ledgerURL, LedgerHTTP: e.link.http, Clock: d.Clock, TenantID: tenantID,
+			MonthlyFee: fee, FeeInsufficientFunds: option,
 		})
 		if err != nil {
 			t.Fatalf("bootstrap: %v", err)
 		}
 	}
-	bootstrap(e.tenant)
+	bootstrap(e.tenant, "", "")
 	e.newTenant = func() id.ID {
 		tenantID := d.NewTenant(t)
-		bootstrap(tenantID)
+		bootstrap(tenantID, "", "")
 		return tenantID
+	}
+	// The maker and the checker move to a new tenant whose current account
+	// has a monthly fee; the tests' clients and queries follow them.
+	e.feeTenant = func(fee, option string) {
+		tenantID := d.NewTenant(t)
+		bootstrap(tenantID, fee, option)
+		e.setRole(devstack.Maker, tenantID, "maker")
+		e.setRole(devstack.Checker, tenantID, "checker")
+		e.tenant = tenantID
 	}
 	e.setRole = func(email string, tenantID id.ID, role string) {
 		_, subject := signIn(t, email)

@@ -453,6 +453,45 @@ func TestConsoleLifecycle(t *testing.T) {
 	}
 }
 
+// The account page shows the fees and charges the next one.
+func TestConsoleFees(t *testing.T) {
+	c := newConsole(t)
+	c.feeTenant("500", "overdraw")
+	account := c.open()
+	at := "/accounts/" + account
+	fee := func() (int, string) {
+		t.Helper()
+		status, _, page := c.send(at+"/fee", url.Values{"key": {c.meta().IdempotencyKey}})
+		return status, page
+	}
+	if status, page := fee(); status != http.StatusOK || !strings.Contains(page, "Rejected: nothing_due") || !strings.Contains(page, `class="failed"`) {
+		t.Errorf("a fee in the first month: status %d:\n%s", status, page)
+	}
+	// The twelve business dates up to 2026-02-02 are closed, and the fee of
+	// January is left to the page.
+	c.at("2026-02-02T12:00:00Z")
+	for range 12 {
+		if _, fees, _, err := c.core.Dispatch(ctx); err != nil || fees != 0 {
+			t.Fatalf("closing the days: %d fees (%v)", fees, err)
+		}
+	}
+	status, page := fee()
+	for _, text := range []string{"Done: fee", "<td>2026-01</td>", "17 of 31", `<td class="num">274</td>`, `id="booked">-274<`} {
+		if status != http.StatusOK || !strings.Contains(page, text) {
+			t.Fatalf("the fee of January: status %d, no %q in the page:\n%s", status, text, page)
+		}
+	}
+	c.wantEntries(account, debit, "274")
+	// A checker sees the fees and charges none.
+	checker := c.browser(devstack.Checker)
+	if status, _, page := checker.send(at, nil); status != http.StatusOK || !strings.Contains(page, "17 of 31") {
+		t.Errorf("the checker's page: status %d", status)
+	}
+	if status, _, _ := checker.send(at+"/fee", url.Values{"key": {c.meta().IdempotencyKey}}); status != http.StatusForbidden {
+		t.Errorf("the checker charging a fee: status %d", status)
+	}
+}
+
 // The operations page: the day-close status with a holiday set, a stuck
 // intent resolved, a failed job run again.
 func TestConsoleOperations(t *testing.T) {

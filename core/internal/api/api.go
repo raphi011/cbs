@@ -168,6 +168,7 @@ var kinds = map[string]kind{
 	"SetOverdraftLimit":    {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
 	"CloseAccount":         {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
 	"CompleteClosure":      {send(ledgerv1connect.LedgerServiceClient.CloseAccount), applyCompleteClosure},
+	"ChargeFee":            {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyChargeFee},
 }
 
 // prepared is what a command decided before any Ledger call.
