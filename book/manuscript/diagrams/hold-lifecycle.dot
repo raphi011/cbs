@@ -1,0 +1,17 @@
+// Life of a hold.
+digraph hold_lifecycle {
+  graph [rankdir=TB, nodesep=0.35, ranksep=0.45, fontname="Helvetica", bgcolor="white", margin=0.05];
+  node  [shape=box, style="filled", fillcolor="white", color="black", penwidth=1.5, fontname="Helvetica", fontsize=11, margin="0.14,0.08"];
+  edge  [color="black", penwidth=1.3, arrowsize=0.8, fontname="Helvetica", fontsize=9];
+  node [style="rounded,filled"];
+  create   [label="Create\n(checked like a debit)"];
+  open     [label="Open hold", fillcolor="#d9d9d9", penwidth=2.2];
+  captured [label="Captured\ninto a posting"];
+  released [label="Released"];
+  expired  [label="Expired"];
+  create -> open;
+  open -> open     [label=" adjust"];
+  open -> captured [label=" capture,\n part or full"];
+  open -> released [label=" release"];
+  open -> expired  [label=" expiry"];
+}

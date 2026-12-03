@@ -1,0 +1,4 @@
+# Regenerated on every build
+book/out/
+book/manuscript/figures/
+.DS_Store

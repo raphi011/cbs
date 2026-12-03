@@ -1,0 +1,25 @@
+// Services and plugin groups. Dashed = asynchronous events.
+digraph architecture {
+  graph [rankdir=TB, nodesep=0.35, ranksep=0.45, fontname="Helvetica", bgcolor="white", margin=0.05];
+  node  [shape=box, style="filled", fillcolor="white", color="black", penwidth=1.5, fontname="Helvetica", fontsize=11, margin="0.14,0.08"];
+  edge  [color="black", penwidth=1.3, arrowsize=0.8, fontname="Helvetica", fontsize=9];
+  channels [label="Channels,\nback office"];
+  subgraph cluster_cbs {
+    label="Core banking system"; labeljust="l"; margin=18; fontname="Helvetica"; fontsize=10; color="black"; penwidth=1.0;
+    core    [label="Core\naccounts, products,\ninterest, limits"];
+    ledger  [label="Ledger\npostings, holds,\nbalances", fillcolor="#d9d9d9", penwidth=2.2];
+    gateway [label="Integration Gateway\nrelay, adapters, API edge"];
+  }
+  warehouse [label="Warehouse"];
+  consumers [label="Event\nconsumers"];
+  screening [label="Screening"];
+  rails     [label="Rails,\nproviders"];
+  channels -> core    [label=" command API"];
+  core -> ledger      [label=" commands"];
+  ledger -> gateway   [label=" events", style=dashed];
+  core -> gateway     [label=" events, calls"];
+  gateway -> warehouse [style=dashed];
+  gateway -> consumers [style=dashed];
+  gateway -> screening [label=" hooks"];
+  gateway -> rails     [label=" ports", dir=both];
+}

@@ -1,0 +1,21 @@
+// A conversion: two balanced legs, one per asset.
+digraph conversion {
+  graph [rankdir=TB, nodesep=0.35, ranksep=0.45, fontname="Helvetica", bgcolor="white", margin=0.05];
+  node  [shape=box, style="filled", fillcolor="white", color="black", penwidth=1.5, fontname="Helvetica", fontsize=11, margin="0.14,0.08"];
+  edge  [color="black", penwidth=1.3, arrowsize=0.8, fontname="Helvetica", fontsize=9];
+  rate [label="Rate provider", style="filled,dashed"];
+  subgraph cluster_eur {
+    label="EUR leg"; labelloc="b"; margin=22; fontname="Helvetica"; fontsize=10; color="black"; penwidth=1.0;
+    ceur [label="Customer\nEUR"];
+    peur [label="FX position\nEUR"];
+    ceur -> peur [label=" 1,000.00"];
+  }
+  subgraph cluster_usd {
+    label="USD leg"; labelloc="b"; margin=22; fontname="Helvetica"; fontsize=10; color="black"; penwidth=1.0;
+    pusd [label="FX position\nUSD"];
+    cusd [label="Customer\nUSD"];
+    pusd -> cusd [label=" 1,080.00"];
+  }
+  rate -> ceur [style=dashed, label=" rate 1.08"];
+  rate -> pusd [style=dashed];
+}

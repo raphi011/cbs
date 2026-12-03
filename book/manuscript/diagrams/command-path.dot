@@ -1,0 +1,20 @@
+// One command from channel to event. Rounded = step, diamond = decision.
+digraph command_path {
+  graph [rankdir=TB, nodesep=0.35, ranksep=0.45, fontname="Helvetica", bgcolor="white", margin=0.05];
+  node  [shape=box, style="filled", fillcolor="white", color="black", penwidth=1.5, fontname="Helvetica", fontsize=11, margin="0.14,0.08"];
+  edge  [color="black", penwidth=1.3, arrowsize=0.8, fontname="Helvetica", fontsize=9];
+  node [style="rounded,filled"];
+  send    [label="Channel sends command\nwith idempotency key"];
+  intent  [label="Core records intent"];
+  hooks   [label="Hooks\nallow?", shape=diamond, style="filled"];
+  reject  [label="Reject,\nrecord decision"];
+  post    [label="Ledger checks\nand posts", fillcolor="#d9d9d9", penwidth=2.2];
+  outcome [label="Core records outcome,\nanswers channel"];
+  events  [label="Events published", style="rounded,filled,dashed"];
+  send -> intent;
+  intent -> hooks;
+  hooks -> reject [label=" veto"];
+  hooks -> post   [label=" allow"];
+  post -> outcome;
+  outcome -> events [style=dashed, label=" later"];
+}

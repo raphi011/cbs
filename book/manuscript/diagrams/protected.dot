@@ -1,0 +1,17 @@
+// Reserve cycle on a protected account.
+digraph protected {
+  graph [rankdir=TB, nodesep=0.35, ranksep=0.45, fontname="Helvetica", bgcolor="white", margin=0.05];
+  node  [shape=box, style="filled", fillcolor="white", color="black", penwidth=1.5, fontname="Helvetica", fontsize=11, margin="0.14,0.08"];
+  edge  [color="black", penwidth=1.3, arrowsize=0.8, fontname="Helvetica", fontsize=9];
+  node [style="rounded,filled"];
+  credit  [label="Credit arrives"];
+  sweep   [label="Swept into\nseizure hold"];
+  compute [label="Core recomputes\nreserve", fillcolor="#d9d9d9", penwidth=2.2];
+  release [label="Release amount\nabove reserve"];
+  spend   [label="Customer spends\nfrom allowance"];
+  payout  [label="After waiting period:\npay reserve to creditor"];
+  month   [label="Month start:\nallowance resets", style="rounded,filled,dashed"];
+  credit -> sweep -> compute -> release -> spend;
+  release -> payout;
+  month -> compute [style=dashed];
+}

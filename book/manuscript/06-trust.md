@@ -1,0 +1,100 @@
+# Audit, compliance and security {#ch-trust}
+
+## Audit and compliance
+
+The core's job is to make every balance provable and every action attributable. Compliance decisions are made by plugins; the evidence for them is stored in the core.
+
+**Audit guarantees built into the core.**
+
+1. **Append-only money records.** Postings, holds and transactions are never updated or deleted. The database role the service runs as has no update or delete rights on those tables.
+2. **Tamper evidence.** Postings are hash-chained per account, over a hash of each posting's metadata so that a personal field stays redactable. A periodic root hash is signed and written to write-once storage outside the core's control.
+3. **Command log.** Every command is recorded with actor, authentication context, on-behalf-of, time, payload hash, outcome and correlation id. Rejected commands are recorded too.
+4. **Configuration history.** Every version of every product, rule and reference item is kept with proposer, approver and effective dates.
+5. **Reproducibility.** A system-generated posting (interest, fee, tax) stores the product version and inputs used. An auditor can recompute it and get the same amount.
+6. **Bitemporal queries.** Booking time and value date together answer "what was the balance on date X, as we knew it on date Y".
+7. **Segregation of duties.** Maker-checker on manual postings, configuration, limit overrides and block removal. Role and attribute based authorisation on every command. Break-glass access is time-limited and logged.
+8. **Read audit.** Staff access to account data is logged, not only writes.
+
+Together these answer the standard audit question for any posting: who or what caused it, under which rule version, approved by whom, and has it been altered since.
+
+**Compliance: what the core provides and what plugins do.**
+
+| Requirement | Core provides | Plugin does |
+| --- | --- | --- |
+| Sanctions and fraud screening | Pre-commit hook; decision stored on the transaction | Screens, manages cases |
+| Transaction monitoring (AML) | Complete event stream | Detects patterns, files reports |
+| Freezes and legal orders | Block types on accounts: debit block, credit block, full freeze, earmarked amount with reason and authority reference | Receives and tracks the orders |
+| KYC gating | Account cannot activate until an external party-status flag is set | Verifies identity, sets the flag |
+| Data protection | No customer-master data; payment data typed, classified and field-encrypted; region pinning per tenant | Customer master handles access and erasure requests |
+| Record retention | Retention class per record type; legal hold flag that suspends deletion | Archive storage |
+| Client money safeguarding | Account flags and daily reconciliation against safeguarding accounts | Reports to the regulator |
+| Crypto travel rule | Stores the reference to originator and beneficiary data on the transaction | Custody or rail adapter exchanges the data |
+| Loan loss accounting | Arrears days, schedule and cash-flow events | Staging and expected-loss calculation |
+| Tax reporting | Withholding calculation and postings | Builds and files the reports |
+
+: Compliance duties, core and plugin {#tbl-compliance .stack}
+
+**Retention versus erasure.** Financial records must be kept for years by law, and personal data must be erasable. Keeping customer-master data out of the core resolves most of that conflict: the ledger keeps a party id forever, and the customer master deletes what that id points to.
+
+**Payment data stays in the ledger.** Counterparty name, account identifier and reference text are part of the payment and are kept as long as the posting. They are financial record data, so retention rules govern them. A separate store would need the same retention, access control and audit trail, plus a join on every transaction list.
+
+Controls that follow from holding it:
+
+1. Metadata fields are typed and classified. The system knows which fields are personal data; there is no free-form blob.
+2. Personal fields are encrypted at field level and masked in logs and in staff views without a need-to-know role.
+3. The hash chain covers a hash of each posting's metadata, not the metadata itself. A field can then be redacted under legal order without breaking the chain.
+4. Events carry these fields only on topics with restricted consumers. The warehouse receives them under its own access controls.
+
+Open point: an erasure request from a counterparty who is not a customer. Retention law most likely overrides it for the retention period, which needs a data protection opinion per jurisdiction.
+
+**Resilience targets belong here too.** Ledger: no acknowledged posting is ever lost, which means synchronous replication. Core and gateway can tolerate short recovery windows because their commands are idempotent and replayable.
+
+The exact list depends on jurisdiction and licence type, which is open decision D4 below.
+
+## Security and trust boundaries
+
+Every caller is one of four kinds of principal, and each kind gets its own credential type, scope and network path. The ledger trusts only Core; nothing else can reach it.
+
+**Principals.**
+
+| Principal | Authenticates with | Authorised by | Reaches |
+| --- | --- | --- | --- |
+| Service (Ledger, Core, Gateway) | Mutual TLS with short-lived workload certificates | Fixed allow-list of caller and operation | Core to Ledger; Gateway to Core. Nothing else |
+| Channel or bank system | OAuth client credentials or mutual TLS, per tenant | Scopes per command and query, plus party role on the account | Command and query API at the gateway edge |
+| Staff | The institution's identity provider, with multi-factor sign-in | Roles and attributes, maker-checker on sensitive commands | Back-office console only; no direct API or database |
+| Plugin | One credential per plugin, per tenant, per environment | The contracts it is registered for, and nothing wider | Its contract endpoints through the gateway |
+
+: Principals {#tbl-principals}
+
+**Rules.**
+
+- The end customer never authenticates to the core. The channel does that and passes the party id as on-behalf-of. Core checks the party's role on the account and logs both identities.
+- A plugin credential is scoped to contract, tenant and transaction types. A statement plugin cannot post. A rail adapter can post only its own transaction type codes and only to its own settlement accounts.
+- Hook and port calls from Core to a plugin are signed and carry a tenant. Plugin responses are validated against the contract schema; a malformed veto counts as a timeout and follows the fail policy.
+- Plugins run outside the core's network zone. Third-party plugins get no route to Ledger, Core's database or the broker's internal topics.
+- No human has standing write access to a production database. Break-glass is a time-limited role with a ticket reference, a second approver and a session recording, and emits `access.break_glass_used`.
+- Secrets live in a secrets manager and are injected at start. None are in configuration, product definitions or events.
+
+**Keys and encryption.**
+
+- Encryption in transit everywhere, including inside the cluster. Encryption at rest for databases, backups, the broker and the event archive, with keys per tenant where the isolation model allows it.
+- Keys are held in a key management service backed by a hardware security module. The core never sees raw key material.
+- Three signing uses need the HSM: the periodic root hash of the posting chain, the daily control snapshot, and webhook signatures.
+- Crypto asset keys are not the core's problem by design. They stay with the custody provider. The core holds only the credential to instruct the custodian, and withdrawal instructions above a threshold need a second approval at the custodian as well.
+- Key rotation is routine and tested. Signed artefacts carry a key id so old signatures stay verifiable.
+
+**Threats the design must answer.**
+
+| Threat | Control |
+| --- | --- |
+| Insider posts money to their own account | Maker-checker on manual postings, staff cannot act on accounts where they hold a party role, daily review of adjustment postings |
+| Compromised plugin credential | Narrow scope, per-tenant credential, rate limit, anomaly alert on posting volume per credential, one-step revocation |
+| Compromised Core issues bad postings | Ledger invariants still hold; internal accounts carry posting-type allow-lists; reconciliation against nostro and custody detects the outflow |
+| Database administrator alters history | Append-only grants, hash chain, signed roots stored outside the core's control |
+| Replay or duplicate submission | Idempotency keys, signed requests with expiry |
+| Cross-tenant read or write | Tenant taken from the credential, never from the payload; enforced again at the data layer (D2) |
+| Malicious product configuration | Schema validation, bounds, maker-checker, simulation before activation |
+
+: Threats and controls {#tbl-threats .stack}
+
+A formal threat model and an external penetration test are go-live gates, not later work. Card data is out of scope: card numbers stay with the card processor and never enter the core.
