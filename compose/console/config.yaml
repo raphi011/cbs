@@ -1,0 +1,14 @@
+kafka:
+  brokers: ["redpanda:9092"]
+# The values on the event topics are cbs.events.v1.Event, read from the
+# contract's source.
+serde:
+  protobuf:
+    enabled: true
+    mappings:
+      - topicName: /cbs\..*/
+        valueProtoType: cbs.events.v1.Event
+    fileSystem:
+      enabled: true
+      refreshInterval: 1m
+      paths: ["/etc/protos"]

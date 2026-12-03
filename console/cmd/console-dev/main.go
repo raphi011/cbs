@@ -1,5 +1,5 @@
-// Command console-dev is `make run`: the Ledger, Core and the console
-// against the Postgres from `make up`, with a new tenant, until interrupted.
+// Command console-dev is `make run`: the Ledger, Core, the relay and the
+// console against the Postgres from `make up`, with a new tenant, until interrupted.
 package main
 
 import (
@@ -37,6 +37,10 @@ func run() error {
 		return err
 	}
 	defer stack.Stop()
+	devstack.Step("gateway relay to the broker; the topics are on http://localhost:8085")
+	if err := stack.Relay(); err != nil {
+		return err
+	}
 	devstack.Step("build the console binary")
 	console, err := stack.Build("./console/cmd/console")
 	if err != nil {
@@ -46,7 +50,7 @@ func run() error {
 	if err := stack.Serve(addr, console, "-addr", addr, "-core-url", "http://"+stack.CoreAddr, "-oidc-issuer", devstack.Issuer); err != nil {
 		return err
 	}
-	fmt.Printf("\nConsole: http://%s\n         sign in as %s or %s, password %q\nCtrl-C stops all three.\n\n", addr, devstack.Maker, devstack.Checker, devstack.Password)
+	fmt.Printf("\nConsole: http://%s\n         sign in as %s or %s, password %q\nCtrl-C stops all four.\n\n", addr, devstack.Maker, devstack.Checker, devstack.Password)
 	<-interrupt
 	return nil
 }

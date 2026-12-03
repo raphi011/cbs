@@ -5,6 +5,7 @@
 package devstack
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -19,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/raphi011/cbs/platform/mtls"
 )
@@ -87,6 +90,7 @@ type Stack struct {
 
 	dir   string // binaries, the root key and the roots; removed by Stop
 	env   []string
+	dsn   map[string]string // by the name of its variable
 	stops []func()
 }
 
@@ -121,7 +125,7 @@ func (s *Stack) Build(pkg string) (string, error) {
 }
 
 // Serve starts a service, waits until it listens on addr, and leaves it
-// running until Stop.
+// running until Stop. A service with no addr listens nowhere.
 func (s *Stack) Serve(addr, binary string, args ...string) error {
 	c := s.command(binary, args...)
 	if err := c.Start(); err != nil {
@@ -135,6 +139,10 @@ func (s *Stack) Serve(addr, binary string, args ...string) error {
 			fmt.Fprintf(os.Stderr, "%s did not stop cleanly: %v\n", binary, err)
 		}
 	}
+	if addr == "" {
+		s.stops = append(s.stops, stop)
+		return nil
+	}
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if conn, err := net.Dial("tcp", addr); err == nil {
 			_ = conn.Close()
@@ -146,6 +154,42 @@ func (s *Stack) Serve(addr, binary string, args ...string) error {
 			return fmt.Errorf("%s did not start listening", binary)
 		}
 	}
+}
+
+// Relay starts the gateway's relay to the broker of `make up`. It publishes
+// what is committed from here on: the replication slots are dropped before
+// it starts and after it stops, so a stack that is not running keeps no log
+// back, and no run reads what an earlier one sealed with its own key.
+func (s *Stack) Relay() error {
+	gateway, err := s.Build("./gateway/cmd/gateway")
+	if err != nil {
+		return err
+	}
+	dropSlots := func() error {
+		for _, name := range []string{"GATEWAY_LEDGER_RELAY_DSN", "GATEWAY_CORE_RELAY_DSN"} {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			conn, err := pgx.Connect(ctx, s.dsn[name])
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			_, err = conn.Exec(ctx, "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = current_database()")
+			_ = conn.Close(ctx)
+			if err != nil {
+				return fmt.Errorf("%s: drop the replication slot (another `make run`?): %w", name, err)
+			}
+		}
+		return nil
+	}
+	if err := dropSlots(); err != nil {
+		return err
+	}
+	s.stops = append(s.stops, func() {
+		if err := dropSlots(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	})
+	return s.Serve("", gateway, "relay")
 }
 
 // Stop ends the services, the last one started first.
@@ -165,7 +209,7 @@ func Start(staff map[string]string) (s *Stack, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s = &Stack{dir: dir, env: os.Environ()}
+	s = &Stack{dir: dir, env: os.Environ(), dsn: map[string]string{}}
 	defer func() {
 		if err != nil {
 			s.Stop()
@@ -187,17 +231,20 @@ func Start(staff map[string]string) (s *Stack, err error) {
 	for name, dsn := range map[string]string{
 		"LEDGER_OWNER_DSN": "ledger_owner@cbs_ledger", "LEDGER_APP_DSN": "ledger_app@cbs_ledger",
 		"CORE_OWNER_DSN": "core_owner@cbs_core", "CORE_APP_DSN": "core_app@cbs_core",
+		"GATEWAY_LEDGER_RELAY_DSN": "ledger_relay@cbs_ledger", "GATEWAY_CORE_RELAY_DSN": "core_relay@cbs_core",
 	} {
-		if os.Getenv(name) == "" {
+		if s.dsn[name] = os.Getenv(name); s.dsn[name] == "" {
 			role, database, _ := strings.Cut(dsn, "@")
-			s.env = append(s.env, fmt.Sprintf("%s=postgres://%[2]s:%[2]s@localhost:54329/%s?sslmode=disable", name, role, database))
+			s.dsn[name] = fmt.Sprintf("postgres://%[1]s:%[1]s@localhost:54329/%s?sslmode=disable", role, database)
+			s.env = append(s.env, name+"="+s.dsn[name])
 		}
 	}
 	if err := mtls.WriteDevCA(dir, "ledger", "core"); err != nil {
 		return nil, err
 	}
 	ledgerTLS, coreTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core")
-	s.env = append(s.env, "LEDGER_FIELD_KEYS=demo:"+randomHex(),
+	keys := "demo:" + randomHex()
+	s.env = append(s.env, "LEDGER_FIELD_KEYS="+keys, "GATEWAY_FIELD_KEYS="+keys,
 		"LEDGER_TLS_CA="+ledgerTLS.CA, "LEDGER_TLS_CERT="+ledgerTLS.Cert, "LEDGER_TLS_KEY="+ledgerTLS.Key,
 		// What Core calls, and nothing else.
 		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings,CloseDay,ListHolds,GetCommand",

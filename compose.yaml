@@ -50,3 +50,18 @@ services:
       interval: 1s
       timeout: 3s
       retries: 60
+
+  # A page to read the event topics in dev: http://localhost:8085. It shows
+  # the restricted topics too, to anyone who can reach the port.
+  console:
+    image: docker.redpanda.com/redpandadata/console:v3.15.0
+    environment:
+      CONFIG_FILEPATH: /etc/console/config.yaml
+    ports:
+      - "127.0.0.1:8085:8080"
+    volumes:
+      - ./compose/console/config.yaml:/etc/console/config.yaml:ro
+      - ./api/proto/cbs/events:/etc/protos/cbs/events:ro
+    depends_on:
+      redpanda:
+        condition: service_healthy

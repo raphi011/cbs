@@ -31,7 +31,7 @@ demo-ledger:
 demo-core:
 	go run ./core/cmd/core-demo
 
-# Needs `make up`. Starts the Ledger, Core and the console with a new tenant
+# Needs `make up`. Starts the Ledger, Core, the relay and the console with a new tenant
 # and prints the console's URL. Ctrl-C stops them.
 run:
 	go run ./console/cmd/console-dev
