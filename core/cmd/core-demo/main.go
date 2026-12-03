@@ -25,24 +25,29 @@ func main() {
 }
 
 func run() error {
-	stack, err := devstack.Start()
+	stack, err := devstack.Start(map[string]string{devstack.Demo: "maker"})
 	if err != nil {
 		return err
 	}
 	defer stack.Stop()
-	coreAddr, tenantID := stack.CoreAddr, stack.TenantID
+	coreAddr := stack.CoreAddr
+	devstack.Step("sign in as " + devstack.Demo + " at Dex")
+	token, _, err := devstack.Token(devstack.Demo)
+	if err != nil {
+		return err
+	}
 
 	// call sends one request as JSON and returns the response's fields.
 	keys := 0
 	call := func(method string, request map[string]any, command bool) (map[string]any, error) {
 		if command {
 			keys++
-			request["meta"] = map[string]any{"idempotencyKey": fmt.Sprintf("demo-%d", keys), "actor": "demo"}
+			request["meta"] = map[string]any{"idempotencyKey": fmt.Sprintf("demo-%d", keys)}
 		}
 		body, _ := json.Marshal(request)
 		req, _ := http.NewRequest(http.MethodPost, "http://"+coreAddr+"/cbs.core.v1.CoreService/"+method, bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Cbs-Tenant", tenantID)
+		req.Header.Set("Authorization", "Bearer "+token)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return nil, err

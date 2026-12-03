@@ -71,11 +71,11 @@ func (Direction) EnumDescriptor() ([]byte, []int) {
 	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{0}
 }
 
+// The actor of a command is the caller: the subject of its token.
 type CommandMeta struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	IdempotencyKey string                 `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"` // 1 to 255 bytes
-	Actor          string                 `protobuf:"bytes,2,opt,name=actor,proto3" json:"actor,omitempty"`
-	CorrelationId  string                 `protobuf:"bytes,3,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"` // optional
+	CorrelationId  string                 `protobuf:"bytes,3,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"`    // optional
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -113,13 +113,6 @@ func (*CommandMeta) Descriptor() ([]byte, []int) {
 func (x *CommandMeta) GetIdempotencyKey() string {
 	if x != nil {
 		return x.IdempotencyKey
-	}
-	return ""
-}
-
-func (x *CommandMeta) GetActor() string {
-	if x != nil {
-		return x.Actor
 	}
 	return ""
 }
@@ -925,11 +918,10 @@ var File_cbs_core_v1_core_proto protoreflect.FileDescriptor
 
 const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\n" +
-	"\x16cbs/core/v1/core.proto\x12\vcbs.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"s\n" +
+	"\x16cbs/core/v1/core.proto\x12\vcbs.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"j\n" +
 	"\vCommandMeta\x12'\n" +
-	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12\x14\n" +
-	"\x05actor\x18\x02 \x01(\tR\x05actor\x12%\n" +
-	"\x0ecorrelation_id\x18\x03 \x01(\tR\rcorrelationId\"e\n" +
+	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12%\n" +
+	"\x0ecorrelation_id\x18\x03 \x01(\tR\rcorrelationIdJ\x04\b\x02\x10\x03R\x05actor\"e\n" +
 	"\x12OpenAccountRequest\x12,\n" +
 	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12!\n" +
 	"\fproduct_code\x18\x02 \x01(\tR\vproductCode\"_\n" +

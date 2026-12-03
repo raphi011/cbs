@@ -1,0 +1,108 @@
+// Package authz says who the caller of a request is and what they may do.
+// The caller is a member of staff with a token of the identity provider;
+// their tenant and role are Core's own data (staff_roles), found by the
+// token's subject.
+package authz
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+
+	"connectrpc.com/connect"
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/raphi011/cbs/core/internal/authz/store"
+	"github.com/raphi011/cbs/platform/id"
+)
+
+type Role string
+
+const (
+	Maker   Role = "maker"   // enters commands
+	Checker Role = "checker" // approves them (chunk 5); until then reads only
+)
+
+// may lists, per operation of CoreService, the roles that may call it. An
+// operation that is not listed is refused to everyone.
+var may = map[string][]Role{
+	"OpenAccount":      {Maker},
+	"PostTransaction":  {Maker},
+	"GetAccount":       {Maker, Checker},
+	"GetBalance":       {Maker, Checker},
+	"ListTransactions": {Maker, Checker},
+}
+
+// Allowed reports whether the role may call the operation.
+func Allowed(role Role, operation string) bool { return slices.Contains(may[operation], role) }
+
+// Staff is the caller of a request.
+type Staff struct {
+	Subject  string // of the identity provider's token; the actor of what they do
+	TenantID id.ID
+	Role     Role
+}
+
+type key struct{}
+
+func With(ctx context.Context, s Staff) context.Context { return context.WithValue(ctx, key{}, s) }
+
+// From returns the caller. Every request the API handles has one.
+func From(ctx context.Context) Staff {
+	s, _ := ctx.Value(key{}).(Staff)
+	return s
+}
+
+// Authenticator turns a request's bearer token into the caller.
+type Authenticator struct {
+	verifier *oidc.IDTokenVerifier
+	db       store.DBTX
+}
+
+// New reads the issuer's discovery document and keys. A token is accepted
+// if the issuer signed it for the audience and it has not expired.
+func New(ctx context.Context, issuer, audience string, db store.DBTX) (*Authenticator, error) {
+	provider, err := oidc.NewProvider(ctx, issuer)
+	if err != nil {
+		return nil, fmt.Errorf("authz: identity provider: %w", err)
+	}
+	return &Authenticator{verifier: provider.Verifier(&oidc.Config{ClientID: audience}), db: db}, nil
+}
+
+// Authenticate returns the caller of r, or a Connect error: unauthenticated
+// without an accepted token, permission_denied for someone without a role.
+func (a *Authenticator) Authenticate(r *http.Request) (Staff, error) {
+	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return Staff{}, connect.NewError(connect.CodeUnauthenticated, errors.New("no bearer token"))
+	}
+	token, err := a.verifier.Verify(r.Context(), raw)
+	if err != nil {
+		// The reason stays here: it tells a guesser what to change.
+		slog.InfoContext(r.Context(), "core: token refused", "error", err)
+		return Staff{}, connect.NewError(connect.CodeUnauthenticated, errors.New("the token is not accepted"))
+	}
+	row, err := store.New(a.db).Get(r.Context(), token.Subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Staff{}, connect.NewError(connect.CodePermissionDenied, errors.New("no role in Core"))
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "core: staff lookup failed", "error", err)
+		return Staff{}, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+	}
+	return Staff{Subject: token.Subject, TenantID: row.TenantID, Role: Role(row.Role)}, nil
+}
+
+// SetRole gives a subject its tenant and role, replacing what it had. It
+// needs the owner role.
+func SetRole(ctx context.Context, db store.DBTX, subject string, tenantID id.ID, role Role) error {
+	if subject == "" || (role != Maker && role != Checker) {
+		return fmt.Errorf("authz: subject must be set and role must be %s or %s", Maker, Checker)
+	}
+	return store.New(db).Set(ctx, store.SetParams{Subject: subject, TenantID: tenantID, Role: string(role)})
+}

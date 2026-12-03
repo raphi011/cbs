@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
@@ -147,4 +148,16 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		}
 		return nil
 	})
+}
+
+// SetStaffRole gives the subject of an identity provider's token a tenant
+// and a role in it, maker or checker, replacing what it had. It needs
+// core_owner.
+func SetStaffRole(ctx context.Context, ownerDSN, subject string, tenantID id.ID, role string) error {
+	owner, err := pgx.Connect(ctx, ownerDSN)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = owner.Close(ctx) }()
+	return authz.SetRole(ctx, owner, subject, tenantID, authz.Role(role))
 }

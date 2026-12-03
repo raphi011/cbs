@@ -26,6 +26,9 @@ const usage = `usage: core <command>
              environment variable as its default:
                -addr        CORE_ADDR        listen address, loopback only (127.0.0.1:8081)
                -ledger-url  CORE_LEDGER_URL  base URL of the Ledger (http://127.0.0.1:8080)
+             Callers are staff with a token of an OpenID Connect issuer:
+               -oidc-issuer    CORE_OIDC_ISSUER    the issuer's URL
+               -oidc-audience  CORE_OIDC_AUDIENCE  the audience of the tokens, the console's client id
              For a Ledger that takes only callers with a certificate (an
              https URL), all three; bootstrap-tenant takes them too:
                -ledger-tls-ca    CORE_LEDGER_TLS_CA    PEM file with the CA of the Ledger's certificate
@@ -43,6 +46,10 @@ const usage = `usage: core <command>
              EUR, entity, cash clearing account, the current account product
              and the posting rules of deposits and withdrawals.
              Needs CORE_OWNER_DSN and CORE_APP_DSN; takes -ledger-url.
+
+  admin set-staff-role <tenant id> <subject> <maker|checker>
+             give the subject of the issuer's tokens a tenant and a role
+             in it, replacing what it had. Needs CORE_OWNER_DSN.
 `
 
 func main() {
@@ -70,6 +77,8 @@ func run(ctx context.Context, args []string) error {
 	tlsCA := flags.String("ledger-tls-ca", os.Getenv("CORE_LEDGER_TLS_CA"), "PEM file with the CA of the Ledger's certificate")
 	tlsCert := flags.String("ledger-tls-cert", os.Getenv("CORE_LEDGER_TLS_CERT"), "PEM file with Core's certificate")
 	tlsKey := flags.String("ledger-tls-key", os.Getenv("CORE_LEDGER_TLS_KEY"), "PEM file with its key")
+	issuer := flags.String("oidc-issuer", os.Getenv("CORE_OIDC_ISSUER"), "URL of the OpenID Connect issuer of staff tokens")
+	audience := flags.String("oidc-audience", os.Getenv("CORE_OIDC_AUDIENCE"), "audience of the tokens: the console's client id")
 	switch {
 	case len(args) >= 1 && args[0] == "serve":
 		if err := flags.Parse(args[1:]); err != nil || flags.NArg() > 0 {
@@ -87,7 +96,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files})
+		a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files, OIDCIssuer: *issuer, OIDCAudience: *audience})
 		if err != nil {
 			return err
 		}
@@ -123,6 +132,16 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, LedgerTLS: files, TenantID: tenantID})
+	case len(args) == 5 && args[0] == "admin" && args[1] == "set-staff-role":
+		tenantID, err := id.Parse(args[2])
+		if err != nil || tenantID.IsZero() {
+			return errors.New("set-staff-role: not a tenant id")
+		}
+		ownerDSN, err := env("CORE_OWNER_DSN")
+		if err != nil {
+			return err
+		}
+		return app.SetStaffRole(ctx, ownerDSN, args[3], tenantID, args[4])
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return errors.New("unknown command")

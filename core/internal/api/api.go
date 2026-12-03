@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path"
 	"time"
 
 	"connectrpc.com/connect"
@@ -21,6 +22,7 @@ import (
 	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
+	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/tenants"
@@ -39,19 +41,24 @@ func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServ
 	return &Service{router: router, clock: c, ledger: ledger}
 }
 
-// Handler returns the path and the HTTP handler of the CoreService. The
-// tenant of every request comes from the resolver. The options are those of
-// the Connect handler, such as interceptors.
-func (s *Service) Handler(resolver tenant.Resolver, opts ...connect.HandlerOption) (string, http.Handler) {
-	path, h := corev1connect.NewCoreServiceHandler(s, opts...)
+// Handler returns the path and the HTTP handler of the CoreService.
+// authenticate names the caller of a request, or returns the Connect error
+// to answer with. The caller's role must allow the operation; the tenant of
+// the request is the caller's. The options are those of the Connect
+// handler, such as interceptors.
+func (s *Service) Handler(authenticate func(*http.Request) (authz.Staff, error), opts ...connect.HandlerOption) (string, http.Handler) {
+	prefix, h := corev1connect.NewCoreServiceHandler(s, opts...)
 	errs := connect.NewErrorWriter()
-	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		tenantID, err := resolver.Resolve(r)
+	return prefix, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		staff, err := authenticate(r)
+		if err == nil && !authz.Allowed(staff.Role, path.Base(r.URL.Path)) {
+			err = connect.NewError(connect.CodePermissionDenied, fmt.Errorf("a %s may not call this operation", staff.Role))
+		}
 		if err != nil {
-			_ = errs.Write(w, r, connect.NewError(connect.CodeUnauthenticated, err))
+			_ = errs.Write(w, r, err)
 			return
 		}
-		h.ServeHTTP(w, r.WithContext(tenant.With(r.Context(), tenantID)))
+		h.ServeHTTP(w, r.WithContext(authz.With(tenant.With(r.Context(), staff.TenantID), staff)))
 	})
 }
 
@@ -154,9 +161,7 @@ func (s *Service) run(
 	if key == "" || len(key) > maxKeyLen {
 		return invalid("meta.idempotency_key: must have 1 to %d bytes", maxKeyLen)
 	}
-	if meta.GetActor() == "" {
-		return invalid("meta.actor: must be set")
-	}
+	actor := authz.From(ctx).Subject
 	var response []byte
 	var pending *intents.Intent
 	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
@@ -191,7 +196,7 @@ func (s *Service) run(
 		now := pgtype.Timestamptz{Time: s.clock.Now(), Valid: true}
 		intentID := id.New(s.clock)
 		p, err := prepare(tx, tenantID, &ledgerv1.CommandMeta{
-			IdempotencyKey: intents.LedgerKey(intentID), Actor: meta.GetActor(),
+			IdempotencyKey: intents.LedgerKey(intentID), Actor: actor,
 			CorrelationId: meta.GetCorrelationId(), CausationId: key,
 		})
 		if err != nil {
@@ -204,7 +209,7 @@ func (s *Service) run(
 			return commandlog.Insert(ctx, tx, commandlog.New{
 				TenantID: tenantID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
 				Outcome: "rejected", RejectionReason: &p.rejection, Response: response, AccountID: p.accountID,
-				Actor: meta.GetActor(), CorrelationID: optional(meta.GetCorrelationId()),
+				Actor: actor, CorrelationID: optional(meta.GetCorrelationId()),
 				Traceparent: optional(header.Get("Traceparent")), ReceivedAt: now,
 			})
 		}
@@ -214,7 +219,7 @@ func (s *Service) run(
 		}
 		in := intents.Intent{
 			TenantID: tenantID, IntentID: intentID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
-			AccountID: p.accountID, LedgerRequest: request, Status: intents.StatusPending, Actor: meta.GetActor(),
+			AccountID: p.accountID, LedgerRequest: request, Status: intents.StatusPending, Actor: actor,
 			CorrelationID: optional(meta.GetCorrelationId()), Traceparent: optional(header.Get("Traceparent")), CreatedAt: now,
 		}
 		pending = &in

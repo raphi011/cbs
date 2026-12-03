@@ -1,0 +1,165 @@
+package e2e
+
+import (
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	"github.com/raphi011/cbs/core/coretest"
+	"github.com/raphi011/cbs/devstack"
+	"github.com/raphi011/cbs/platform/tenant"
+	"github.com/raphi011/cbs/platform/testdb"
+)
+
+// query reads Core's database as core_app, in the env's tenant.
+func query[T any](e *env, sql string, args ...any) []T {
+	e.t.Helper()
+	router := tenant.Router{Default: testdb.Pool(e.t, coretest.DSN(e.coreDB, "core_app"))}
+	var out []T
+	err := router.InTx(tenant.With(ctx, e.tenant), func(tx pgx.Tx) (err error) {
+		rows, _ := tx.Query(ctx, sql, args...)
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+		return err
+	})
+	if err != nil {
+		e.t.Fatalf("%s: %v", sql, err)
+	}
+	return out
+}
+
+// The authorisation matrix: every operation of CoreService, called by the
+// maker, the checker, a user without a role, and callers without a token
+// Core accepts.
+func TestAuthorisation(t *testing.T) {
+	e := newEnv(t)
+	account := e.open()
+	makerToken, maker := signIn(t, devstack.Maker)
+	checkerToken, _ := signIn(t, devstack.Checker)
+	outsiderToken, _ := signIn(t, devstack.Outsider)
+	// The maker, signed in at another client of the same issuer.
+	otherClient, _, err := devstack.TokenAs(devstack.OtherClientID, devstack.OtherClientSecret, devstack.Maker)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A request of each operation that is accepted from a caller who may
+	// send it, and who may.
+	type operation struct {
+		request        string
+		maker, checker bool
+	}
+	operations := map[string]operation{
+		"OpenAccount":      {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account"}`, true, false},
+		"PostTransaction":  {`{"meta": {"idempotencyKey": "KEY"}, "typeCode": "DEPOSIT", "accountId": "` + account + `", "amount": "5"}`, true, false},
+		"GetAccount":       {`{"accountId": "` + account + `"}`, true, true},
+		"GetBalance":       {`{"accountId": "` + account + `"}`, true, true},
+		"ListTransactions": {`{"accountId": "` + account + `"}`, true, true},
+	}
+	methods := corev1.File_cbs_core_v1_core_proto.Services().ByName("CoreService").Methods()
+	if methods.Len() != len(operations) {
+		t.Fatalf("CoreService has %d operations, the matrix %d", methods.Len(), len(operations))
+	}
+
+	keys := 0
+	status := func(method, request, token string) int {
+		keys++
+		req, _ := http.NewRequest(http.MethodPost, "http://"+e.core.Addr()+"/cbs.core.v1.CoreService/"+method,
+			strings.NewReader(strings.Replace(request, "KEY", "matrix-"+strconv.Itoa(keys), 1)))
+		req.Header.Set("Content-Type", "application/json")
+		// What chunk 1 trusted. It names no caller any more.
+		req.Header.Set(tenant.Header, e.tenant.String())
+		if token != "" {
+			req.Header.Set("Authorization", token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.StatusCode
+	}
+	allowed := map[bool]int{true: http.StatusOK, false: http.StatusForbidden}
+	// The maker's token with another signature: one character changed, not
+	// the last, whose low bits are padding.
+	at := len(makerToken) - 10
+	forged := makerToken[:at] + map[bool]string{true: "A", false: "B"}[makerToken[at] != 'A'] + makerToken[at+1:]
+	for i := range methods.Len() {
+		name := string(methods.Get(i).Name())
+		op, ok := operations[name]
+		if !ok {
+			t.Errorf("%s is not in the matrix", name)
+			continue
+		}
+		for caller, c := range map[string]struct {
+			token string
+			want  int
+		}{
+			"the maker":             {"Bearer " + makerToken, allowed[op.maker]},
+			"the checker":           {"Bearer " + checkerToken, allowed[op.checker]},
+			"a user without a role": {"Bearer " + outsiderToken, http.StatusForbidden},
+			"the maker with a token for another client": {"Bearer " + otherClient, http.StatusUnauthorized},
+			"no token":                       {"", http.StatusUnauthorized},
+			"a token with another signature": {"Bearer " + forged, http.StatusUnauthorized},
+			"something that is not a token":  {"Bearer not.a.token", http.StatusUnauthorized},
+			"the token under another scheme": {"Basic " + makerToken, http.StatusUnauthorized},
+		} {
+			if got := status(name, op.request, c.token); got != c.want {
+				t.Errorf("%s by %s: HTTP %d, want %d", name, caller, got, c.want)
+			}
+		}
+	}
+
+	// Only the maker's two commands were executed, and under their subject.
+	type command struct{ Type, Actor string }
+	got := query[command](e, "SELECT command_type, actor FROM command_log ORDER BY command_type")
+	want := []command{{"OpenAccount", maker}, {"OpenAccount", maker}, {"PostTransaction", maker}}
+	if len(got) != len(want) {
+		t.Fatalf("command log: %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("command log row %d: %v, want %v", i, got[i], want[i])
+		}
+	}
+	if entries := e.entries(account); len(entries) != 1 || entries[0].Amount != "5" {
+		t.Errorf("entries: %v", entries)
+	}
+}
+
+// A query that shows an account leaves a row saying who was shown it. One
+// that shows nothing leaves none.
+func TestReadAudit(t *testing.T) {
+	e := newEnv(t)
+	account := e.open()
+	_, maker := signIn(t, devstack.Maker)
+	_, checker := signIn(t, devstack.Checker)
+	asChecker := e.as(devstack.Checker)
+
+	call(t, e.c.GetAccount, &corev1.GetAccountRequest{AccountId: account})
+	call(t, asChecker.GetBalance, &corev1.GetBalanceRequest{AccountId: account})
+	call(t, asChecker.ListTransactions, &corev1.ListTransactionsRequest{AccountId: account})
+	if code := codeOf(e.c.GetAccount, &corev1.GetAccountRequest{AccountId: e.tenant.String()}); code == 0 {
+		t.Error("an account that does not exist was found")
+	}
+	if code := codeOf(e.as(devstack.Outsider).GetAccount, &corev1.GetAccountRequest{AccountId: account}); code == 0 {
+		t.Error("the outsider was shown the account")
+	}
+
+	type read struct{ Subject, Operation, Account string }
+	got := query[read](e, "SELECT subject, operation, account_id::text FROM read_audit ORDER BY operation")
+	want := []read{{maker, "GetAccount", account}, {checker, "GetBalance", account}, {checker, "ListTransactions", account}}
+	if len(got) != len(want) {
+		t.Fatalf("read audit: %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("read audit row %d: %v, want %v", i, got[i], want[i])
+		}
+	}
+}

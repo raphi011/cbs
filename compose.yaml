@@ -17,3 +17,17 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+
+  # The identity provider of staff in dev and CI (compose/dex/config.yaml).
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "127.0.0.1:5556:5556"
+    volumes:
+      - ./compose/dex/config.yaml:/etc/dex/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5556/dex/healthz"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

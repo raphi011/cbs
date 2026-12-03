@@ -14,10 +14,12 @@ import (
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
+	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
+	"github.com/raphi011/cbs/core/internal/readaudit"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 )
@@ -40,7 +42,7 @@ func (s *Service) OpenAccount(ctx context.Context, req *connect.Request[corev1.O
 			}
 			accountID := id.New(s.clock)
 			err = accounts.Begin(ctx, tx, tenantID, accountID, product.ProductID, product.Version,
-				m.GetMeta().GetActor(), m.GetMeta().GetIdempotencyKey(), s.clock.Now())
+				authz.From(ctx).Subject, m.GetMeta().GetIdempotencyKey(), s.clock.Now())
 			return prepared{accountID: &accountID, ledgerRequest: &ledgerv1.OpenAccountRequest{
 				Meta: ledgerMeta, EntityId: product.EntityID.String(), AssetId: product.AssetID.String(), Checked: true,
 			}}, err
@@ -153,26 +155,30 @@ func toBalance(b *ledgerv1.Balance) *corev1.Balance {
 	}
 }
 
-// account reads an account for a query; an unknown one is not_found.
-func (s *Service) account(ctx context.Context, text string) (account accounts.Account, productCode string, err error) {
+// account reads an account for a query, and records that the caller was
+// shown it; an unknown one is not_found. The record commits before the
+// answer, so a read that then fails at the Ledger is recorded too.
+func (s *Service) account(ctx context.Context, operation, text string) (account accounts.Account, productCode string, err error) {
 	accountID, err := parseID("account_id", text)
 	if err != nil {
 		return account, "", err
 	}
-	err = s.inTx(ctx, func(tx pgx.Tx, _ id.ID) error {
+	err = s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
 		if account, err = accounts.Get(ctx, tx, accountID); errors.Is(err, accounts.ErrNotFound) {
 			return connect.NewError(connect.CodeNotFound, errors.New("account not found"))
 		} else if err != nil {
 			return err
 		}
-		productCode, err = products.Code(ctx, tx, account.ProductID)
-		return err
+		if productCode, err = products.Code(ctx, tx, account.ProductID); err != nil {
+			return err
+		}
+		return readaudit.Record(ctx, tx, tenantID, id.New(s.clock), s.clock.Now(), authz.From(ctx).Subject, operation, accountID)
 	})
 	return account, productCode, err
 }
 
 func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.GetAccountRequest]) (*connect.Response[corev1.GetAccountResponse], error) {
-	a, productCode, err := s.account(ctx, req.Msg.GetAccountId())
+	a, productCode, err := s.account(ctx, "GetAccount", req.Msg.GetAccountId())
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +191,7 @@ func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.Ge
 // Core stores no balance: both queries below read the Ledger.
 
 func (s *Service) GetBalance(ctx context.Context, req *connect.Request[corev1.GetBalanceRequest]) (*connect.Response[corev1.GetBalanceResponse], error) {
-	a, _, err := s.account(ctx, req.Msg.GetAccountId())
+	a, _, err := s.account(ctx, "GetBalance", req.Msg.GetAccountId())
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +207,7 @@ func (s *Service) ListTransactions(ctx context.Context, req *connect.Request[cor
 	if m.GetBeforeSeq() < 0 || m.GetPageSize() < 0 || m.GetPageSize() > 1000 {
 		return nil, invalid("before_seq must not be negative, page_size must be 0 to 1000")
 	}
-	a, _, err := s.account(ctx, m.GetAccountId())
+	a, _, err := s.account(ctx, "ListTransactions", m.GetAccountId())
 	if err != nil {
 		return nil, err
 	}

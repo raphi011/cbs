@@ -6,9 +6,13 @@ package devstack
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +22,61 @@ import (
 
 	"github.com/raphi011/cbs/platform/mtls"
 )
+
+// The Dex of compose.yaml (compose/dex/config.yaml): the issuer of staff
+// tokens in dev and CI, the console as its client, and its users, who all
+// have the password "password".
+const (
+	Issuer       = "http://127.0.0.1:5556/dex"
+	ClientID     = "console"
+	ClientSecret = "console-dev-secret"
+	ConsoleAddr  = "127.0.0.1:8082" // the one redirect address Dex accepts
+	// A second client, for the test that Core refuses a token made out to it.
+	OtherClientID, OtherClientSecret = "not-console", "not-console-dev-secret"
+
+	Maker    = "maker@example.com"
+	Checker  = "checker@example.com"
+	Outsider = "outsider@example.com" // can sign in, has no role in Core
+	Demo     = "demo@example.com"     // the maker of `make demo-core`
+	Password = "password"
+)
+
+// Token signs a dev user in at Dex without a browser (the password grant)
+// and returns the ID token and its subject, which Core knows the user by.
+func Token(email string) (token, subject string, err error) {
+	return TokenAs(ClientID, ClientSecret, email)
+}
+
+// TokenAs is Token through another client of Dex.
+func TokenAs(clientID, clientSecret, email string) (token, subject string, err error) {
+	form := url.Values{"grant_type": {"password"}, "scope": {"openid email"}, "username": {email}, "password": {Password}}
+	req, _ := http.NewRequest(http.MethodPost, Issuer+"/token", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(clientID, clientSecret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("dex (is the one from `make up` running?): %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var answer struct {
+		IDToken string `json:"id_token"`
+	}
+	var claims struct {
+		Subject string `json:"sub"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return "", "", fmt.Errorf("dex: token for %s: HTTP %d: %w", email, resp.StatusCode, err)
+	}
+	// The subject is read without checking the signature: Core checks it.
+	if part := strings.Split(answer.IDToken, "."); len(part) == 3 {
+		payload, _ := base64.RawURLEncoding.DecodeString(part[1])
+		_ = json.Unmarshal(payload, &claims)
+	}
+	if claims.Subject == "" {
+		return "", "", fmt.Errorf("dex: no ID token for %s: HTTP %d", email, resp.StatusCode)
+	}
+	return answer.IDToken, claims.Subject, nil
+}
 
 // Stack is a running Ledger and Core. Stop ends them.
 type Stack struct {
@@ -95,9 +154,11 @@ func (s *Stack) Stop() {
 	_ = os.RemoveAll(s.dir)
 }
 
-// Start migrates both databases, creates a tenant, and serves the Ledger
-// and Core on free loopback ports.
-func Start() (s *Stack, err error) {
+// Start migrates both databases, creates a tenant, gives the dev users in
+// staff (email to role) their role in it, and serves the Ledger and Core on
+// free loopback ports. A user has one tenant: the one of the last Start
+// that named them.
+func Start(staff map[string]string) (s *Stack, err error) {
 	dir, err := os.MkdirTemp("", "cbs-dev")
 	if err != nil {
 		return nil, err
@@ -139,7 +200,8 @@ func Start() (s *Stack, err error) {
 		// What Core calls, and nothing else.
 		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,CreateEntity,OpenAccount,PostTransaction,GetBalances,ListPostings",
 		"CORE_LEDGER_URL=https://"+ledgerAddr,
-		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key)
+		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key,
+		"CORE_OIDC_ISSUER="+Issuer, "CORE_OIDC_AUDIENCE="+ClientID, "CONSOLE_OIDC_CLIENT_SECRET="+ClientSecret)
 
 	Step("build the ledger and core binaries")
 	ledger, err := s.Build("./ledger/cmd/ledger")
@@ -172,6 +234,16 @@ func Start() (s *Stack, err error) {
 	Step("core admin bootstrap-tenant (calendar, EUR, entity, cash clearing, product, posting rules)")
 	if err := s.command(core, "admin", "bootstrap-tenant", s.TenantID).Run(); err != nil {
 		return nil, err
+	}
+	Step("core admin set-staff-role: the tenant's staff, by the subject of their Dex tokens")
+	for email, role := range staff {
+		_, subject, err := Token(email)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.command(core, "admin", "set-staff-role", s.TenantID, subject, role).Run(); err != nil {
+			return nil, err
+		}
 	}
 	Step("core serve on " + s.CoreAddr)
 	if err := s.Serve(s.CoreAddr, core, "serve", "-addr", s.CoreAddr); err != nil {

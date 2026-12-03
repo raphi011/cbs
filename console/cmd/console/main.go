@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/raphi011/cbs/console/app"
-	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
 
@@ -32,21 +31,22 @@ func run(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("console", flag.ContinueOnError)
 	addr := flags.String("addr", cmp.Or(os.Getenv("CONSOLE_ADDR"), "127.0.0.1:8082"), "listen address, loopback only")
 	coreURL := flags.String("core-url", cmp.Or(os.Getenv("CONSOLE_CORE_URL"), "http://127.0.0.1:8081"), "base URL of Core")
-	// A placeholder until staff sign in (chunk 4): the tenant then comes
-	// from the user's credential.
-	tenant := flags.String("tenant", os.Getenv("CONSOLE_TENANT"), "tenant id the console acts for")
+	issuer := flags.String("oidc-issuer", os.Getenv("CONSOLE_OIDC_ISSUER"), "URL of the OpenID Connect issuer staff sign in at")
+	clientID := flags.String("oidc-client-id", cmp.Or(os.Getenv("CONSOLE_OIDC_CLIENT_ID"), "console"), "the console's client id at the issuer")
+	url := flags.String("url", os.Getenv("CONSOLE_URL"), "the console's address as the browser sees it; default: http:// and -addr")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
 		return cmp.Or(err, fmt.Errorf("unexpected argument %q", flags.Arg(0)))
 	}
-	tenantID, err := id.Parse(*tenant)
-	if err != nil || tenantID.IsZero() {
-		return errors.New("-tenant (CONSOLE_TENANT) is not a tenant id")
+	// A secret: from the environment only.
+	secret := os.Getenv("CONSOLE_OIDC_CLIENT_SECRET")
+	if secret == "" {
+		return errors.New("CONSOLE_OIDC_CLIENT_SECRET is not set")
 	}
 	shutdown, err := telemetry.Setup(ctx, "console", os.Stderr)
 	if err != nil {
 		return err
 	}
-	a, err := app.New(app.Config{Addr: *addr, CoreURL: *coreURL, Tenant: tenantID})
+	a, err := app.New(ctx, app.Config{Addr: *addr, CoreURL: *coreURL, Issuer: *issuer, ClientID: *clientID, ClientSecret: secret, URL: *url})
 	if err != nil {
 		return err
 	}

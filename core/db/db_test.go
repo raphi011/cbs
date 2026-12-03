@@ -16,8 +16,8 @@ import (
 	"github.com/raphi011/cbs/platform/testdb"
 )
 
-// Every table except tenants has forced row-level security, and core_app
-// can neither change nor delete a row of an append-only table.
+// Every table except tenants and staff_roles has forced row-level security,
+// and core_app can neither change nor delete a row of an append-only table.
 func TestSecurity(t *testing.T) {
 	ctx := context.Background()
 	app := testdb.Pool(t, coretest.DSN(coretest.New(t), "core_app"))
@@ -29,14 +29,15 @@ func TestSecurity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"goose_db_version", "tenants"}; !slices.Equal(open, want) {
+	if want := []string{"goose_db_version", "staff_roles", "tenants"}; !slices.Equal(open, want) {
 		t.Errorf("tables without forced row-level security: %v, want %v", open, want)
 	}
 
 	// With a tenant set, so that the policy can be evaluated at all.
 	router := tenant.Router{Default: app}
 	as := tenant.With(ctx, id.New(clock.System{}))
-	for _, table := range []string{"product_versions", "account_state_history", "command_log"} {
+	// staff_roles is not append-only: core_app cannot write it at all.
+	for _, table := range []string{"product_versions", "account_state_history", "command_log", "read_audit", "staff_roles"} {
 		for _, statement := range []string{"UPDATE " + table + " SET tenant_id = tenant_id", "DELETE FROM " + table, "TRUNCATE " + table} {
 			err := router.InTx(as, func(tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, statement)
@@ -47,6 +48,9 @@ func TestSecurity(t *testing.T) {
 				t.Errorf("%s: want a permission error, got %v", statement, err)
 			}
 		}
+	}
+	if _, err := app.Exec(ctx, "INSERT INTO staff_roles VALUES ('someone', gen_random_uuid(), 'maker')"); err == nil {
+		t.Error("core_app gave someone a role")
 	}
 	// With no tenant set nothing can be written, and a tenant cannot write
 	// a row of another.

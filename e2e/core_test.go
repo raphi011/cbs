@@ -9,6 +9,7 @@ import (
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	coreapp "github.com/raphi011/cbs/core/app"
+	"github.com/raphi011/cbs/devstack"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
 )
@@ -34,7 +35,9 @@ func TestOpenAndPost(t *testing.T) {
 
 	// What Core booked at the Ledger: the full posting set of the deposit.
 	txn := call(t, e.ledger.GetTransaction, &ledgerv1.GetTransactionRequest{TransactionId: first.TransactionId})
-	if txn.TypeCode != coreapp.TypeDeposit || txn.Actor != "test" || txn.CorrelationId != "corr" ||
+	// The actor is the caller: the subject of the maker's token.
+	_, maker := signIn(t, devstack.Maker)
+	if txn.TypeCode != coreapp.TypeDeposit || txn.Actor != maker || txn.CorrelationId != "corr" ||
 		txn.CausationId != deposit.Meta.IdempotencyKey || len(txn.Postings) != 2 {
 		t.Fatalf("ledger transaction: %v", txn)
 	}
@@ -111,8 +114,7 @@ func TestRejectionsAndErrors(t *testing.T) {
 		"decimal amount":  e.post(coreapp.TypeDeposit, account, "1.00"),
 		"no type code":    e.post("", account, "1"),
 		"bad account id":  e.post(coreapp.TypeDeposit, "x", "1"),
-		"no key":          {Meta: &corev1.CommandMeta{Actor: "test"}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
-		"no actor":        {Meta: &corev1.CommandMeta{IdempotencyKey: "k"}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
+		"no key":          {Meta: &corev1.CommandMeta{}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
 		"bad value date":  {Meta: e.meta(), TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1", ValueDate: "15.01.2026"},
 	} {
 		if code := codeOf(e.c.PostTransaction, req); code != connect.CodeInvalidArgument {
@@ -124,17 +126,17 @@ func TestRejectionsAndErrors(t *testing.T) {
 	}
 	e.wantBooked(account, "0")
 
-	// Another tenant sees nothing of this one, and one Core does not know
-	// cannot send commands.
-	mine := e.tenant
-	e.tenant = id.New(clock.System{})
-	if code := codeOf(e.c.GetAccount, &corev1.GetAccountRequest{AccountId: account}); code != connect.CodeNotFound {
+	// The tenant is the caller's: staff of another tenant see nothing of
+	// this one, and their command finds no such account.
+	e.setRole(devstack.Checker, e.newTenant(), "maker")
+	other := e.as(devstack.Checker)
+	if code := codeOf(other.GetAccount, &corev1.GetAccountRequest{AccountId: account}); code != connect.CodeNotFound {
 		t.Errorf("another tenant reading the account: %v", code)
 	}
-	if code := codeOf(e.c.PostTransaction, e.post(coreapp.TypeDeposit, account, "1")); code != connect.CodePermissionDenied {
-		t.Errorf("unknown tenant posting: %v", code)
+	if resp := call(t, other.PostTransaction, e.post(coreapp.TypeDeposit, account, "1")); resp.RejectionReason != "account_not_found" {
+		t.Errorf("another tenant posting to the account: %v", resp)
 	}
-	e.tenant = mine
+	e.wantBooked(account, "0")
 }
 
 // Core stops between intent and outcome. Whether or not the Ledger got the

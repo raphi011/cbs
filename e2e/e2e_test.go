@@ -24,6 +24,7 @@ import (
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
 	coreapp "github.com/raphi011/cbs/core/app"
 	"github.com/raphi011/cbs/core/coretest"
+	"github.com/raphi011/cbs/devstack"
 	ledgerapp "github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
@@ -59,14 +60,51 @@ func (l *link) Do(req *http.Request) (*http.Response, error) {
 	return resp, err
 }
 
+// signIn returns a dev user's token of the Dex from `make up` and its
+// subject. One sign-in per user serves all tests.
+func signIn(t *testing.T, email string) (token, subject string) {
+	t.Helper()
+	signIns.Lock()
+	defer signIns.Unlock()
+	if signIns.done[email] == [2]string{} {
+		token, subject, err := devstack.Token(email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signIns.done[email] = [2]string{token, subject}
+	}
+	return signIns.done[email][0], signIns.done[email][1]
+}
+
+var signIns = struct {
+	sync.Mutex
+	done map[string][2]string
+}{done: map[string][2]string{}}
+
+// as is a client of Core with the token of a dev user.
+func (e *env) as(email string) corev1connect.CoreServiceClient {
+	token, _ := signIn(e.t, email)
+	return corev1connect.NewCoreServiceClient(http.DefaultClient, "http://"+e.core.Addr(), connect.WithInterceptors(
+		connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
+			return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+				req.Header().Set("Authorization", "Bearer "+token)
+				return next(ctx, req)
+			}
+		})))
+}
+
 type env struct {
 	t      *testing.T
 	tenant id.ID
-	link   *link
-	core   *coreapp.App
-	c      corev1connect.CoreServiceClient
-	ledger ledgerv1connect.LedgerServiceClient // straight to the Ledger, to check what Core did there
-	keys   int
+	// newTenant bootstraps another tenant; setRole gives a dev user a tenant and a role.
+	newTenant func() id.ID
+	setRole   func(email string, tenantID id.ID, role string)
+	coreDB    string // Core's database
+	link      *link
+	core      *coreapp.App
+	c         corev1connect.CoreServiceClient     // as the maker
+	ledger    ledgerv1connect.LedgerServiceClient // straight to the Ledger, to check what Core did there
+	keys      int
 }
 
 func withTenant(tenantID *id.ID) connect.ClientOption {
@@ -89,7 +127,7 @@ func tlsClient(t *testing.T, dir, name string) *http.Client {
 }
 
 // newEnv starts a Ledger and a Core on fresh databases, with one tenant that
-// is bootstrapped. The Ledger serves over mutual TLS: Core may call what it
+// is bootstrapped and has the dev maker and checker as its staff. The Ledger serves over mutual TLS: Core may call what it
 // says it calls, the tests everything. Recovery runs only when a test calls
 // it.
 func newEnv(t *testing.T) *env {
@@ -120,8 +158,9 @@ func newEnv(t *testing.T) *env {
 	database := coretest.New(t)
 	e.core, err = coreapp.New(ctx, coreapp.Config{
 		DSN: coretest.DSN(database, "core_app"), Addr: "127.0.0.1:0", LedgerURL: ledgerURL,
-		LedgerHTTP: e.link, Clock: d.Clock,
+		LedgerHTTP: e.link, Clock: d.Clock, OIDCIssuer: devstack.Issuer, OIDCAudience: devstack.ClientID,
 	})
+	e.coreDB = database
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,21 +184,37 @@ func newEnv(t *testing.T) *env {
 		stop()
 		running.Wait()
 	})
-	err = coreapp.BootstrapTenant(ctx, coreapp.Bootstrap{
-		OwnerDSN: coretest.DSN(database, "core_owner"), AppDSN: coretest.DSN(database, "core_app"),
-		LedgerURL: ledgerURL, LedgerHTTP: e.link.http, Clock: d.Clock, TenantID: e.tenant,
-	})
-	if err != nil {
-		t.Fatalf("bootstrap: %v", err)
+	bootstrap := func(tenantID id.ID) {
+		err := coreapp.BootstrapTenant(ctx, coreapp.Bootstrap{
+			OwnerDSN: coretest.DSN(database, "core_owner"), AppDSN: coretest.DSN(database, "core_app"),
+			LedgerURL: ledgerURL, LedgerHTTP: e.link.http, Clock: d.Clock, TenantID: tenantID,
+		})
+		if err != nil {
+			t.Fatalf("bootstrap: %v", err)
+		}
 	}
-	e.c = corev1connect.NewCoreServiceClient(http.DefaultClient, "http://"+e.core.Addr(), withTenant(&e.tenant))
+	bootstrap(e.tenant)
+	e.newTenant = func() id.ID {
+		tenantID := d.NewTenant(t)
+		bootstrap(tenantID)
+		return tenantID
+	}
+	e.setRole = func(email string, tenantID id.ID, role string) {
+		_, subject := signIn(t, email)
+		if err := coreapp.SetStaffRole(ctx, coretest.DSN(database, "core_owner"), subject, tenantID, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.setRole(devstack.Maker, e.tenant, "maker")
+	e.setRole(devstack.Checker, e.tenant, "checker")
+	e.c = e.as(devstack.Maker)
 	e.ledger = ledgerv1connect.NewLedgerServiceClient(tlsClient(t, dir, "test"), ledgerURL, withTenant(&e.tenant))
 	return e
 }
 
 func (e *env) meta() *corev1.CommandMeta {
 	e.keys++
-	return &corev1.CommandMeta{IdempotencyKey: "key-" + strconv.Itoa(e.keys), Actor: "test", CorrelationId: "corr"}
+	return &corev1.CommandMeta{IdempotencyKey: "key-" + strconv.Itoa(e.keys), CorrelationId: "corr"}
 }
 
 func call[Req, Resp any](t *testing.T, fn func(context.Context, *connect.Request[Req]) (*connect.Response[Resp], error), req *Req) *Resp {

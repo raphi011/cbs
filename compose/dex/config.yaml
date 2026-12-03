@@ -1,0 +1,44 @@
+# Dex for development and CI: four staff users with the password
+# "password", and the console as the one client. Not for production.
+issuer: http://127.0.0.1:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+  # The password grant, for tests and the demo: a token without a browser.
+  passwordConnector: local
+enablePasswordDB: true
+staticClients:
+  - id: console
+    name: CBS console
+    secret: console-dev-secret
+    redirectURIs:
+      - http://127.0.0.1:8082/callback
+  # Not the console: a token made out to it is not one Core accepts.
+  - id: not-console
+    name: Another client
+    secret: not-console-dev-secret
+    redirectURIs:
+      - http://127.0.0.1:8082/never
+# Core gives maker and checker their role (core admin set-staff-role).
+# outsider can sign in and has no role. demo is the maker of `make demo-core`,
+# so that a demo does not take maker and checker away from a `make run`.
+staticPasswords:
+  - email: maker@example.com
+    username: maker
+    userID: dev-maker
+    hash: "$2a$10$ZfUAvQt4EX3hptwByUZ3CeVI1H.Lvq2GVvVThSubU2HsQF53PD5wK"
+  - email: checker@example.com
+    username: checker
+    userID: dev-checker
+    hash: "$2a$10$ZfUAvQt4EX3hptwByUZ3CeVI1H.Lvq2GVvVThSubU2HsQF53PD5wK"
+  - email: outsider@example.com
+    username: outsider
+    userID: dev-outsider
+    hash: "$2a$10$ZfUAvQt4EX3hptwByUZ3CeVI1H.Lvq2GVvVThSubU2HsQF53PD5wK"
+  - email: demo@example.com
+    username: demo
+    userID: dev-demo
+    hash: "$2a$10$ZfUAvQt4EX3hptwByUZ3CeVI1H.Lvq2GVvVThSubU2HsQF53PD5wK"

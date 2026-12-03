@@ -87,6 +87,18 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/commandlog/store
               desc: only core/internal/commandlog imports its store
+        core-store-authz:
+          files:
+            - "!**/core/internal/authz/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/authz/store
+              desc: only core/internal/authz imports its store
+        core-store-readaudit:
+          files:
+            - "!**/core/internal/readaudit/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/readaudit/store
+              desc: only core/internal/readaudit imports its store
         # Test databases are for tests.
         test-helpers:
           files:

@@ -20,7 +20,7 @@ func direction(d corev1.Direction) string {
 
 // htmx-config: a page with an error status is shown like any other.
 // hx-boost: links and forms are sent by htmx, which swaps the body.
-templ layout(title, actor string) {
+templ layout(title, user string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -49,16 +49,12 @@ templ layout(title, actor string) {
 		<body hx-boost="true">
 			<header>
 				<a href="/"><strong>CBS console</strong></a>
-				<form method="post" action="/actor">
-					<label>
-						Acting as
-						<select name="actor" hx-post="/actor" hx-trigger="change" hx-swap="none">
-							<option value="maker" selected?={ actor == "maker" }>maker</option>
-							<option value="checker" selected?={ actor == "checker" }>checker</option>
-						</select>
-					</label>
-					<noscript><button>Set</button></noscript>
-				</form>
+				if user != "" {
+					<form method="post" action="/logout" hx-boost="false">
+						{ user }
+						<button>Sign out</button>
+					</form>
+				}
 			</header>
 			<main>
 				{ children... }
@@ -67,8 +63,8 @@ templ layout(title, actor string) {
 	</html>
 }
 
-templ home(actor, key, problem string) {
-	@layout("Accounts", actor) {
+templ home(user, key, problem string) {
+	@layout("Accounts", user) {
 		if problem != "" {
 			<p role="status" class="failed">{ problem }</p>
 		}
@@ -92,8 +88,8 @@ templ home(actor, key, problem string) {
 	}
 }
 
-templ accountPage(actor string, account *corev1.Account, balance *corev1.Balance, entries []*corev1.Entry, form postForm) {
-	@layout("Account "+account.AccountId, actor) {
+templ accountPage(user string, account *corev1.Account, balance *corev1.Balance, entries []*corev1.Entry, form postForm) {
+	@layout("Account "+account.AccountId, user) {
 		<h2>Account <span class="id">{ account.AccountId }</span></h2>
 		if form.Outcome != "" {
 			<p role="status" class={ templ.KV("failed", form.Failed) }>{ form.Outcome }</p>
@@ -178,5 +174,12 @@ templ accountPage(actor string, account *corev1.Account, balance *corev1.Balance
 				</table>
 			}
 		</section>
+	}
+}
+
+templ signedOut() {
+	@layout("Signed out", "") {
+		<p role="status">You are signed out.</p>
+		<p><a href="/login" hx-boost="false">Sign in</a></p>
 	}
 }

@@ -7,6 +7,11 @@ import "google/protobuf/timestamp.proto";
 // The command and query API of Core. Step 2, chunk 1: open a current account
 // and post to it. Amounts are integer strings in the asset's smallest unit.
 //
+// The caller is a member of staff with a bearer token of the identity
+// provider. The token names them; their tenant and role are Core's data.
+// Without an accepted token a call is unauthenticated; without a role, or
+// with a role that may not call the operation, permission_denied.
+//
 // A command is executed once per idempotency key. A refusal that depends on
 // the state of an account is a normal response with rejection_reason set; it
 // is stored and replayed like any other. A malformed request is an error.
@@ -25,9 +30,12 @@ service CoreService {
   }
 }
 
+// The actor of a command is the caller: the subject of its token.
 message CommandMeta {
+  reserved 2;
+  reserved "actor";
+
   string idempotency_key = 1; // 1 to 255 bytes
-  string actor = 2;
   string correlation_id = 3; // optional
 }
 

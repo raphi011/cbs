@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/raphi011/cbs/core/internal/api"
+	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/mtls"
@@ -32,6 +33,11 @@ type Config struct {
 	// LedgerTLS is Core's certificate for the Ledger and the CA of the
 	// Ledger's. Nil: the Ledger is called without TLS.
 	LedgerTLS *mtls.Files
+
+	// Callers are staff with a token of this OpenID Connect issuer, made
+	// out to this audience: the console's client id.
+	OIDCIssuer   string
+	OIDCAudience string
 
 	// LedgerHTTP sends the calls to the Ledger; nil is a client with a
 	// timeout, and with LedgerTLS. The simulator and the tests put faults
@@ -61,11 +67,11 @@ type App struct {
 // New checks the configuration, connects to the database and opens the
 // listener. Run serves; Close gives up an App that never ran.
 func New(ctx context.Context, cfg Config) (*App, error) {
-	if cfg.DSN == "" || cfg.LedgerURL == "" {
-		return nil, errors.New("core: database and Ledger URL must both be configured")
+	if cfg.DSN == "" || cfg.LedgerURL == "" || cfg.OIDCIssuer == "" || cfg.OIDCAudience == "" {
+		return nil, errors.New("core: database, Ledger URL, OIDC issuer and audience must all be configured")
 	}
-	// Until callers authenticate (chunk 4) the tenant header and the actor
-	// are trusted, so the listener must not be reachable from another host.
+	// The listener has no TLS, and a token that is read off the wire can be
+	// used until it expires, so it must not be reachable from another host.
 	host, _, err := net.SplitHostPort(cfg.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("core: listen address: %w", err)
@@ -88,6 +94,11 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		pool.Close()
 		return nil, fmt.Errorf("core: database: %w", err)
 	}
+	staff, err := authz.New(ctx, cfg.OIDCIssuer, cfg.OIDCAudience, pool)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		pool.Close()
@@ -95,7 +106,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL))
 	mux := http.NewServeMux()
-	mux.Handle(service.Handler(tenant.HeaderResolver{}, connect.WithInterceptors(telemetry.Interceptor())))
+	mux.Handle(service.Handler(staff.Authenticate, connect.WithInterceptors(telemetry.Interceptor())))
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true) // gRPC without TLS
