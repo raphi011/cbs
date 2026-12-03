@@ -27,9 +27,8 @@ const (
 // published at least once; consumers deduplicate on event_id. Order holds
 // per aggregate, by sequence; there is no order across aggregates.
 //
-// Within schema_version 1 this file only gains fields and payloads. A
-// change that breaks a consumer is a new payload message, published beside
-// the old one.
+// Within schema_version 1 this file only gains fields and payloads. How a
+// change that breaks a consumer is published is not decided yet.
 //
 // Amounts are integer strings in the asset's smallest unit. Payloads carry
 // ids, never customer-master data.
@@ -380,8 +379,11 @@ type AccountOpened struct {
 	EntityId       string                 `protobuf:"bytes,5,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
 	OwnerPartyId   string                 `protobuf:"bytes,6,opt,name=owner_party_id,json=ownerPartyId,proto3" json:"owner_party_id,omitempty"`
 	Status         string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"` // pending or active
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The account at the Ledger: the aggregate of the Ledger's events about
+	// this account.
+	LedgerAccountId string `protobuf:"bytes,8,opt,name=ledger_account_id,json=ledgerAccountId,proto3" json:"ledger_account_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AccountOpened) Reset() {
@@ -459,6 +461,13 @@ func (x *AccountOpened) GetOwnerPartyId() string {
 func (x *AccountOpened) GetStatus() string {
 	if x != nil {
 		return x.Status
+	}
+	return ""
+}
+
+func (x *AccountOpened) GetLedgerAccountId() string {
+	if x != nil {
+		return x.LedgerAccountId
 	}
 	return ""
 }
@@ -784,6 +793,7 @@ type LimitChanged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	CreditLimit   string                 `protobuf:"bytes,2,opt,name=credit_limit,json=creditLimit,proto3" json:"credit_limit,omitempty"`
+	AssetId       string                 `protobuf:"bytes,3,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -832,6 +842,13 @@ func (x *LimitChanged) GetCreditLimit() string {
 	return ""
 }
 
+func (x *LimitChanged) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
 // A part or all of a month's fee was booked at the Ledger.
 type FeeCharged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -840,6 +857,7 @@ type FeeCharged struct {
 	Amount        string                 `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`                                    // booked by this step
 	TransactionId string                 `protobuf:"bytes,4,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"` // at the Ledger
 	Fee           *FeeState              `protobuf:"bytes,5,opt,name=fee,proto3" json:"fee,omitempty"`
+	AssetId       string                 `protobuf:"bytes,6,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -909,6 +927,13 @@ func (x *FeeCharged) GetFee() *FeeState {
 	return nil
 }
 
+func (x *FeeCharged) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
 // A part or all of a month's fee was waived, as the product's term for an
 // account that cannot pay says.
 type FeeWaived struct {
@@ -917,6 +942,7 @@ type FeeWaived struct {
 	Period        string                 `protobuf:"bytes,2,opt,name=period,proto3" json:"period,omitempty"` // YYYY-MM
 	Amount        string                 `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"` // waived by this step
 	Fee           *FeeState              `protobuf:"bytes,4,opt,name=fee,proto3" json:"fee,omitempty"`
+	AssetId       string                 `protobuf:"bytes,5,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -977,6 +1003,13 @@ func (x *FeeWaived) GetFee() *FeeState {
 		return x.Fee
 	}
 	return nil
+}
+
+func (x *FeeWaived) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
 }
 
 // A month's fee as it stands after the event.
@@ -1117,8 +1150,8 @@ func (x *BusinessDayClosed) GetNextBusinessDate() string {
 	return ""
 }
 
-// The recovery gave up on a command whose Ledger call kept failing: its
-// outcome is not known, and it waits for staff.
+// The recovery gave up on a command: the Ledger call or the recording of
+// its answer kept failing. Its outcome is not known, and it waits for staff.
 type CommandIntentStuck struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IntentId      string                 `protobuf:"bytes,1,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
@@ -1221,7 +1254,7 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"fee_waived\x18\x1d \x01(\v2\x18.cbs.events.v1.FeeWaivedH\x00R\tfeeWaived\x12R\n" +
 	"\x13business_day_closed\x18\x1e \x01(\v2 .cbs.events.v1.BusinessDayClosedH\x00R\x11businessDayClosed\x12U\n" +
 	"\x14command_intent_stuck\x18\x1f \x01(\v2!.cbs.events.v1.CommandIntentStuckH\x00R\x12commandIntentStuckB\t\n" +
-	"\apayload\"\xf0\x01\n" +
+	"\apayload\"\x9c\x02\n" +
 	"\rAccountOpened\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12!\n" +
@@ -1230,7 +1263,8 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\basset_id\x18\x04 \x01(\tR\aassetId\x12\x1b\n" +
 	"\tentity_id\x18\x05 \x01(\tR\bentityId\x12$\n" +
 	"\x0eowner_party_id\x18\x06 \x01(\tR\fownerPartyId\x12\x16\n" +
-	"\x06status\x18\a \x01(\tR\x06status\"1\n" +
+	"\x06status\x18\a \x01(\tR\x06status\x12*\n" +
+	"\x11ledger_account_id\x18\b \x01(\tR\x0fledgerAccountId\"1\n" +
 	"\x10AccountActivated\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\"w\n" +
@@ -1254,11 +1288,12 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x19\n" +
 	"\bparty_id\x18\x02 \x01(\tR\apartyId\x12\x12\n" +
-	"\x04role\x18\x03 \x01(\tR\x04role\"P\n" +
+	"\x04role\x18\x03 \x01(\tR\x04role\"k\n" +
 	"\fLimitChanged\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12!\n" +
-	"\fcredit_limit\x18\x02 \x01(\tR\vcreditLimit\"\xad\x01\n" +
+	"\fcredit_limit\x18\x02 \x01(\tR\vcreditLimit\x12\x19\n" +
+	"\basset_id\x18\x03 \x01(\tR\aassetId\"\xc8\x01\n" +
 	"\n" +
 	"FeeCharged\x12\x1d\n" +
 	"\n" +
@@ -1266,13 +1301,15 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\x06period\x18\x02 \x01(\tR\x06period\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\tR\x06amount\x12%\n" +
 	"\x0etransaction_id\x18\x04 \x01(\tR\rtransactionId\x12)\n" +
-	"\x03fee\x18\x05 \x01(\v2\x17.cbs.events.v1.FeeStateR\x03fee\"\x85\x01\n" +
+	"\x03fee\x18\x05 \x01(\v2\x17.cbs.events.v1.FeeStateR\x03fee\x12\x19\n" +
+	"\basset_id\x18\x06 \x01(\tR\aassetId\"\xa0\x01\n" +
 	"\tFeeWaived\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x16\n" +
 	"\x06period\x18\x02 \x01(\tR\x06period\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\tR\x06amount\x12)\n" +
-	"\x03fee\x18\x04 \x01(\v2\x17.cbs.events.v1.FeeStateR\x03fee\"\x97\x01\n" +
+	"\x03fee\x18\x04 \x01(\v2\x17.cbs.events.v1.FeeStateR\x03fee\x12\x19\n" +
+	"\basset_id\x18\x05 \x01(\tR\aassetId\"\x97\x01\n" +
 	"\bFeeState\x12\x16\n" +
 	"\x06amount\x18\x01 \x01(\tR\x06amount\x12\x18\n" +
 	"\acharged\x18\x02 \x01(\tR\acharged\x12\x16\n" +

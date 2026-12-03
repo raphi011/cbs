@@ -362,6 +362,11 @@ func (s *Service) record(ctx context.Context, tx pgx.Tx, k kind, in intents.Inte
 	if entry, found, err := commandlog.Get(ctx, tx, in.IdempotencyKey); err != nil || found {
 		return entry.Response, err
 	}
+	// The intent before the sequence of its aggregate, as the recovery
+	// locks them when it gives up.
+	if _, _, err := intents.Lock(ctx, tx, in.IntentID); err != nil {
+		return nil, err
+	}
 	resp, rejection, err := k.apply(ctx, s, tx, in, answer)
 	if err != nil {
 		return nil, err

@@ -54,11 +54,23 @@ func EnsurePartitions(ctx context.Context, ownerDSN string, from, to time.Time) 
 		return err
 	}
 	defer owner.Close(ctx)
+	// Creating a partition locks the outbox against every command with an
+	// event: fail instead of making them wait behind a long transaction.
+	if _, err := owner.Exec(ctx, "SET lock_timeout = '5s'"); err != nil {
+		return err
+	}
 	from, to = from.UTC(), to.UTC()
 	const bound = "2006-01-02 15:04:05+00" // not the session's zone
 	for d := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC); !d.After(to); d = d.AddDate(0, 0, 1) {
 		name := "outbox_" + d.Format("20060102")
-		_, err := owner.Exec(ctx, fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s PARTITION OF outbox FOR VALUES FROM ('%s') TO ('%s')",
+		var exists bool
+		if err := owner.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			continue // without a lock on the outbox
+		}
+		_, err := owner.Exec(ctx, fmt.Sprintf("CREATE TABLE %s PARTITION OF outbox FOR VALUES FROM ('%s') TO ('%s')",
 			name, d.Format(bound), d.AddDate(0, 0, 1).Format(bound)))
 		if err != nil {
 			return fmt.Errorf("create partition %s: %w", name, err)

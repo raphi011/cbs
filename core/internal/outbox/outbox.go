@@ -6,6 +6,7 @@ package outbox
 import (
 	"context"
 	"fmt"
+	"regexp"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
@@ -37,6 +38,10 @@ var types = map[string]string{
 	"command_intent_stuck":       "command.intent_stuck",
 }
 
+// traceparent is the W3C trace context header. A request's header is the
+// caller's text: anything else does not reach the public contract.
+var traceparent = regexp.MustCompile(`^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`)
+
 // Origin is the command an event comes from.
 type Origin struct {
 	Actor         string
@@ -56,6 +61,9 @@ func Append(ctx context.Context, db store.DBTX, c clock.Clock, tenantID, aggrega
 		EventId: eventID.String(), SchemaVersion: SchemaVersion, TenantId: tenantID.String(), AggregateId: aggregateID.String(),
 		OccurredAt: timestamppb.New(now), CorrelationId: from.CorrelationID, CausationId: from.CausationID,
 		Traceparent: from.Traceparent, Actor: from.Actor,
+	}
+	if !traceparent.MatchString(e.Traceparent) {
+		e.Traceparent = ""
 	}
 	payload(e)
 	set := e.ProtoReflect().WhichOneof(e.ProtoReflect().Descriptor().Oneofs().ByName("payload"))

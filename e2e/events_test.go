@@ -84,11 +84,15 @@ func TestEvents(t *testing.T) {
 	a := e.account(pending)
 	type entity struct{ ID string }
 	entityID := query[entity](e, "SELECT entity_id::text FROM account_ledger_accounts WHERE account_id = $1", pending)[0].ID
+	ledgerAccount := func(account string) string {
+		return query[entity](e, "SELECT ledger_account_id::text FROM account_ledger_accounts WHERE account_id = $1", account)[0].ID
+	}
 	opened := func(account, partyID, status string) func(*eventsv1.Event) {
 		return func(out *eventsv1.Event) {
 			out.Payload = &eventsv1.Event_AccountOpened{AccountOpened: &eventsv1.AccountOpened{
 				AccountId: account, ProductCode: coreapp.ProductCurrentAccount, ProductVersion: 1,
 				AssetId: a.AssetId, EntityId: entityID, OwnerPartyId: partyID, Status: status,
+				LedgerAccountId: ledgerAccount(account),
 			}}
 		}
 	}
@@ -132,6 +136,10 @@ func TestEvents(t *testing.T) {
 	add("a second block", "account.blocked", maker, func(out *eventsv1.Event) {
 		out.Payload = &eventsv1.Event_AccountBlocked{AccountBlocked: &eventsv1.AccountBlocked{AccountId: account, BlockDebits: true, BlockCredits: true}}
 	})
+	if got := e.block(account, true, false); got != "" {
+		t.Fatal(got)
+	}
+	e.wantEvents("a block the account has", account, want...)
 
 	// A request for approval changes nothing yet; the approval does, as the checker.
 	unblock := call(t, e.c.UnblockAccount, &corev1.UnblockAccountRequest{Meta: e.meta(), AccountId: account, Debits: true, Credits: true}).ApprovalId
@@ -142,8 +150,11 @@ func TestEvents(t *testing.T) {
 	})
 	e.approve(e.limit(account, "500"))
 	add("a limit", "limit.changed", checker, func(out *eventsv1.Event) {
-		out.Payload = &eventsv1.Event_LimitChanged{LimitChanged: &eventsv1.LimitChanged{AccountId: account, CreditLimit: "500"}}
+		out.Payload = &eventsv1.Event_LimitChanged{LimitChanged: &eventsv1.LimitChanged{AccountId: account, CreditLimit: "500", AssetId: a.AssetId}}
 	})
+	// What the account has already is no change and leaves no event.
+	e.approve(e.limit(account, "500"))
+	e.wantEvents("a limit the account has", account, want...)
 	role := func(r corev1.PartyRole, remove bool) string {
 		return call(t, e.c.SetPartyRole, &corev1.SetPartyRoleRequest{Meta: e.meta(), AccountId: account, PartyId: "party-2", Role: r, Remove: remove}).ApprovalId
 	}
@@ -153,6 +164,8 @@ func TestEvents(t *testing.T) {
 			AccountId: account, PartyId: "party-2", Role: "signatory",
 		}}
 	})
+	e.approve(role(corev1.PartyRole_PARTY_ROLE_SIGNATORY, false))
+	e.wantEvents("a role the party has", account, want...)
 	e.approve(role(corev1.PartyRole_PARTY_ROLE_UNSPECIFIED, true))
 	add("a party role removed", "account.party_role_changed", checker, func(out *eventsv1.Event) {
 		out.Payload = &eventsv1.Event_AccountPartyRoleChanged{AccountPartyRoleChanged: &eventsv1.AccountPartyRoleChanged{
@@ -235,6 +248,7 @@ func TestFeeEvents(t *testing.T) {
 	e.deposit(rich, "1000")
 	e.deposit(poor, "100")
 	e.run("2026-02-02")
+	asset := e.account(rich).AssetId
 	fees := func(account string) []*eventsv1.Event {
 		t.Helper()
 		all := e.events(account)
@@ -249,12 +263,12 @@ func TestFeeEvents(t *testing.T) {
 	charged := func(account, amount string, fee *eventsv1.FeeState) *eventsv1.Event {
 		entries := e.entries(account)
 		return &eventsv1.Event{Type: "fee.charged", Actor: "core:scheduler", CausationId: "dispatch:", Payload: &eventsv1.Event_FeeCharged{
-			FeeCharged: &eventsv1.FeeCharged{AccountId: account, Period: "2026-01", Amount: amount, TransactionId: entries[0].TransactionId, Fee: fee},
+			FeeCharged: &eventsv1.FeeCharged{AccountId: account, Period: "2026-01", Amount: amount, TransactionId: entries[0].TransactionId, Fee: fee, AssetId: asset},
 		}}
 	}
 	waived := func(account, amount string, fee *eventsv1.FeeState) *eventsv1.Event {
 		return &eventsv1.Event{Type: "fee.waived", Actor: "core:scheduler", CausationId: "dispatch:", Payload: &eventsv1.Event_FeeWaived{
-			FeeWaived: &eventsv1.FeeWaived{AccountId: account, Period: "2026-01", Amount: amount, Fee: fee},
+			FeeWaived: &eventsv1.FeeWaived{AccountId: account, Period: "2026-01", Amount: amount, Fee: fee, AssetId: asset},
 		}}
 	}
 	for _, c := range []struct {
@@ -285,5 +299,24 @@ func TestFeeEvents(t *testing.T) {
 	}
 	if got := fees(rich); len(e.fees(rich)) != 2 || len(got) != 2 || got[1].Type != "account.blocked" {
 		t.Errorf("after a refused fee: fees %q, events %v", e.fees(rich), got)
+	}
+}
+
+// A fee that is deferred is neither booked nor waived and has no event
+// until it is collected.
+func TestDeferredFeeEvents(t *testing.T) {
+	e := newEnv(t)
+	e.feeTenant("500", "defer")
+	account := e.open()
+	e.run("2026-02-02")
+	if got := e.events(account); len(e.fees(account)) != 1 || len(got) != 2 {
+		t.Fatalf("a deferred fee: fees %q, events %v", e.fees(account), got)
+	}
+	// Collected when the next month is decided, which is deferred in turn.
+	e.deposit(account, "300")
+	e.run("2026-03-02")
+	got := e.events(account)
+	if len(got) != 3 || got[2].Type != "fee.charged" || got[2].GetFeeCharged().GetPeriod() != "2026-01" || got[2].GetFeeCharged().GetAmount() != "274" || got[2].GetFeeCharged().GetFee().GetOpen() != "0" {
+		t.Errorf("the deferred fee collected: %v", got)
 	}
 }

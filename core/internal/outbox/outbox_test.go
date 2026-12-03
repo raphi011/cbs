@@ -1,6 +1,7 @@
 package outbox
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
@@ -46,7 +47,8 @@ func TestAppend(t *testing.T) {
 	router := tenant.Router{Default: testdb.Pool(t, coretest.DSN(coretest.New(t), "core_app"))}
 	tenantID, account, other := id.New(c), id.New(c), id.New(c)
 	as := tenant.With(ctx, tenantID)
-	from := Origin{Actor: "someone", CorrelationID: "corr", CausationID: "key", Traceparent: "00-trace"}
+	const trace = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+	from := Origin{Actor: "someone", CorrelationID: "corr", CausationID: "key", Traceparent: trace}
 	appendTo := func(aggregate id.ID, payload func(*eventsv1.Event)) error {
 		return router.InTx(as, func(tx pgx.Tx) error { return Append(ctx, tx, c, tenantID, aggregate, from, payload) })
 	}
@@ -89,7 +91,7 @@ func TestAppend(t *testing.T) {
 		ids[e.EventId] = true
 		want := &eventsv1.Event{
 			EventId: e.EventId, Type: "account.activated", SchemaVersion: 1, TenantId: tenantID.String(), AggregateId: account.String(),
-			Sequence: int64(i + 1), OccurredAt: e.OccurredAt, CorrelationId: "corr", CausationId: "key", Traceparent: "00-trace", Actor: "someone",
+			Sequence: int64(i + 1), OccurredAt: e.OccurredAt, CorrelationId: "corr", CausationId: "key", Traceparent: trace, Actor: "someone",
 		}
 		activated(want)
 		if r.Seq != int64(i+1) || r.EventType != e.Type || !e.OccurredAt.AsTime().Equal(c.Now()) || !proto.Equal(&e, want) {
@@ -98,6 +100,20 @@ func TestAppend(t *testing.T) {
 	}
 	if len(ids) != len(rows) {
 		t.Errorf("%d event ids for %d events", len(ids), len(rows))
+	}
+
+	// A trace header that is not one is left out.
+	from.Traceparent = "<script>"
+	if err := appendTo(other, activated); err != nil {
+		t.Fatal(err)
+	}
+	var kept []byte
+	err = router.InTx(as, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT event FROM outbox WHERE aggregate_id = $1 AND seq = 2", other).Scan(&kept)
+	})
+	var second eventsv1.Event
+	if err := cmp.Or(err, proto.Unmarshal(kept, &second)); err != nil || second.Traceparent != "" {
+		t.Errorf("an invalid trace header was kept: %q (%v)", second.Traceparent, err)
 	}
 
 	// An event without a payload is refused, and so is one on a day that
@@ -119,7 +135,7 @@ func TestAppend(t *testing.T) {
 		seqs, err = pgx.CollectRows(r, pgx.RowTo[int64])
 		return err
 	})
-	if err != nil || !slices.Equal(seqs, []int64{1, 2}) {
+	if err != nil || !slices.Equal(seqs, []int64{1, 2, 3}) {
 		t.Errorf("numbers of the other aggregate: %v (%v)", seqs, err)
 	}
 }

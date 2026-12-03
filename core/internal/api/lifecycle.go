@@ -414,6 +414,19 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 	case *corev1.PendingCommand_SetPartyRole:
 		// Core's own data: no Ledger call, the command ends here.
 		role := partyRoles[c.SetPartyRole.GetRole()] // empty for a removal
+		roles, err := parties.Roles(ctx, tx, a.AccountID)
+		if err != nil {
+			return p, err
+		}
+		had := ""
+		for _, r := range roles {
+			if r.PartyID == c.SetPartyRole.GetPartyId() {
+				had = r.Role
+			}
+		}
+		if had == role {
+			return p, nil // the party has this role already: nothing changes, no event
+		}
 		if c.SetPartyRole.GetRemove() {
 			err = parties.RemoveRole(ctx, tx, a.AccountID, c.SetPartyRole.GetPartyId())
 		} else if err = parties.Ensure(ctx, tx, tenantID, c.SetPartyRole.GetPartyId()); err == nil {
@@ -500,6 +513,10 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 		if err != nil {
 			return nil, "", fmt.Errorf("intent %s: %w", in.IntentID, err)
 		}
+		was, err := accounts.Get(ctx, tx, *in.AccountID)
+		if err != nil {
+			return nil, "", err
+		}
 		if err := accounts.SetConstraints(ctx, tx, *in.AccountID, sent.GetBlockDebits(), sent.GetBlockCredits(), limit); err != nil {
 			return nil, "", err
 		}
@@ -508,6 +525,11 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 			if err != nil {
 				return nil, "", err
 			}
+		}
+		// A command that asks for what the account has already changes
+		// nothing and has no event.
+		if in.Executes != "CloseAccount" && was.BlockDebits == sent.GetBlockDebits() && was.BlockCredits == sent.GetBlockCredits() && was.CreditLimit.Cmp(limit) == 0 {
+			return constraintsResponse(in, rejection)
 		}
 		account := in.AccountID.String()
 		err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
@@ -521,7 +543,9 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 					AccountId: account, BlockDebits: sent.GetBlockDebits(), BlockCredits: sent.GetBlockCredits(),
 				}}
 			case "SetOverdraftLimit":
-				e.Payload = &eventsv1.Event_LimitChanged{LimitChanged: &eventsv1.LimitChanged{AccountId: account, CreditLimit: sent.GetCreditLimit()}}
+				e.Payload = &eventsv1.Event_LimitChanged{LimitChanged: &eventsv1.LimitChanged{
+					AccountId: account, CreditLimit: sent.GetCreditLimit(), AssetId: was.AssetID.String(),
+				}}
 			case "CloseAccount":
 				e.Payload = &eventsv1.Event_AccountClosureStarted{AccountClosureStarted: &eventsv1.AccountClosureStarted{AccountId: account}}
 			}
@@ -530,6 +554,12 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 			return nil, "", err
 		}
 	}
+	return constraintsResponse(in, rejection)
+}
+
+// constraintsResponse answers the command of a change of constraints: a
+// block directly, anything else through its approval.
+func constraintsResponse(in intents.Intent, rejection string) (proto.Message, string, error) {
 	if in.CommandType == "BlockAccount" {
 		return &corev1.BlockAccountResponse{RejectionReason: rejection}, rejection, nil
 	}
@@ -580,6 +610,7 @@ func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 		e.Payload = &eventsv1.Event_AccountOpened{AccountOpened: &eventsv1.AccountOpened{
 			AccountId: a.AccountID.String(), ProductCode: productCode, ProductVersion: a.ProductVersion,
 			AssetId: sent.GetAssetId(), EntityId: sent.GetEntityId(), OwnerPartyId: roles[0].PartyID, Status: status,
+			LedgerAccountId: ids[0].String(),
 		}}
 	})
 	if err == nil && status == accounts.StatusActive {

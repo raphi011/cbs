@@ -121,10 +121,11 @@ func feeState(c fees.Charge) *eventsv1.FeeState {
 }
 
 // waived writes the event of an amount of the fee that was waived.
-func (s *Service) waived(ctx context.Context, tx pgx.Tx, c fees.Charge, amount money.Amount, from outbox.Origin) error {
+func (s *Service) waived(ctx context.Context, tx pgx.Tx, c fees.Charge, assetID id.ID, amount money.Amount, from outbox.Origin) error {
 	return s.emit(ctx, tx, c.TenantID, c.AccountID, from, func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_FeeWaived{FeeWaived: &eventsv1.FeeWaived{
 			AccountId: c.AccountID.String(), Period: c.Period.Time.Format("2006-01"), Amount: amount.String(), Fee: feeState(c),
+			AssetId: assetID.String(),
 		}}
 	})
 }
@@ -210,8 +211,9 @@ func (s *Service) ChargeFee(ctx context.Context, req *connect.Request[corev1.Cha
 				}
 				row, err := fees.Begin(ctx, tx, step.row)
 				resp.Fee = toFee(row)
-				if err == nil && step.charge.Sign() <= 0 {
-					err = s.waived(ctx, tx, row, step.waive, origin(ctx, req.Header(), m.GetMeta()))
+				// A fee that is deferred is neither booked nor waived: no event.
+				if err == nil && step.charge.Sign() <= 0 && step.waive.Sign() > 0 {
+					err = s.waived(ctx, tx, row, a.AssetID, step.waive, origin(ctx, req.Header(), m.GetMeta()))
 				}
 				return p, err
 			}()
@@ -242,16 +244,21 @@ func applyChargeFee(ctx context.Context, s *Service, tx pgx.Tx, in intents.Inten
 		return nil, "", err
 	}
 	if booked.Sign() > 0 {
+		account, err := accounts.Get(ctx, tx, *in.AccountID)
+		if err != nil {
+			return nil, "", err
+		}
 		err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
 			e.Payload = &eventsv1.Event_FeeCharged{FeeCharged: &eventsv1.FeeCharged{
 				AccountId: in.AccountID.String(), Period: row.Period.Time.Format("2006-01"), Amount: booked.String(),
 				TransactionId: a.GetTransactionId(), Fee: feeState(row),
+				AssetId: account.AssetID.String(),
 			}}
 		})
 		// The rest of a fee that is charged partially was waived with this
 		// booking, and nothing of it before: a step either books or waives.
 		if err == nil && row.InsufficientFunds == currentaccount.Partial && row.Waived.Sign() > 0 {
-			err = s.waived(ctx, tx, row, row.Waived, originOf(in))
+			err = s.waived(ctx, tx, row, account.AssetID, row.Waived, originOf(in))
 		}
 		if err != nil {
 			return nil, "", err

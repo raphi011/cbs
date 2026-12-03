@@ -267,11 +267,11 @@ func (s *Service) ResolveIntent(ctx context.Context, req *connect.Request[corev1
 	// intent to the Ledger in between.
 	var asked bool
 	var answer proto.Message // stays nil if the Ledger never saw the command
-	var executes string
+	var executes, key string
 	err = s.inTx(ctx, func(tx pgx.Tx, _ id.ID) error {
 		in, found, err := intents.Lock(ctx, tx, intentID)
 		if found && in.Status == intents.StatusStuck {
-			asked, executes = true, in.Executes
+			asked, executes, key = true, in.Executes, in.IdempotencyKey
 		}
 		return err
 	})
@@ -294,6 +294,12 @@ func (s *Service) ResolveIntent(ctx context.Context, req *connect.Request[corev1
 	resp := &corev1.ResolveIntentResponse{}
 	err = s.run(ctx, req.Header(), m.GetMeta(), "ResolveIntent", commandlog.Hash("ResolveIntent", intentID.String()), resp,
 		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
+			// The command's key before its intent, as record locks them.
+			if asked {
+				if err := commandlog.Lock(ctx, tx, tenantID, key); err != nil {
+					return prepared{}, err
+				}
+			}
 			in, found, err := intents.Lock(ctx, tx, intentID)
 			switch {
 			case err != nil:
