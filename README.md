@@ -1,17 +1,12 @@
 # A Pluggable Core Banking System
 
-High-level design, written as a book.
+A multi-asset double-entry ledger plus account and product lifecycle, with everything else plugged in through a small set of contracts. Go and PostgreSQL.
 
-- **Source of truth:** `book/manuscript/` — the chapter files, `book.yaml` and `diagrams/*.dot`. Edit these and nothing else.
-- **Generated, not in git:** `book/manuscript/figures/` (rendered from `diagrams/`) and `book/out/` (the EPUB, the PDF and page previews).
+- **Design:** `book/manuscript/`, chapters `01-overview.md` to `11-roadmap.md`. Diagram sources are in `book/manuscript/diagrams/*.dot` (Graphviz).
+- **Implementation plan:** `docs/implementation-plan.md`.
 
-## Build
+No code exists yet.
 
-Needs pandoc 3.x, graphviz, librsvg, epubcheck, typst, poppler and uv. `$SKILL` is the `scripts/` folder of the `ebook:write-book` Claude skill.
+## About the design text
 
-```sh
-"$SKILL/build.py" book/manuscript -o "book/out/A Pluggable Core Banking System.epub"
-"$SKILL/validate.py" "book/out/A Pluggable Core Banking System.epub"
-"$SKILL/build.py" book/manuscript -o "book/out/A Pluggable Core Banking System.pdf"
-"$SKILL/validate.py" "book/out/A Pluggable Core Banking System.pdf"
-```
+The text, tables and diagrams were generated with an AI model and reviewed by a person. No vendor documentation, standard or regulation was consulted. Legal and regulatory statements are from general knowledge and need review before anyone relies on them. Recovery, capacity and support-period figures are proposed targets, not measurements.
