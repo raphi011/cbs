@@ -440,7 +440,7 @@ func TestTenantBoundary(t *testing.T) {
 }
 
 func TestValidation(t *testing.T) {
-	f := newEnv(t).seed(t)
+	f := newEnvWith(t, nil).seed(t) // no key provider: a personal field is refused
 	world, a := f.account(false), f.account(false)
 	for name, classification := range map[string]ledgerv1.Classification{
 		"count": ledgerv1.Classification_CLASSIFICATION_NON_PERSONAL, "name": ledgerv1.Classification_CLASSIFICATION_PERSONAL,

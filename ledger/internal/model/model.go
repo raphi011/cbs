@@ -111,6 +111,20 @@ func New() *Ledger {
 }
 
 // Held sums the open holds of an account: authorisations, and the rest.
+// CloseDay moves a calendar from date, which must be its current business
+// date, to next.
+func (l *Ledger) CloseDay(calendarID id.ID, date, next string) (rejection string) {
+	current, ok := l.Calendars[calendarID]
+	switch {
+	case !ok:
+		return "calendar_not_found"
+	case current != date:
+		return "business_date_not_current"
+	}
+	l.Calendars[calendarID] = next
+	return ""
+}
+
 func (l *Ledger) Held(accountID id.ID) (pendingDebit, reserved money.Amount) {
 	for _, h := range l.Holds {
 		switch {

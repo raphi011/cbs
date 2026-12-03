@@ -50,6 +50,40 @@ func (q *Queries) GetAccounts(ctx context.Context, accountIds []id.ID) ([]Accoun
 	return items, nil
 }
 
+const getBusinessDatesOfAssets = `-- name: GetBusinessDatesOfAssets :many
+SELECT a.asset_id, c.current_business_date
+FROM assets a
+JOIN calendars c ON c.tenant_id = a.tenant_id AND c.calendar_id = a.calendar_id
+WHERE a.asset_id = ANY($1::uuid[])
+`
+
+type GetBusinessDatesOfAssetsRow struct {
+	AssetID             id.ID
+	CurrentBusinessDate pgtype.Date
+}
+
+// Read only after LockCalendarsOfAssets, in a statement of its own: the
+// snapshot of the locking statement is older than a close it waited for.
+func (q *Queries) GetBusinessDatesOfAssets(ctx context.Context, assetIds []id.ID) ([]GetBusinessDatesOfAssetsRow, error) {
+	rows, err := q.db.Query(ctx, getBusinessDatesOfAssets, assetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetBusinessDatesOfAssetsRow
+	for rows.Next() {
+		var i GetBusinessDatesOfAssetsRow
+		if err := rows.Scan(&i.AssetID, &i.CurrentBusinessDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getReversalOf = `-- name: GetReversalOf :one
 SELECT transaction_id FROM transactions WHERE reverses_transaction_id = $1::uuid LIMIT 1
 `
@@ -152,6 +186,29 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 	return err
 }
 
+const insertTransactionPII = `-- name: InsertTransactionPII :exec
+INSERT INTO transaction_pii (tenant_id, transaction_id, field, ciphertext, key_id) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertTransactionPIIParams struct {
+	TenantID      id.ID
+	TransactionID id.ID
+	Field         string
+	Ciphertext    []byte
+	KeyID         string
+}
+
+func (q *Queries) InsertTransactionPII(ctx context.Context, arg InsertTransactionPIIParams) error {
+	_, err := q.db.Exec(ctx, insertTransactionPII,
+		arg.TenantID,
+		arg.TransactionID,
+		arg.Field,
+		arg.Ciphertext,
+		arg.KeyID,
+	)
+	return err
+}
+
 const lockBalances = `-- name: LockBalances :many
 SELECT tenant_id, account_id, booked, pending_debit, reserved, credit_limit, last_seq, last_hash FROM balances WHERE account_id = ANY($1::uuid[]) ORDER BY account_id FOR UPDATE
 `
@@ -186,40 +243,16 @@ func (q *Queries) LockBalances(ctx context.Context, accountIds []id.ID) ([]Balan
 	return items, nil
 }
 
-const lockCalendarsOfAssets = `-- name: LockCalendarsOfAssets :many
-SELECT a.asset_id, c.current_business_date
-FROM assets a
-JOIN calendars c ON c.tenant_id = a.tenant_id AND c.calendar_id = a.calendar_id
-WHERE a.asset_id = ANY($1::uuid[])
-ORDER BY c.calendar_id, a.asset_id
-FOR SHARE OF c
+const lockCalendarsOfAssets = `-- name: LockCalendarsOfAssets :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended(c.tenant_id::text || ':calendar:' || c.calendar_id::text, 0))
+FROM (SELECT DISTINCT tenant_id, calendar_id FROM assets WHERE asset_id = ANY($1::uuid[])) c
 `
 
-type LockCalendarsOfAssetsRow struct {
-	AssetID             id.ID
-	CurrentBusinessDate pgtype.Date
-}
-
-// The calendars of the given assets, locked against CloseDay, in calendar id
-// order. One row per asset.
-func (q *Queries) LockCalendarsOfAssets(ctx context.Context, assetIds []id.ID) ([]LockCalendarsOfAssetsRow, error) {
-	rows, err := q.db.Query(ctx, lockCalendarsOfAssets, assetIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []LockCalendarsOfAssetsRow
-	for rows.Next() {
-		var i LockCalendarsOfAssetsRow
-		if err := rows.Scan(&i.AssetID, &i.CurrentBusinessDate); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// The shared calendar lock of the given assets' calendars, held against
+// CloseDay. See dayclose.sql for why it is an advisory lock.
+func (q *Queries) LockCalendarsOfAssets(ctx context.Context, assetIds []id.ID) error {
+	_, err := q.db.Exec(ctx, lockCalendarsOfAssets, assetIds)
+	return err
 }
 
 const lockReversal = `-- name: LockReversal :exec

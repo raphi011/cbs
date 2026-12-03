@@ -24,6 +24,7 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/holds"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 )
@@ -49,8 +50,8 @@ const (
 var (
 	// ErrInvalid marks a request that is malformed against the metadata registry.
 	ErrInvalid = errors.New("invalid request")
-	// ErrPersonalMetadata: personal fields need field encryption, which is not built yet.
-	ErrPersonalMetadata = errors.New("personal metadata fields are not supported yet")
+	// ErrPersonalMetadata: a personal field was sent to a service without a key provider.
+	ErrPersonalMetadata = errors.New("personal metadata fields need field encryption, which is not configured")
 )
 
 type Posting struct {
@@ -106,10 +107,11 @@ type holdChange struct {
 	closes bool
 }
 
-// Post books one transaction, or returns the reason it is rejected.
-func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Result, error) {
+// Post books one transaction, or returns the reason it is rejected. keys
+// encrypts personal metadata fields; it may be nil if the request has none.
+func Post(ctx context.Context, q *store.Queries, c clock.Clock, keys fieldcrypt.KeyProvider, in Input) (Result, error) {
 	// metadata_fields rows never change, so they are read without a lock.
-	metadata, fieldHashes, metadataHash, err := hashMetadata(ctx, q, in.Metadata)
+	metadata, fieldHashes, metadataHash, personal, err := hashMetadata(ctx, q, keys, in.Metadata)
 	if err != nil {
 		return Result{}, err
 	}
@@ -120,10 +122,15 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 		accountIDs = append(accountIDs, p.AccountID)
 	}
 
-	// Lock order: calendars, then balances, each by id. The calendars come
-	// from the assets the request names; validation below proves these are
-	// the accounts' assets. accounts is read only under the balance lock.
-	calendars, err := q.LockCalendarsOfAssets(ctx, assetIDs)
+	// Lock order: calendars (shared; CloseDay takes one exclusively and
+	// nothing after it, so their order cannot deadlock), then balances by
+	// id. The calendars come from the assets the request names; validation
+	// below proves these are the accounts' assets. accounts is read only
+	// under the balance lock.
+	if err := q.LockCalendarsOfAssets(ctx, assetIDs); err != nil {
+		return Result{}, err
+	}
+	calendars, err := q.GetBusinessDatesOfAssets(ctx, assetIDs)
 	if err != nil {
 		return Result{}, err
 	}
@@ -312,6 +319,18 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 	if err != nil {
 		return Result{}, err
 	}
+	for _, f := range personal {
+		ciphertext, keyID, err := chain.SealField(ctx, keys, in.TenantID, res.TransactionID, f.field, f.salt, f.value)
+		if err != nil {
+			return Result{}, err
+		}
+		err = q.InsertTransactionPII(ctx, store.InsertTransactionPIIParams{
+			TenantID: in.TenantID, TransactionID: res.TransactionID, Field: f.field, Ciphertext: ciphertext, KeyID: keyID,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+	}
 	for _, p := range res.Postings {
 		if err := q.InsertPosting(ctx, store.InsertPostingParams(p)); err != nil {
 			return Result{}, err
@@ -396,7 +415,7 @@ func Reverse(ctx context.Context, q *store.Queries, c clock.Clock, in ReverseInp
 			ValueDate: &p.ValueDate.Time,
 		})
 	}
-	return Post(ctx, q, c, mirror)
+	return Post(ctx, q, c, nil, mirror) // a reversal has no metadata
 }
 
 // validate runs every check that needs no arithmetic on balances, one check
@@ -453,17 +472,21 @@ func validate(in Input, accts map[id.ID]*store.Account) string {
 	return ""
 }
 
-// StoredField is one entry of transactions.metadata. The salt is kept so the
-// field hash can be recomputed.
-type StoredField struct {
-	Value string `json:"value"`
-	Salt  string `json:"salt"` // hex
+// StoredField is one entry of transactions.metadata.
+type StoredField = chain.StoredField
+
+// personalField is a value that goes to transaction_pii, encrypted with its
+// salt, instead of transactions.metadata.
+type personalField struct {
+	field, value string
+	salt         [chain.SaltSize]byte
 }
 
 // hashMetadata checks the values against the registry and returns the stored
-// forms (transactions.metadata, transactions.metadata_field_hashes) and the
-// metadata hash.
-func hashMetadata(ctx context.Context, q *store.Queries, values map[string]string) (metadata, fieldHashes []byte, hash chain.Hash, err error) {
+// forms (transactions.metadata for the non-personal fields,
+// transactions.metadata_field_hashes for all), the metadata hash, and the
+// personal fields.
+func hashMetadata(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyProvider, values map[string]string) (metadata, fieldHashes []byte, hash chain.Hash, personal []personalField, err error) {
 	stored := map[string]StoredField{}
 	hexHashes := map[string]string{}
 	hashes := map[string]chain.Hash{}
@@ -474,34 +497,39 @@ func hashMetadata(ctx context.Context, q *store.Queries, values map[string]strin
 		}
 		fields, err := q.GetMetadataFields(ctx, names)
 		if err != nil {
-			return nil, nil, hash, err
+			return nil, nil, hash, nil, err
 		}
 		if len(fields) != len(names) {
-			return nil, nil, hash, fmt.Errorf("%w: metadata has a field that is not defined", ErrInvalid)
+			return nil, nil, hash, nil, fmt.Errorf("%w: metadata has a field that is not defined", ErrInvalid)
 		}
 		for _, f := range fields {
-			if f.Classification != "non_personal" {
-				return nil, nil, hash, fmt.Errorf("%w: %s", ErrPersonalMetadata, f.Field)
+			isPersonal := f.Classification != "non_personal"
+			if isPersonal && keys == nil {
+				return nil, nil, hash, nil, fmt.Errorf("%w: %s", ErrPersonalMetadata, f.Field)
 			}
 			value := values[f.Field]
 			if !ValidMetadataValue(f.Type, value) {
-				return nil, nil, hash, fmt.Errorf("%w: metadata field %s is not a %s in canonical form", ErrInvalid, f.Field, f.Type)
+				return nil, nil, hash, nil, fmt.Errorf("%w: metadata field %s is not a %s in canonical form", ErrInvalid, f.Field, f.Type)
 			}
 			var salt [chain.SaltSize]byte
 			rand.Read(salt[:]) // never fails (Go 1.24+)
 			h := chain.FieldHash(salt, value)
-			stored[f.Field] = StoredField{Value: value, Salt: hex.EncodeToString(salt[:])}
+			if isPersonal {
+				personal = append(personal, personalField{field: f.Field, value: value, salt: salt})
+			} else {
+				stored[f.Field] = StoredField{Value: value, Salt: hex.EncodeToString(salt[:])}
+			}
 			hexHashes[f.Field] = hex.EncodeToString(h[:])
 			hashes[f.Field] = h
 		}
 	}
 	if metadata, err = json.Marshal(stored); err != nil {
-		return nil, nil, hash, err
+		return nil, nil, hash, nil, err
 	}
 	if fieldHashes, err = json.Marshal(hexHashes); err != nil {
-		return nil, nil, hash, err
+		return nil, nil, hash, nil, err
 	}
-	return metadata, fieldHashes, chain.MetadataHash(hashes), nil
+	return metadata, fieldHashes, chain.MetadataHash(hashes), personal, nil
 }
 
 var (

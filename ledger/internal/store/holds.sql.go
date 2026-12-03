@@ -245,12 +245,10 @@ func (q *Queries) ListOpenHolds(ctx context.Context, accountID id.ID) ([]OpenHol
 }
 
 const lockCalendarOfAccount = `-- name: LockCalendarOfAccount :exec
-SELECT c.calendar_id
+SELECT pg_advisory_xact_lock_shared(hashtextextended(s.tenant_id::text || ':calendar:' || s.calendar_id::text, 0))
 FROM accounts a
 JOIN assets s ON s.tenant_id = a.tenant_id AND s.asset_id = a.asset_id
-JOIN calendars c ON c.tenant_id = s.tenant_id AND c.calendar_id = s.calendar_id
 WHERE a.account_id = $1
-FOR SHARE OF c
 `
 
 // The calendar of an account's asset, locked against CloseDay. A hold command

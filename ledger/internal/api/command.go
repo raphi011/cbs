@@ -16,6 +16,7 @@ import (
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/ledger/internal/chain"
+	"github.com/raphi011/cbs/ledger/internal/dayclose"
 	"github.com/raphi011/cbs/ledger/internal/posting"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/id"
@@ -394,7 +395,7 @@ func (s *service) PostTransaction(ctx context.Context, req *connect.Request[ledg
 	err = s.run(ctx, req.Header(), m.GetMeta(), "PostTransaction", hash, resp,
 		func(q *store.Queries, tenantID id.ID) (outcome, error) {
 			in.TenantID = tenantID
-			res, err := posting.Post(ctx, q, s.clock, in)
+			res, err := posting.Post(ctx, q, s.clock, s.keys, in)
 			if err != nil {
 				return outcome{}, err
 			}
@@ -450,6 +451,41 @@ func (s *service) ReverseTransaction(ctx context.Context, req *connect.Request[l
 			resp.Postings = toPostings(res.Postings)
 			resp.Balances = toBalances(res.Balances)
 			return outcome{transactionID: &res.TransactionID}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *service) CloseDay(ctx context.Context, req *connect.Request[ledgerv1.CloseDayRequest]) (*connect.Response[ledgerv1.CloseDayResponse], error) {
+	m := req.Msg
+	calendarID, err := parseID("calendar_id", m.GetCalendarId())
+	if err != nil {
+		return nil, err
+	}
+	date, err := parseDate("business_date", m.GetBusinessDate())
+	if err != nil {
+		return nil, err
+	}
+	next, err := parseDate("next_business_date", m.GetNextBusinessDate())
+	if err != nil {
+		return nil, err
+	}
+	if !next.After(date) {
+		return nil, invalid("next_business_date: must be later than business_date")
+	}
+	resp := &ledgerv1.CloseDayResponse{}
+	err = s.run(ctx, req.Header(), m.GetMeta(), "CloseDay", requestHash("CloseDay").ID(calendarID).Date(date).Date(next), resp,
+		func(q *store.Queries, tenantID id.ID) (outcome, error) {
+			rejection, err := dayclose.Close(ctx, q, s.clock, tenantID, calendarID, date, next)
+			if err != nil {
+				return outcome{}, err
+			}
+			if resp.RejectionReason = rejection; rejection == "" {
+				resp.CurrentBusinessDate = m.GetNextBusinessDate()
+			}
+			return outcome{rejection: rejection}, nil
 		})
 	if err != nil {
 		return nil, err

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
@@ -23,6 +25,7 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/monitor"
 	"github.com/raphi011/cbs/ledger/internal/posting"
 	"github.com/raphi011/cbs/ledger/internal/store"
+	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -47,12 +50,22 @@ type env struct {
 	url    string
 }
 
+// testKeys encrypts the personal metadata fields of the tests.
+var testKeys = fieldcrypt.Static{CurrentID: "k1", Keys: map[string][]byte{"k1": bytes.Repeat([]byte{7}, fieldcrypt.KeySize)}}
+
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	return newEnvWith(t, testKeys)
+}
+
+// newEnvWith serves the handler with the given key provider; nil is a
+// service without field encryption.
+func newEnvWith(t *testing.T, keys fieldcrypt.KeyProvider) *env {
 	t.Helper()
 	db := ledgertest.New(t)
 	router := &tenant.Router{Default: db.App}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}))
+	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}, keys))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return &env{db: db, router: router, url: srv.URL}
@@ -135,9 +148,14 @@ func deref(s *string) string {
 
 // checkIntegrity recomputes every hash of the tenant from the stored rows and
 // checks invariant 1: metadata and header hash of each transaction, the hash
-// chain and gapless seq of each account, and last_seq and last_hash.
+// chain and gapless seq of each account, and last_seq and last_hash. It then
+// runs the monitor's checks over every account, which must agree.
 func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 	t.Helper()
+	personal := map[id.ID][]store.TransactionPii{}
+	for _, row := range query[store.TransactionPii](t, tx, "SELECT * FROM transaction_pii") {
+		personal[row.TransactionID] = append(personal[row.TransactionID], row)
+	}
 	headers := map[id.ID]chain.Hash{}
 	for _, txn := range query[store.Transaction](t, tx, "SELECT * FROM transactions") {
 		var stored map[string]posting.StoredField
@@ -165,8 +183,18 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 				t.Fatalf("transaction %s: field hash of %s does not match its value and salt", txn.TransactionID, field)
 			}
 		}
-		if len(stored) != len(hashes) {
-			t.Fatalf("transaction %s: %d values, %d field hashes", txn.TransactionID, len(stored), len(hashes))
+		for _, row := range personal[txn.TransactionID] {
+			salt, value, err := chain.OpenField(ctx, testKeys, row)
+			if err != nil || chain.FieldHash(salt, value) != hashes[row.Field] {
+				t.Fatalf("transaction %s: personal field %s does not match its field hash (%v)", txn.TransactionID, row.Field, err)
+			}
+			if _, both := stored[row.Field]; both {
+				t.Fatalf("transaction %s: personal field %s is also stored in the clear", txn.TransactionID, row.Field)
+			}
+		}
+		// A redacted personal field leaves a hash without a value.
+		if len(stored)+len(personal[txn.TransactionID]) > len(hashes) {
+			t.Fatalf("transaction %s: %d values, %d field hashes", txn.TransactionID, len(stored)+len(personal[txn.TransactionID]), len(hashes))
 		}
 		if chain.MetadataHash(hashes) != chain.Hash(txn.MetadataHash) {
 			t.Fatalf("transaction %s: metadata hash mismatch", txn.TransactionID)
@@ -247,7 +275,9 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 	if len(open) > 0 {
 		t.Fatalf("open holds without events: %v", open)
 	}
+	var accountIDs []id.ID
 	for _, b := range query[store.Balance](t, tx, "SELECT * FROM balances") {
+		accountIDs = append(accountIDs, b.AccountID)
 		if sum := sums[b.AccountID]; !b.PendingDebit.Equal(sum.pendingDebit) || !b.Reserved.Equal(sum.reserved) {
 			t.Fatalf("account %s: pending_debit %s and reserved %s, open holds sum to %s and %s",
 				b.AccountID, b.PendingDebit, b.Reserved, sum.pendingDebit, sum.reserved)
@@ -263,7 +293,10 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 			t.Fatalf("account %s: last_seq or last_hash is not that of its last posting", b.AccountID)
 		}
 	}
-	if err := monitor.Balanced(ctx, store.New(tx)); err != nil {
+	if err := monitor.Balanced(ctx, store.New(tx), time.Time{}); err != nil {
+		t.Fatalf("%v", err)
+	}
+	if err := monitor.Accounts(ctx, store.New(tx), testKeys, accountIDs); err != nil {
 		t.Fatalf("%v", err)
 	}
 }
@@ -274,6 +307,7 @@ type fixture struct {
 	t        *testing.T
 	tenantID id.ID
 	c        client
+	calendar string
 	entity   string
 	asset    string
 	keys     int
@@ -285,13 +319,13 @@ func (e *env) seed(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{env: e, t: t, tenantID: e.db.NewTenant(t)}
 	f.c = e.client(f.tenantID)
-	calendar := call(t, f.c.CreateCalendar, &ledgerv1.CreateCalendarRequest{
+	f.calendar = call(t, f.c.CreateCalendar, &ledgerv1.CreateCalendarRequest{
 		Meta: f.meta(), CurrentBusinessDate: businessDate,
 	}).CalendarId
 	f.entity = f.newEntity("E1")
 	f.asset = call(t, f.c.CreateAsset, &ledgerv1.CreateAssetRequest{
 		Meta: f.meta(), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
-		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar,
+		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: f.calendar,
 	}).AssetId
 	return f
 }

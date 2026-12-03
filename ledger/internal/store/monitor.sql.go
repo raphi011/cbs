@@ -8,8 +8,80 @@ package store
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/raphi011/cbs/platform/id"
 )
+
+const listHoldSumMismatches = `-- name: ListHoldSumMismatches :many
+SELECT b.account_id
+FROM balances b
+LEFT JOIN (
+    SELECT tenant_id, account_id,
+        coalesce(sum(amount) FILTER (WHERE hold_kind = 'authorisation'), 0) AS pending_debit,
+        coalesce(sum(amount) FILTER (WHERE hold_kind <> 'authorisation'), 0) AS reserved
+    FROM open_holds
+    GROUP BY tenant_id, account_id
+) h ON h.tenant_id = b.tenant_id AND h.account_id = b.account_id
+WHERE b.account_id = ANY($1::uuid[])
+  AND (b.pending_debit <> coalesce(h.pending_debit, 0) OR b.reserved <> coalesce(h.reserved, 0))
+`
+
+// Accounts whose pending_debit or reserved is not the sum of their open holds.
+func (q *Queries) ListHoldSumMismatches(ctx context.Context, accountIds []id.ID) ([]id.ID, error) {
+	rows, err := q.db.Query(ctx, listHoldSumMismatches, accountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []id.ID
+	for rows.Next() {
+		var account_id id.ID
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenHoldMismatches = `-- name: ListOpenHoldMismatches :many
+SELECT h.hold_id
+FROM open_holds h
+WHERE h.account_id = ANY($1::uuid[])
+  AND NOT EXISTS (
+    SELECT 1 FROM hold_events e
+    WHERE e.tenant_id = h.tenant_id AND e.hold_id = h.hold_id AND e.event_seq = h.last_event_seq
+      AND e.amount_after = h.amount AND e.account_id = h.account_id AND e.hold_kind = h.hold_kind
+      AND e.event NOT IN ('released', 'expired')
+      AND NOT EXISTS (
+        SELECT 1 FROM hold_events later
+        WHERE later.tenant_id = e.tenant_id AND later.hold_id = e.hold_id AND later.event_seq > e.event_seq))
+`
+
+// Open holds whose row is not what their newest event says, or whose stream
+// has ended.
+func (q *Queries) ListOpenHoldMismatches(ctx context.Context, accountIds []id.ID) ([]id.ID, error) {
+	rows, err := q.db.Query(ctx, listOpenHoldMismatches, accountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []id.ID
+	for rows.Next() {
+		var hold_id id.ID
+		if err := rows.Scan(&hold_id); err != nil {
+			return nil, err
+		}
+		items = append(items, hold_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const listUnbalancedBooks = `-- name: ListUnbalancedBooks :many
 SELECT a.entity_id, a.asset_id
@@ -49,6 +121,7 @@ func (q *Queries) ListUnbalancedBooks(ctx context.Context) ([]ListUnbalancedBook
 const listUnbalancedTransactions = `-- name: ListUnbalancedTransactions :many
 SELECT transaction_id, entity_id, asset_id
 FROM postings
+WHERE booked_at >= $1::timestamptz
 GROUP BY transaction_id, entity_id, asset_id
 HAVING sum(CASE direction WHEN 'D' THEN -amount ELSE amount END) <> 0
 LIMIT 10
@@ -61,8 +134,9 @@ type ListUnbalancedTransactionsRow struct {
 }
 
 // Invariant 1 per transaction: debits equal credits per entity and asset.
-func (q *Queries) ListUnbalancedTransactions(ctx context.Context) ([]ListUnbalancedTransactionsRow, error) {
-	rows, err := q.db.Query(ctx, listUnbalancedTransactions)
+// since bounds the scan to the partitions of the window.
+func (q *Queries) ListUnbalancedTransactions(ctx context.Context, since pgtype.Timestamptz) ([]ListUnbalancedTransactionsRow, error) {
+	rows, err := q.db.Query(ctx, listUnbalancedTransactions, since)
 	if err != nil {
 		return nil, err
 	}
@@ -74,6 +148,43 @@ func (q *Queries) ListUnbalancedTransactions(ctx context.Context) ([]ListUnbalan
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const relationExists = `-- name: RelationExists :one
+SELECT (to_regclass($1::text) IS NOT NULL)::boolean AS present
+`
+
+func (q *Queries) RelationExists(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, relationExists, name)
+	var present bool
+	err := row.Scan(&present)
+	return present, err
+}
+
+const sampleAccounts = `-- name: SampleAccounts :many
+SELECT account_id FROM balances ORDER BY random() LIMIT $1
+`
+
+// shortcut: sorts every account of the tenant; use TABLESAMPLE or an id
+// range when a tenant has more accounts than a replica sorts in a second.
+func (q *Queries) SampleAccounts(ctx context.Context, limit int32) ([]id.ID, error) {
+	rows, err := q.db.Query(ctx, sampleAccounts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []id.ID
+	for rows.Next() {
+		var account_id id.ID
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

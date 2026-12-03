@@ -35,7 +35,10 @@ type machine struct {
 	commands                                                   int              // rows expected in commands
 	keys                                                       int
 	fieldDefined                                               bool
-	seen                                                       map[string]int // outcomes per command, over all runs
+	personal                                                   int                 // rows expected in transaction_pii
+	closes                                                     int                 // rows expected in day_closes
+	firstRead                                                  map[string][]string // append-only table to its rows as first read
+	seen                                                       map[string]int      // outcomes per command, over all runs
 }
 
 func (m *machine) meta() *ledgerv1.CommandMeta {
@@ -156,7 +159,39 @@ func (m *machine) defineField(t *rapid.T) {
 		Meta: m.meta(), Field: "purpose", Type: ledgerv1.MetadataType_METADATA_TYPE_STRING,
 		Classification: ledgerv1.Classification_CLASSIFICATION_NON_PERSONAL,
 	})
+	send(m, t, m.c.DefineMetadataField, &ledgerv1.DefineMetadataFieldRequest{
+		Meta: m.meta(), Field: "payer", Type: ledgerv1.MetadataType_METADATA_TYPE_STRING,
+		Classification: ledgerv1.Classification_CLASSIFICATION_PERSONAL,
+	})
 	m.fieldDefined = true
+}
+
+// closeDay closes the current date of a calendar, or now and then another
+// date or an unknown calendar.
+func (m *machine) closeDay(t *rapid.T) {
+	calendarID := draw(t, m.calendars, "calendar")
+	if oneIn(t, 10, "unknown calendar") {
+		calendarID = id.New(m.e.db.Clock)
+	}
+	date := m.model.Calendars[calendarID]
+	if date == "" || oneIn(t, 6, "another date") {
+		date = "2026-01-10"
+	}
+	day, _ := time.Parse(time.DateOnly, date)
+	next := day.AddDate(0, 0, rapid.SampledFrom([]int{1, 1, 3}).Draw(t, "days")).Format(time.DateOnly)
+	want := m.model.CloseDay(calendarID, date, next)
+	resp := send(m, t, m.c.CloseDay, &ledgerv1.CloseDayRequest{
+		Meta: m.meta(), CalendarId: calendarID.String(), BusinessDate: date, NextBusinessDate: next,
+	})
+	m.outcome(t, "CloseDay", resp.RejectionReason, want)
+	current := "" // a rejection carries nothing else
+	if want == "" {
+		m.closes++
+		current = next
+	}
+	if resp.CurrentBusinessDate != current {
+		t.Fatalf("CloseDay to %s: response %v", next, resp)
+	}
 }
 
 func (m *machine) openAccount(t *rapid.T) {
@@ -395,6 +430,9 @@ func (m *machine) post(t *rapid.T) {
 	}
 	if m.fieldDefined && rapid.Bool().Draw(t, "with metadata") {
 		req.Metadata = map[string]string{"purpose": rapid.String().Filter(func(s string) bool { return !strings.Contains(s, "\x00") }).Draw(t, "purpose")}
+		if rapid.Bool().Draw(t, "with a personal field") {
+			req.Metadata["payer"] = rapid.SampledFrom([]string{"", "Ada Lovelace", "ada@example.com"}).Draw(t, "payer")
+		}
 	}
 	pairs := rapid.SampledFrom([]int{1, 1, 1, 2, 3}).Draw(t, "pairs")
 	// Three in four transactions have no fault.
@@ -445,6 +483,9 @@ func (m *machine) post(t *rapid.T) {
 	want, booked := m.model.Post(req.TypeCode, in, false, nil)
 	resp := send(m, t, m.c.PostTransaction, req)
 	m.outcome(t, "PostTransaction", resp.RejectionReason, want)
+	if _, ok := req.Metadata["payer"]; ok && want == "" {
+		m.personal++
+	}
 	m.wantBooked(t, resp.TransactionId, resp.Postings, resp.Balances, booked)
 }
 
@@ -668,8 +709,40 @@ func (m *machine) check(t *rapid.T) {
 			t.Fatalf("%d open holds and %d holds with events, model has %d and %d", len(open), len(events), wantOpen, len(m.model.Holds))
 		}
 
+		calendars := query[store.Calendar](t, tx, "SELECT * FROM calendars")
+		if len(calendars) != len(m.model.Calendars) {
+			t.Fatalf("%d calendars, model has %d", len(calendars), len(m.model.Calendars))
+		}
+		for _, got := range calendars {
+			if want := m.model.Calendars[got.CalendarID]; got.CurrentBusinessDate.Time.Format(time.DateOnly) != want {
+				t.Fatalf("calendar %s is at %s, model at %s", got.CalendarID, got.CurrentBusinessDate.Time.Format(time.DateOnly), want)
+			}
+		}
+		if got := count(t, tx, "day_closes"); got != m.closes {
+			t.Fatalf("%d day closes, want %d", got, m.closes)
+		}
+		if got := count(t, tx, "transaction_pii"); got != m.personal {
+			t.Fatalf("%d personal fields, want %d", got, m.personal)
+		}
 		if got := count(t, tx, "commands"); got != m.commands {
 			t.Fatalf("%d commands, want %d", got, m.commands)
+		}
+		// P3: every row of an append-only table is still what it was when
+		// it was first read.
+		for _, table := range []string{"day_closes", "commands", "transactions", "postings", "transaction_pii", "hold_events", "chain_roots"} {
+			type row struct{ Row string }
+			now := map[string]bool{}
+			var rows []string
+			for _, r := range query[row](t, tx, "SELECT to_jsonb(t)::text AS row FROM "+table+" t") {
+				now[r.Row] = true
+				rows = append(rows, r.Row)
+			}
+			for _, first := range m.firstRead[table] {
+				if !now[first] {
+					t.Fatalf("%s: a row changed or is gone since it was first read: %s", table, first)
+				}
+			}
+			m.firstRead[table] = rows
 		}
 		checkIntegrity(t, tx)
 	})
@@ -680,7 +753,7 @@ func TestPropLedgerMatchesModel(t *testing.T) {
 	e := newEnv(t)
 	seen := map[string]int{}
 	rapid.Check(t, func(rt *rapid.T) {
-		m := &machine{e: e, tenantID: e.db.NewTenant(t), model: model.New(), seen: seen}
+		m := &machine{e: e, tenantID: e.db.NewTenant(t), model: model.New(), seen: seen, firstRead: map[string][]string{}}
 		m.c = e.client(m.tenantID)
 		// Start with one book that has accounts, so most runs move money.
 		m.createCalendar(rt)
@@ -699,6 +772,7 @@ func TestPropLedgerMatchesModel(t *testing.T) {
 			"openAccount":    m.openAccount,
 			"setConstraints": m.setConstraints, "setConstraints 2": m.setConstraints,
 			"closeAccount": m.closeAccount,
+			"closeDay":     m.closeDay, "closeDay 2": m.closeDay,
 			// Repeat draws each name equally often; the commands that move
 			// or reserve money are listed more than once.
 			"post": m.post, "post 2": m.post, "post 3": m.post, "post 4": m.post,

@@ -1,12 +1,16 @@
--- The calendars of the given assets, locked against CloseDay, in calendar id
--- order. One row per asset.
--- name: LockCalendarsOfAssets :many
+-- The shared calendar lock of the given assets' calendars, held against
+-- CloseDay. See dayclose.sql for why it is an advisory lock.
+-- name: LockCalendarsOfAssets :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended(c.tenant_id::text || ':calendar:' || c.calendar_id::text, 0))
+FROM (SELECT DISTINCT tenant_id, calendar_id FROM assets WHERE asset_id = ANY(sqlc.arg(asset_ids)::uuid[])) c;
+
+-- Read only after LockCalendarsOfAssets, in a statement of its own: the
+-- snapshot of the locking statement is older than a close it waited for.
+-- name: GetBusinessDatesOfAssets :many
 SELECT a.asset_id, c.current_business_date
 FROM assets a
 JOIN calendars c ON c.tenant_id = a.tenant_id AND c.calendar_id = a.calendar_id
-WHERE a.asset_id = ANY(sqlc.arg(asset_ids)::uuid[])
-ORDER BY c.calendar_id, a.asset_id
-FOR SHARE OF c;
+WHERE a.asset_id = ANY(sqlc.arg(asset_ids)::uuid[]);
 
 -- The row lock every command on an account takes first, in account id order.
 -- name: LockBalances :many
@@ -38,3 +42,6 @@ SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(tenant_id)::uuid::text ||
 
 -- name: GetReversalOf :one
 SELECT transaction_id FROM transactions WHERE reverses_transaction_id = sqlc.arg(transaction_id)::uuid LIMIT 1;
+
+-- name: InsertTransactionPII :exec
+INSERT INTO transaction_pii (tenant_id, transaction_id, field, ciphertext, key_id) VALUES ($1, $2, $3, $4, $5);

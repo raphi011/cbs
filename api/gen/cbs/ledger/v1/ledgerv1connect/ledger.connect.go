@@ -80,6 +80,8 @@ const (
 	// LedgerServiceReleaseHoldProcedure is the fully-qualified name of the LedgerService's ReleaseHold
 	// RPC.
 	LedgerServiceReleaseHoldProcedure = "/cbs.ledger.v1.LedgerService/ReleaseHold"
+	// LedgerServiceCloseDayProcedure is the fully-qualified name of the LedgerService's CloseDay RPC.
+	LedgerServiceCloseDayProcedure = "/cbs.ledger.v1.LedgerService/CloseDay"
 	// LedgerServiceGetBalancesProcedure is the fully-qualified name of the LedgerService's GetBalances
 	// RPC.
 	LedgerServiceGetBalancesProcedure = "/cbs.ledger.v1.LedgerService/GetBalances"
@@ -94,6 +96,9 @@ const (
 	// LedgerServiceGetCommandProcedure is the fully-qualified name of the LedgerService's GetCommand
 	// RPC.
 	LedgerServiceGetCommandProcedure = "/cbs.ledger.v1.LedgerService/GetCommand"
+	// LedgerServiceVerifyChainProcedure is the fully-qualified name of the LedgerService's VerifyChain
+	// RPC.
+	LedgerServiceVerifyChainProcedure = "/cbs.ledger.v1.LedgerService/VerifyChain"
 )
 
 // LedgerServiceClient is a client for the cbs.ledger.v1.LedgerService service.
@@ -112,11 +117,13 @@ type LedgerServiceClient interface {
 	AdjustHold(context.Context, *connect.Request[v1.AdjustHoldRequest]) (*connect.Response[v1.AdjustHoldResponse], error)
 	CaptureHold(context.Context, *connect.Request[v1.CaptureHoldRequest]) (*connect.Response[v1.CaptureHoldResponse], error)
 	ReleaseHold(context.Context, *connect.Request[v1.ReleaseHoldRequest]) (*connect.Response[v1.ReleaseHoldResponse], error)
+	CloseDay(context.Context, *connect.Request[v1.CloseDayRequest]) (*connect.Response[v1.CloseDayResponse], error)
 	GetBalances(context.Context, *connect.Request[v1.GetBalancesRequest]) (*connect.Response[v1.GetBalancesResponse], error)
 	ListPostings(context.Context, *connect.Request[v1.ListPostingsRequest]) (*connect.Response[v1.ListPostingsResponse], error)
 	ListHolds(context.Context, *connect.Request[v1.ListHoldsRequest]) (*connect.Response[v1.ListHoldsResponse], error)
 	GetTransaction(context.Context, *connect.Request[v1.GetTransactionRequest]) (*connect.Response[v1.GetTransactionResponse], error)
 	GetCommand(context.Context, *connect.Request[v1.GetCommandRequest]) (*connect.Response[v1.GetCommandResponse], error)
+	VerifyChain(context.Context, *connect.Request[v1.VerifyChainRequest]) (*connect.Response[v1.VerifyChainResponse], error)
 }
 
 // NewLedgerServiceClient constructs a client for the cbs.ledger.v1.LedgerService service. By
@@ -214,6 +221,12 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(ledgerServiceMethods.ByName("ReleaseHold")),
 			connect.WithClientOptions(opts...),
 		),
+		closeDay: connect.NewClient[v1.CloseDayRequest, v1.CloseDayResponse](
+			httpClient,
+			baseURL+LedgerServiceCloseDayProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("CloseDay")),
+			connect.WithClientOptions(opts...),
+		),
 		getBalances: connect.NewClient[v1.GetBalancesRequest, v1.GetBalancesResponse](
 			httpClient,
 			baseURL+LedgerServiceGetBalancesProcedure,
@@ -249,6 +262,13 @@ func NewLedgerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		verifyChain: connect.NewClient[v1.VerifyChainRequest, v1.VerifyChainResponse](
+			httpClient,
+			baseURL+LedgerServiceVerifyChainProcedure,
+			connect.WithSchema(ledgerServiceMethods.ByName("VerifyChain")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -268,11 +288,13 @@ type ledgerServiceClient struct {
 	adjustHold            *connect.Client[v1.AdjustHoldRequest, v1.AdjustHoldResponse]
 	captureHold           *connect.Client[v1.CaptureHoldRequest, v1.CaptureHoldResponse]
 	releaseHold           *connect.Client[v1.ReleaseHoldRequest, v1.ReleaseHoldResponse]
+	closeDay              *connect.Client[v1.CloseDayRequest, v1.CloseDayResponse]
 	getBalances           *connect.Client[v1.GetBalancesRequest, v1.GetBalancesResponse]
 	listPostings          *connect.Client[v1.ListPostingsRequest, v1.ListPostingsResponse]
 	listHolds             *connect.Client[v1.ListHoldsRequest, v1.ListHoldsResponse]
 	getTransaction        *connect.Client[v1.GetTransactionRequest, v1.GetTransactionResponse]
 	getCommand            *connect.Client[v1.GetCommandRequest, v1.GetCommandResponse]
+	verifyChain           *connect.Client[v1.VerifyChainRequest, v1.VerifyChainResponse]
 }
 
 // CreateCalendar calls cbs.ledger.v1.LedgerService.CreateCalendar.
@@ -345,6 +367,11 @@ func (c *ledgerServiceClient) ReleaseHold(ctx context.Context, req *connect.Requ
 	return c.releaseHold.CallUnary(ctx, req)
 }
 
+// CloseDay calls cbs.ledger.v1.LedgerService.CloseDay.
+func (c *ledgerServiceClient) CloseDay(ctx context.Context, req *connect.Request[v1.CloseDayRequest]) (*connect.Response[v1.CloseDayResponse], error) {
+	return c.closeDay.CallUnary(ctx, req)
+}
+
 // GetBalances calls cbs.ledger.v1.LedgerService.GetBalances.
 func (c *ledgerServiceClient) GetBalances(ctx context.Context, req *connect.Request[v1.GetBalancesRequest]) (*connect.Response[v1.GetBalancesResponse], error) {
 	return c.getBalances.CallUnary(ctx, req)
@@ -370,6 +397,11 @@ func (c *ledgerServiceClient) GetCommand(ctx context.Context, req *connect.Reque
 	return c.getCommand.CallUnary(ctx, req)
 }
 
+// VerifyChain calls cbs.ledger.v1.LedgerService.VerifyChain.
+func (c *ledgerServiceClient) VerifyChain(ctx context.Context, req *connect.Request[v1.VerifyChainRequest]) (*connect.Response[v1.VerifyChainResponse], error) {
+	return c.verifyChain.CallUnary(ctx, req)
+}
+
 // LedgerServiceHandler is an implementation of the cbs.ledger.v1.LedgerService service.
 type LedgerServiceHandler interface {
 	CreateCalendar(context.Context, *connect.Request[v1.CreateCalendarRequest]) (*connect.Response[v1.CreateCalendarResponse], error)
@@ -386,11 +418,13 @@ type LedgerServiceHandler interface {
 	AdjustHold(context.Context, *connect.Request[v1.AdjustHoldRequest]) (*connect.Response[v1.AdjustHoldResponse], error)
 	CaptureHold(context.Context, *connect.Request[v1.CaptureHoldRequest]) (*connect.Response[v1.CaptureHoldResponse], error)
 	ReleaseHold(context.Context, *connect.Request[v1.ReleaseHoldRequest]) (*connect.Response[v1.ReleaseHoldResponse], error)
+	CloseDay(context.Context, *connect.Request[v1.CloseDayRequest]) (*connect.Response[v1.CloseDayResponse], error)
 	GetBalances(context.Context, *connect.Request[v1.GetBalancesRequest]) (*connect.Response[v1.GetBalancesResponse], error)
 	ListPostings(context.Context, *connect.Request[v1.ListPostingsRequest]) (*connect.Response[v1.ListPostingsResponse], error)
 	ListHolds(context.Context, *connect.Request[v1.ListHoldsRequest]) (*connect.Response[v1.ListHoldsResponse], error)
 	GetTransaction(context.Context, *connect.Request[v1.GetTransactionRequest]) (*connect.Response[v1.GetTransactionResponse], error)
 	GetCommand(context.Context, *connect.Request[v1.GetCommandRequest]) (*connect.Response[v1.GetCommandResponse], error)
+	VerifyChain(context.Context, *connect.Request[v1.VerifyChainRequest]) (*connect.Response[v1.VerifyChainResponse], error)
 }
 
 // NewLedgerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -484,6 +518,12 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(ledgerServiceMethods.ByName("ReleaseHold")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ledgerServiceCloseDayHandler := connect.NewUnaryHandler(
+		LedgerServiceCloseDayProcedure,
+		svc.CloseDay,
+		connect.WithSchema(ledgerServiceMethods.ByName("CloseDay")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ledgerServiceGetBalancesHandler := connect.NewUnaryHandler(
 		LedgerServiceGetBalancesProcedure,
 		svc.GetBalances,
@@ -519,6 +559,13 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	ledgerServiceVerifyChainHandler := connect.NewUnaryHandler(
+		LedgerServiceVerifyChainProcedure,
+		svc.VerifyChain,
+		connect.WithSchema(ledgerServiceMethods.ByName("VerifyChain")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/cbs.ledger.v1.LedgerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LedgerServiceCreateCalendarProcedure:
@@ -549,6 +596,8 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceCaptureHoldHandler.ServeHTTP(w, r)
 		case LedgerServiceReleaseHoldProcedure:
 			ledgerServiceReleaseHoldHandler.ServeHTTP(w, r)
+		case LedgerServiceCloseDayProcedure:
+			ledgerServiceCloseDayHandler.ServeHTTP(w, r)
 		case LedgerServiceGetBalancesProcedure:
 			ledgerServiceGetBalancesHandler.ServeHTTP(w, r)
 		case LedgerServiceListPostingsProcedure:
@@ -559,6 +608,8 @@ func NewLedgerServiceHandler(svc LedgerServiceHandler, opts ...connect.HandlerOp
 			ledgerServiceGetTransactionHandler.ServeHTTP(w, r)
 		case LedgerServiceGetCommandProcedure:
 			ledgerServiceGetCommandHandler.ServeHTTP(w, r)
+		case LedgerServiceVerifyChainProcedure:
+			ledgerServiceVerifyChainHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -624,6 +675,10 @@ func (UnimplementedLedgerServiceHandler) ReleaseHold(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.ledger.v1.LedgerService.ReleaseHold is not implemented"))
 }
 
+func (UnimplementedLedgerServiceHandler) CloseDay(context.Context, *connect.Request[v1.CloseDayRequest]) (*connect.Response[v1.CloseDayResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.ledger.v1.LedgerService.CloseDay is not implemented"))
+}
+
 func (UnimplementedLedgerServiceHandler) GetBalances(context.Context, *connect.Request[v1.GetBalancesRequest]) (*connect.Response[v1.GetBalancesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.ledger.v1.LedgerService.GetBalances is not implemented"))
 }
@@ -642,4 +697,8 @@ func (UnimplementedLedgerServiceHandler) GetTransaction(context.Context, *connec
 
 func (UnimplementedLedgerServiceHandler) GetCommand(context.Context, *connect.Request[v1.GetCommandRequest]) (*connect.Response[v1.GetCommandResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.ledger.v1.LedgerService.GetCommand is not implemented"))
+}
+
+func (UnimplementedLedgerServiceHandler) VerifyChain(context.Context, *connect.Request[v1.VerifyChainRequest]) (*connect.Response[v1.VerifyChainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.ledger.v1.LedgerService.VerifyChain is not implemented"))
 }

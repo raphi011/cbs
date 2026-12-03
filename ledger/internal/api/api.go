@@ -21,6 +21,7 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/posting"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -29,12 +30,14 @@ import (
 type service struct {
 	router *tenant.Router
 	clock  clock.Clock
+	keys   fieldcrypt.KeyProvider // nil: personal metadata fields are refused
 }
 
 // NewHandler returns the path and the HTTP handler of the LedgerService.
-// The tenant of every request comes from the resolver.
-func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver) (string, http.Handler) {
-	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c})
+// The tenant of every request comes from the resolver. keys encrypts
+// personal metadata fields; without it they are refused.
+func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver, keys fieldcrypt.KeyProvider) (string, http.Handler) {
+	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c, keys: keys})
 	errs := connect.NewErrorWriter()
 	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tenantID, err := resolver.Resolve(r)

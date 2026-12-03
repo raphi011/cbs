@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/ledger/internal/chain"
 	"github.com/raphi011/cbs/ledger/internal/posting"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/id"
@@ -189,6 +191,39 @@ func (s *service) ListHolds(ctx context.Context, req *connect.Request[ledgerv1.L
 		for _, h := range holds {
 			resp.Holds = append(resp.Holds, toHold(h, true))
 		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *service) VerifyChain(ctx context.Context, req *connect.Request[ledgerv1.VerifyChainRequest]) (*connect.Response[ledgerv1.VerifyChainResponse], error) {
+	accountID, err := parseID("account_id", req.Msg.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &ledgerv1.VerifyChainResponse{}
+	err = s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
+		// The head is read first; postings booked after it are beyond its seq.
+		balances, err := q.GetBalances(ctx, []id.ID{accountID})
+		if err != nil {
+			return err
+		}
+		if len(balances) == 0 {
+			return notFound("account")
+		}
+		head := balances[0]
+		sum, err := chain.VerifyAccount(ctx, q, s.keys, accountID, head.LastSeq, head.LastHash)
+		if err == nil && !sum.Equal(head.Booked) {
+			err = fmt.Errorf("%w: account %s: booked %s, postings sum to %s", chain.ErrBroken, accountID, head.Booked, sum)
+		}
+		if errors.Is(err, chain.ErrBroken) {
+			resp.Failure = err.Error()
+			return nil
+		}
+		resp.Valid, resp.Postings = err == nil, head.LastSeq
 		return err
 	})
 	if err != nil {

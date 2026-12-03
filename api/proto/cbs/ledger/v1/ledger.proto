@@ -24,6 +24,7 @@ service LedgerService {
   rpc AdjustHold(AdjustHoldRequest) returns (AdjustHoldResponse);
   rpc CaptureHold(CaptureHoldRequest) returns (CaptureHoldResponse);
   rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
+  rpc CloseDay(CloseDayRequest) returns (CloseDayResponse);
 
   rpc GetBalances(GetBalancesRequest) returns (GetBalancesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -38,6 +39,9 @@ service LedgerService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc GetCommand(GetCommandRequest) returns (GetCommandResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc VerifyChain(VerifyChainRequest) returns (VerifyChainResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -417,7 +421,7 @@ message GetTransactionResponse {
   string idempotency_key = 2;
   string type_code = 3;
   google.protobuf.Timestamp booked_at = 4;
-  map<string, string> metadata = 5; // non-personal fields
+  map<string, string> metadata = 5; // non-personal fields; personal ones are not returned
   string actor = 6;
   string correlation_id = 7;
   string causation_id = 8;
@@ -442,4 +446,32 @@ message GetCommandResponse {
   string actor = 6;
   google.protobuf.Timestamp received_at = 7;
   string hold_id = 8; // empty if the command was not on a hold
+}
+
+// Moves a calendar to its next business date. Postings and hold commands
+// that commit afterwards carry the new date.
+message CloseDayRequest {
+  CommandMeta meta = 1;
+  string calendar_id = 2;
+  string business_date = 3; // the date being closed; must be the current one
+  string next_business_date = 4; // later than business_date
+}
+
+message CloseDayResponse {
+  string rejection_reason = 1;
+  string current_business_date = 2; // after the close
+}
+
+// Recomputes the hash chain of one account from its first posting: gapless
+// seq, the running balance, every posting hash with the header and metadata
+// hash of its transaction, and the stored head. A personal metadata value is
+// checked against its field hash while it has not been redacted.
+message VerifyChainRequest {
+  string account_id = 1;
+}
+
+message VerifyChainResponse {
+  bool valid = 1;
+  int64 postings = 2; // verified, when valid
+  string failure = 3; // what differs, when not valid
 }
