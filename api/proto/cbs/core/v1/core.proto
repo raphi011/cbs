@@ -4,8 +4,9 @@ package cbs.core.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// The command and query API of Core. Step 2, chunk 1: open a current account
-// and post to it. Amounts are integer strings in the asset's smallest unit.
+// The command and query API of Core: the life of a current account, from
+// opening to closure. Amounts are integer strings in the asset's smallest
+// unit.
 //
 // The caller is a member of staff with a bearer token of the identity
 // provider. The token names them; their tenant and role are Core's data.
@@ -15,9 +16,25 @@ import "google/protobuf/timestamp.proto";
 // A command is executed once per idempotency key. A refusal that depends on
 // the state of an account is a normal response with rejection_reason set; it
 // is stored and replayed like any other. A malformed request is an error.
+//
+// Some commands need a checker: OpenAccount, UnblockAccount,
+// SetOverdraftLimit, PostManualAdjustment, SetPartyRole and CloseAccount.
+// Such a command checks the state, records an approval and answers with its
+// id; nothing else changes. Approve, by someone other than its maker,
+// executes it; Reject ends it.
 service CoreService {
   rpc OpenAccount(OpenAccountRequest) returns (OpenAccountResponse);
   rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse);
+  rpc SetPartyStatus(SetPartyStatusRequest) returns (SetPartyStatusResponse);
+  rpc BlockAccount(BlockAccountRequest) returns (BlockAccountResponse);
+  rpc UnblockAccount(UnblockAccountRequest) returns (UnblockAccountResponse);
+  rpc SetOverdraftLimit(SetOverdraftLimitRequest) returns (SetOverdraftLimitResponse);
+  rpc PostManualAdjustment(PostManualAdjustmentRequest) returns (PostManualAdjustmentResponse);
+  rpc SetPartyRole(SetPartyRoleRequest) returns (SetPartyRoleResponse);
+  rpc CloseAccount(CloseAccountRequest) returns (CloseAccountResponse);
+  rpc CompleteClosure(CompleteClosureRequest) returns (CompleteClosureResponse);
+  rpc Approve(ApproveRequest) returns (ApproveResponse);
+  rpc Reject(RejectRequest) returns (RejectResponse);
 
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -26,6 +43,9 @@ service CoreService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -45,14 +65,193 @@ enum Direction {
   DIRECTION_CREDIT = 2;
 }
 
+enum PartyRole {
+  PARTY_ROLE_UNSPECIFIED = 0;
+  PARTY_ROLE_OWNER = 1;
+  PARTY_ROLE_JOINT_HOLDER = 2;
+  PARTY_ROLE_SIGNATORY = 3;
+  PARTY_ROLE_BENEFICIARY = 4;
+}
+
+enum PartyStatus {
+  PARTY_STATUS_UNSPECIFIED = 0;
+  PARTY_STATUS_UNVERIFIED = 1;
+  PARTY_STATUS_VERIFIED = 2;
+}
+
+// Needs a checker. Approved, the account is pending until its owner is
+// verified, then active. Approve returns the account's id.
 message OpenAccountRequest {
   CommandMeta meta = 1;
   string product_code = 2;
+  string party_id = 3; // the owner: the customer master's id, 1 to 255 bytes
 }
 
 message OpenAccountResponse {
+  reserved 2;
+  reserved "account_id";
+
   string rejection_reason = 1; // product_not_found
+  string approval_id = 3;
+}
+
+// Sets the status the identity check gave a party, known or not. Verifying
+// a party makes the pending accounts it owns active.
+message SetPartyStatusRequest {
+  CommandMeta meta = 1;
+  string party_id = 2;
+  PartyStatus status = 3;
+}
+
+message SetPartyStatusResponse {
+  repeated string activated_account_ids = 1;
+}
+
+// Sets the block flags that are true; the others stay as they are.
+message BlockAccountRequest {
+  CommandMeta meta = 1;
   string account_id = 2;
+  bool debits = 3;
+  bool credits = 4;
+}
+
+message BlockAccountResponse {
+  string rejection_reason = 1; // account_not_found, account_closed
+}
+
+// Needs a checker. Lifts the block flags that are true.
+message UnblockAccountRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  bool debits = 3;
+  bool credits = 4;
+}
+
+message UnblockAccountResponse {
+  string rejection_reason = 1; // account_not_found, account_closed
+  string approval_id = 2;
+}
+
+// Needs a checker.
+message SetOverdraftLimitRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string limit = 3; // not negative
+}
+
+message SetOverdraftLimitResponse {
+  string rejection_reason = 1; // account_not_found, account_closed
+  string approval_id = 2;
+}
+
+// Needs a checker. A posting by staff, outside the posting rules of the
+// product: allowed on an active account and on one that is closing.
+message PostManualAdjustmentRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  Direction direction = 3; // of the customer's posting
+  string amount = 4; // greater than 0
+  string reason_code = 5; // 1 to 255 bytes
+  string document_ref = 6; // 1 to 255 bytes
+}
+
+message PostManualAdjustmentResponse {
+  string rejection_reason = 1; // account_not_found, account_not_active
+  string approval_id = 2;
+}
+
+// Needs a checker. Gives a party its one role on the account, or with
+// remove takes the party off it. An account keeps an owner.
+message SetPartyRoleRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string party_id = 3;
+  PartyRole role = 4; // unspecified with remove
+  bool remove = 5;
+}
+
+message SetPartyRoleResponse {
+  string rejection_reason = 1; // account_not_found, account_closed, party_role_not_found, last_owner
+  string approval_id = 2;
+}
+
+// Needs a checker. Approved, the account is closing: it takes manual
+// adjustments only, until CompleteClosure.
+message CloseAccountRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+}
+
+message CloseAccountResponse {
+  string rejection_reason = 1; // account_not_found, account_not_active
+  string approval_id = 2;
+}
+
+// Closes an account that is closing, once its balance is zero and it has no
+// open hold.
+message CompleteClosureRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+}
+
+message CompleteClosureResponse {
+  string rejection_reason = 1; // account_not_found, account_not_closing, balance_not_zero, holds_open
+}
+
+// Executes the command of a pending approval. The approval is used up even
+// if the command is then refused; the refusal is the rejection_reason.
+message ApproveRequest {
+  CommandMeta meta = 1;
+  string approval_id = 2;
+}
+
+message ApproveResponse {
+  // approval_not_found, approval_not_pending, own_request, or the reason the
+  // approved command was refused.
+  string rejection_reason = 1;
+  string account_id = 2; // the account the command was on, or opened
+  string transaction_id = 3; // of a manual adjustment
+}
+
+message RejectRequest {
+  CommandMeta meta = 1;
+  string approval_id = 2;
+}
+
+message RejectResponse {
+  string rejection_reason = 1; // approval_not_found, approval_not_pending, own_request
+}
+
+// A command that waits for a checker, as its maker sent it.
+message PendingCommand {
+  oneof command {
+    OpenAccountRequest open_account = 1;
+    UnblockAccountRequest unblock_account = 2;
+    SetOverdraftLimitRequest set_overdraft_limit = 3;
+    PostManualAdjustmentRequest post_manual_adjustment = 4;
+    SetPartyRoleRequest set_party_role = 5;
+    CloseAccountRequest close_account = 6;
+  }
+}
+
+message Approval {
+  string approval_id = 1;
+  string command_type = 2;
+  string account_id = 3; // empty for OpenAccount
+  string status = 4; // pending, approved, rejected
+  string maker = 5; // the subject of the maker's token
+  google.protobuf.Timestamp requested_at = 6;
+  string checker = 7; // set once decided
+  google.protobuf.Timestamp decided_at = 8;
+  PendingCommand command = 9;
+}
+
+message ListApprovalsRequest {
+  string status = 1; // pending if empty
+}
+
+message ListApprovalsResponse {
+  repeated Approval approvals = 1; // the newest 100
 }
 
 message PostTransactionRequest {
@@ -64,8 +263,8 @@ message PostTransactionRequest {
 }
 
 message PostTransactionResponse {
-  // account_not_found, account_not_active, type_code_unknown, or a reason of
-  // the Ledger such as insufficient_funds.
+  // account_not_found, account_not_active, type_code_unknown,
+  // type_code_reserved, or a reason of the Ledger such as insufficient_funds.
   string rejection_reason = 1;
   string transaction_id = 2;
   google.protobuf.Timestamp booked_at = 3;
@@ -84,9 +283,18 @@ message Account {
   string account_id = 1;
   string product_code = 2;
   int32 product_version = 3;
-  string status = 4;
+  string status = 4; // pending, active, closing, closed
   string asset_id = 5;
   google.protobuf.Timestamp opened_at = 6;
+  bool block_debits = 7;
+  bool block_credits = 8;
+  repeated AccountParty parties = 9; // by party id
+}
+
+message AccountParty {
+  string party_id = 1;
+  PartyRole role = 2;
+  PartyStatus status = 3;
 }
 
 message GetAccountRequest {

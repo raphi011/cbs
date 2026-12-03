@@ -5,6 +5,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -134,23 +135,35 @@ func send[Req, Resp any](method func(ledgerv1connect.LedgerServiceClient, contex
 	}
 }
 
+// kinds is keyed by what an intent executes: the command type, or for
+// Approve the type of the approved command.
 var kinds = map[string]kind{
-	"OpenAccount":     {send(ledgerv1connect.LedgerServiceClient.OpenAccount), applyOpenAccount},
-	"PostTransaction": {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyPostTransaction},
+	"OpenAccount":          {send(ledgerv1connect.LedgerServiceClient.OpenAccount), applyOpenAccount},
+	"PostTransaction":      {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyPostTransaction},
+	"PostManualAdjustment": {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyManualAdjustment},
+	"BlockAccount":         {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"UnblockAccount":       {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"SetOverdraftLimit":    {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"CloseAccount":         {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"CompleteClosure":      {send(ledgerv1connect.LedgerServiceClient.CloseAccount), applyCompleteClosure},
 }
 
 // prepared is what a command decided before any Ledger call.
 type prepared struct {
 	accountID *id.ID
-	// rejection, if set, ends the command here; the handler has filled the
-	// response. Otherwise ledgerRequest is sent.
+	// rejection, if set, ends the command here, and so does a command that
+	// asks nothing of the Ledger; the handler has filled the response.
+	// Otherwise ledgerRequest is sent.
 	rejection     string
 	ledgerRequest proto.Message
+	// executes is the key in kinds; empty: the command type.
+	executes string
 }
 
 // run executes a command once per idempotency key. In one transaction it
-// looks the key up and, if it is new, lets prepare decide: a rejection is
-// logged at once, anything else becomes an intent. The intent is then
+// looks the key up and, if it is new, lets prepare decide: a rejection, and
+// a command that needs no Ledger call, is logged at once; anything else
+// becomes an intent. The intent is then
 // completed outside that transaction. A replay returns the stored response;
 // a replay of a command whose intent is still pending completes it.
 func (s *Service) run(
@@ -202,13 +215,17 @@ func (s *Service) run(
 		if err != nil {
 			return err
 		}
-		if p.rejection != "" {
+		if p.rejection != "" || p.ledgerRequest == nil {
 			if response, err = proto.Marshal(resp); err != nil {
 				return err
 			}
+			outcome := "accepted"
+			if p.rejection != "" {
+				outcome = "rejected"
+			}
 			return commandlog.Insert(ctx, tx, commandlog.New{
 				TenantID: tenantID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
-				Outcome: "rejected", RejectionReason: &p.rejection, Response: response, AccountID: p.accountID,
+				Outcome: outcome, RejectionReason: optional(p.rejection), Response: response, AccountID: p.accountID,
 				Actor: actor, CorrelationID: optional(meta.GetCorrelationId()),
 				Traceparent: optional(header.Get("Traceparent")), ReceivedAt: now,
 			})
@@ -221,12 +238,13 @@ func (s *Service) run(
 			TenantID: tenantID, IntentID: intentID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
 			AccountID: p.accountID, LedgerRequest: request, Status: intents.StatusPending, Actor: actor,
 			CorrelationID: optional(meta.GetCorrelationId()), Traceparent: optional(header.Get("Traceparent")), CreatedAt: now,
+			Executes: cmp.Or(p.executes, commandType),
 		}
 		pending = &in
 		return intents.Insert(ctx, tx, intents.New{
 			TenantID: in.TenantID, IntentID: in.IntentID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType,
 			RequestHash: in.RequestHash, AccountID: in.AccountID, LedgerRequest: in.LedgerRequest, Actor: in.Actor,
-			CorrelationID: in.CorrelationID, Traceparent: in.Traceparent, CreatedAt: in.CreatedAt,
+			CorrelationID: in.CorrelationID, Traceparent: in.Traceparent, CreatedAt: in.CreatedAt, Executes: in.Executes,
 		})
 	})
 	if err != nil {
@@ -246,9 +264,9 @@ func (s *Service) run(
 // however often it arrives, and records the outcome: the command log row and
 // the intent as done, in one transaction. It returns the stored response.
 func (s *Service) complete(ctx context.Context, in intents.Intent) (response []byte, err error) {
-	k, ok := kinds[in.CommandType]
+	k, ok := kinds[in.Executes]
 	if !ok {
-		return nil, fmt.Errorf("intent %s: unknown command type %q", in.IntentID, in.CommandType)
+		return nil, fmt.Errorf("intent %s: unknown command type %q", in.IntentID, in.Executes)
 	}
 	answer, err := k.send(ctx, s.ledger, in.LedgerRequest)
 	if err != nil {

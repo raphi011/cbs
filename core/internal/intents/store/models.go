@@ -23,4 +23,5 @@ type Intent struct {
 	Traceparent    *string
 	CreatedAt      pgtype.Timestamptz
 	CompletedAt    pgtype.Timestamptz
+	Executes       string
 }

@@ -1,4 +1,4 @@
-# Dex for development and CI: four staff users with the password
+# Dex for development and CI: five staff users with the password
 # "password", and the console as the one client. Not for production.
 issuer: http://127.0.0.1:5556/dex
 storage:
@@ -23,8 +23,9 @@ staticClients:
     redirectURIs:
       - http://127.0.0.1:8082/never
 # Core gives maker and checker their role (core admin set-staff-role).
-# outsider can sign in and has no role. demo is the maker of `make demo-core`,
-# so that a demo does not take maker and checker away from a `make run`.
+# outsider can sign in and has no role. demo and demo-checker are the staff of
+# `make demo-core`, so that a demo does not take maker and checker away from
+# a `make run`.
 staticPasswords:
   - email: maker@example.com
     username: maker
@@ -41,4 +42,8 @@ staticPasswords:
   - email: demo@example.com
     username: demo
     userID: dev-demo
+    hash: "$2a$10$ZfUAvQt4EX3hptwByUZ3CeVI1H.Lvq2GVvVThSubU2HsQF53PD5wK"
+  - email: demo-checker@example.com
+    username: demo-checker
+    userID: dev-demo-checker
     hash: "$2a$10$ZfUAvQt4EX3hptwByUZ3CeVI1H.Lvq2GVvVThSubU2HsQF53PD5wK"

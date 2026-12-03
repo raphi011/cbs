@@ -83,7 +83,7 @@ func TestOpenAndPost(t *testing.T) {
 	if code := codeOf(e.c.PostTransaction, other); code != connect.CodeAlreadyExists {
 		t.Errorf("same key, other amount: %v", code)
 	}
-	if code := codeOf(e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: deposit.Meta, ProductCode: coreapp.ProductCurrentAccount}); code != connect.CodeAlreadyExists {
+	if code := codeOf(e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: deposit.Meta, ProductCode: coreapp.ProductCurrentAccount, PartyId: party}); code != connect.CodeAlreadyExists {
 		t.Errorf("same key, other command: %v", code)
 	}
 }
@@ -104,7 +104,7 @@ func TestRejectionsAndErrors(t *testing.T) {
 			}
 		}
 	}
-	if resp := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: "nope"}); resp.RejectionReason != "product_not_found" {
+	if resp := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: "nope", PartyId: party}); resp.RejectionReason != "product_not_found" {
 		t.Errorf("unknown product: %v", resp)
 	}
 
@@ -147,18 +147,19 @@ func TestCrashBetweenIntentAndOutcome(t *testing.T) {
 			t.Run(fault+", completed by "+by, func(t *testing.T) {
 				e := newEnv(t)
 
-				// Opening an account.
-				open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount}
+				// Opening an account: the approval is what calls the Ledger.
+				open := &corev1.ApproveRequest{Meta: e.meta(), ApprovalId: e.requestOpen(party)}
 				e.link.fault.Store(fault)
-				if code := codeOf(e.c.OpenAccount, open); code != connect.CodeUnavailable {
+				if code := codeOf(e.checker.Approve, open); code != connect.CodeUnavailable {
 					t.Fatalf("open with the fault: %v", code)
 				}
 				e.link.fault.Store("")
 				if by == "recovery" {
 					e.recover(1)
 				}
-				account := call(t, e.c.OpenAccount, open).AccountId
+				account := call(t, e.checker.Approve, open).AccountId
 				e.recover(0)
+				e.verify(party)
 				e.wantBooked(account, "0")
 
 				// Posting.

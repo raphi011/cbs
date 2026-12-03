@@ -38,6 +38,12 @@ func ByKey(ctx context.Context, db store.DBTX, key string) (in Intent, found boo
 	return in, err == nil, err
 }
 
+// PendingOn reports whether the account has a pending intent that executes
+// one of the named commands.
+func PendingOn(ctx context.Context, db store.DBTX, accountID id.ID, executes []string) (bool, error) {
+	return store.New(db).PendingOn(ctx, store.PendingOnParams{AccountID: accountID, Executes: executes})
+}
+
 func Done(ctx context.Context, db store.DBTX, intentID id.ID, at time.Time) error {
 	return store.New(db).Done(ctx, store.DoneParams{IntentID: intentID, CompletedAt: pgtype.Timestamptz{Time: at, Valid: true}})
 }

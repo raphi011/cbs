@@ -25,17 +25,29 @@ type Role string
 
 const (
 	Maker   Role = "maker"   // enters commands
-	Checker Role = "checker" // approves them (chunk 5); until then reads only
+	Checker Role = "checker" // decides on the ones that need approval
 )
 
 // may lists, per operation of CoreService, the roles that may call it. An
-// operation that is not listed is refused to everyone.
+// operation that is not listed is refused to everyone. A maker enters every
+// command; a checker decides on approvals and enters nothing.
 var may = map[string][]Role{
-	"OpenAccount":      {Maker},
-	"PostTransaction":  {Maker},
-	"GetAccount":       {Maker, Checker},
-	"GetBalance":       {Maker, Checker},
-	"ListTransactions": {Maker, Checker},
+	"OpenAccount":          {Maker},
+	"PostTransaction":      {Maker},
+	"SetPartyStatus":       {Maker},
+	"BlockAccount":         {Maker},
+	"UnblockAccount":       {Maker},
+	"SetOverdraftLimit":    {Maker},
+	"PostManualAdjustment": {Maker},
+	"SetPartyRole":         {Maker},
+	"CloseAccount":         {Maker},
+	"CompleteClosure":      {Maker},
+	"Approve":              {Checker},
+	"Reject":               {Checker},
+	"GetAccount":           {Maker, Checker},
+	"GetBalance":           {Maker, Checker},
+	"ListTransactions":     {Maker, Checker},
+	"ListApprovals":        {Maker, Checker},
 }
 
 // Allowed reports whether the role may call the operation.

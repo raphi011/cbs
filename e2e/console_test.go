@@ -61,6 +61,31 @@ func newConsole(t *testing.T) *console {
 	return c
 }
 
+// browser is another browser at the same console, signed in as email.
+func (c *console) browser(email string) *console {
+	c.t.Helper()
+	jar, _ := cookiejar.New(nil)
+	other := &console{env: c.env, url: c.url, http: &http.Client{Jar: jar, Transport: c.http.Transport}}
+	other.signIn(email)
+	return other
+}
+
+// approveNext is the checker approving the oldest request on the approvals
+// page; it returns the page that follows.
+func (c *console) approveNext() string {
+	c.t.Helper()
+	_, _, list := c.send("/approvals", nil)
+	all := approvalForm.FindAllStringSubmatch(list, -1)
+	if len(all) == 0 {
+		c.t.Fatalf("no approval on the page:\n%s", list)
+	}
+	status, _, page := c.send("/approvals/"+all[len(all)-1][1], url.Values{"key": {c.meta().IdempotencyKey}, "decision": {"approve"}})
+	if status != http.StatusOK || !strings.Contains(page, "Approved.") {
+		c.t.Fatalf("approve: status %d:\n%s", status, page)
+	}
+	return page
+}
+
 var loginForm = regexp.MustCompile(`<form method="post" action="([^"]+)"`)
 
 // signIn opens the console, which sends the browser to Dex, and fills in
@@ -115,8 +140,10 @@ func (c *console) send(path string, form url.Values, header ...string) (status i
 }
 
 var (
-	keyField  = regexp.MustCompile(`name="key" value="([^"]+)"`)
-	bookedTxn = regexp.MustCompile(`transaction ([0-9a-f-]{36})`)
+	keyField     = regexp.MustCompile(`name="key" value="([^"]+)"`)
+	approvalForm = regexp.MustCompile(`action="/approvals/([0-9a-f-]{36})"[^>]*>\s*<input type="hidden" name="key" value="[^"]+"/?>\s*<button name="decision" value="approve"`)
+	accountLink  = regexp.MustCompile(`href="/accounts/([0-9a-f-]{36})"`)
+	bookedTxn    = regexp.MustCompile(`transaction ([0-9a-f-]{36})`)
 )
 
 // field is the first submatch of re in the page.
@@ -136,16 +163,32 @@ func posting(key, typeCode, amount string) url.Values {
 func TestConsole(t *testing.T) {
 	c := newConsole(t)
 
-	// Open: the form sent twice opens one account.
+	// Open: the form asks for an account, and sent twice it asks once.
+	c.verify(party)
 	_, _, home := c.send("/", nil)
-	open := url.Values{"key": {c.field(keyField, home)}}
+	open := url.Values{"key": {c.field(keyField, home)}, "party_id": {party}}
 	status, at, page := c.send("/accounts", open)
-	account := strings.TrimPrefix(at, "/accounts/")
-	if status != http.StatusOK || account == at || !strings.Contains(page, "<dd>active</dd>") || !strings.Contains(page, `id="booked">0<`) {
+	if status != http.StatusOK || at != "/approvals" || !strings.Contains(page, "open a current_account for party "+party) {
 		t.Fatalf("open: status %d at %s:\n%s", status, at, page)
 	}
-	if _, again, _ := c.send("/accounts", open); again != at {
-		t.Errorf("the open form sent twice: %s, then %s", at, again)
+	approval := c.field(approvalForm, page)
+	if _, _, again := c.send("/accounts", open); len(approvalForm.FindAllString(again, -1)) != 1 || c.field(approvalForm, again) != approval {
+		t.Errorf("the open form sent twice:\n%s", again)
+	}
+	// The maker cannot approve it. The checker, at a browser of their own,
+	// does, and is shown the account.
+	decide := url.Values{"key": {c.meta().IdempotencyKey}, "decision": {"approve"}}
+	if status, _, page := c.send("/approvals/"+approval, decide); status != http.StatusForbidden || !strings.Contains(page, "Not allowed") {
+		t.Errorf("the maker approving: status %d:\n%s", status, page)
+	}
+	account := c.field(accountLink, c.browser(devstack.Checker).approveNext())
+	at = "/accounts/" + account
+	status, _, page = c.send(at, nil)
+	if status != http.StatusOK || !strings.Contains(page, "<dd>active</dd>") || !strings.Contains(page, `id="booked">0<`) {
+		t.Fatalf("the opened account: status %d:\n%s", status, page)
+	}
+	if _, _, list := c.send("/approvals", nil); !strings.Contains(list, "Nothing waits") {
+		t.Errorf("approvals after the approval:\n%s", list)
 	}
 	if _, found, _ := c.send("/accounts?id=+"+account, nil); found != at {
 		t.Errorf("find: at %s, want %s", found, at)
@@ -294,5 +337,116 @@ func TestConsoleCallbackOfAnotherBrowser(t *testing.T) {
 	// It was a good callback: the browser it belongs to is signed in by it.
 	if status, at, page := c.send(callback.RequestURI(), nil); status != http.StatusOK || at != "/" || !strings.Contains(page, devstack.Maker) {
 		t.Errorf("the maker's own callback: status %d at %s", status, at)
+	}
+}
+
+// The life of an account from the console: every screen of the chunk, the
+// maker asking and the checker approving at a browser of their own.
+func TestConsoleLifecycle(t *testing.T) {
+	c := newConsole(t)
+	checker := c.browser(devstack.Checker)
+	account := c.open()
+	at := "/accounts/" + account
+	// do sends one of the account page's forms and returns the status and
+	// the page.
+	do := func(action string, fields ...string) (int, string) {
+		t.Helper()
+		form := url.Values{"key": {c.meta().IdempotencyKey}}
+		for i := 0; i+1 < len(fields); i += 2 {
+			form.Set(fields[i], fields[i+1])
+		}
+		status, _, page := c.send(at+"/"+action, form)
+		return status, page
+	}
+	want := func(what string, status int, page string, texts ...string) {
+		t.Helper()
+		for _, text := range texts {
+			if status != http.StatusOK || !strings.Contains(page, text) {
+				t.Fatalf("%s: status %d, no %q in the page:\n%s", what, status, text, page)
+			}
+		}
+	}
+	const requested = "waits for a checker"
+
+	_, _, page := c.send(at, posting(c.meta().IdempotencyKey, "DEPOSIT", "1000"))
+	want("deposit", http.StatusOK, page, `id="booked">1000<`, `id="blocked">no<`, party, "owner, verified")
+
+	// Block at once; unblock through the checker.
+	status, page := do("block", "debits", "1")
+	want("block", status, page, "Done: block", `id="blocked">debits<`)
+	_, _, page = c.send(at, posting(c.meta().IdempotencyKey, "WITHDRAWAL", "1"))
+	want("withdrawal while blocked", http.StatusOK, page, "Rejected: debits_blocked")
+	status, page = do("unblock", "debits", "1")
+	want("unblock", status, page, requested, `id="blocked">debits<`)
+	_, _, list := checker.send("/approvals", nil)
+	want("the checker's list", http.StatusOK, list, "lift the block on debits", account)
+	checker.approveNext()
+	_, _, page = c.send(at, nil)
+	want("after the unblock", http.StatusOK, page, `id="blocked">no<`)
+
+	// Overdraft limit: one request rejected, one approved.
+	status, page = do("limit", "limit", "900")
+	want("limit", status, page, requested)
+	_, _, list = checker.send("/approvals", nil)
+	want("the checker's list", http.StatusOK, list, "overdraft limit 900")
+	_, _, page = checker.send("/approvals/"+checker.field(approvalForm, list), url.Values{"key": {c.meta().IdempotencyKey}, "decision": {"reject"}})
+	want("reject", http.StatusOK, page, "Rejected the request.", "Nothing waits")
+	if got := c.balance(account).CreditLimit; got != "0" {
+		t.Errorf("credit limit after the rejected request: %s", got)
+	}
+	do("limit", "limit", "500")
+	checker.approveNext()
+	if got := c.balance(account).CreditLimit; got != "500" {
+		t.Errorf("credit limit: %s", got)
+	}
+	if status, page := do("limit", "limit", "-1"); status != http.StatusUnprocessableEntity || !strings.Contains(page, `class="failed"`) {
+		t.Errorf("limit -1: status %d:\n%s", status, page)
+	}
+
+	// Manual adjustment.
+	status, page = do("adjust", "direction", "DIRECTION_CREDIT", "amount", "250", "reason_code", "ERR-1", "document_ref", "doc 9")
+	want("adjust", status, page, requested, `id="booked">1000<`)
+	_, _, list = checker.send("/approvals", nil)
+	want("the checker's list", http.StatusOK, list, "adjustment: credit 250, reason ERR-1, document doc 9")
+	checker.approveNext()
+	c.wantEntries(account, credit, "1000", credit, "250")
+
+	// Party role.
+	status, page = do("party", "party_id", "p9", "role", "PARTY_ROLE_JOINT_HOLDER")
+	want("party", status, page, requested)
+	_, _, list = checker.send("/approvals", nil)
+	want("the checker's list", http.StatusOK, list, "party p9 as joint holder")
+	checker.approveNext()
+	_, _, page = c.send(at, nil)
+	want("parties", http.StatusOK, page, "joint holder, unverified")
+	status, page = do("party", "party_id", "nobody", "role", "remove")
+	want("remove nobody", status, page, "Rejected: party_role_not_found")
+	_, _, home := c.send("/parties", url.Values{"key": {c.meta().IdempotencyKey}, "party_id": {"p9"}, "status": {"verified"}})
+	want("party status", http.StatusOK, home, "Party p9 is verified.")
+	_, _, page = c.send(at, nil)
+	want("parties", http.StatusOK, page, "joint holder, verified")
+
+	// Closure.
+	status, page = do("complete")
+	want("complete before closure", status, page, "Rejected: account_not_closing")
+	status, page = do("close")
+	want("close", status, page, requested, "<dd>active</dd>")
+	_, _, list = checker.send("/approvals", nil)
+	want("the checker's list", http.StatusOK, list, "close the account")
+	checker.approveNext()
+	status, page = do("complete")
+	want("complete with a balance", status, page, "Rejected: balance_not_zero", "<dd>closing</dd>")
+	do("adjust", "direction", "DIRECTION_DEBIT", "amount", "1250", "reason_code", "PAYOUT", "document_ref", "doc 10")
+	checker.approveNext()
+	status, page = do("complete")
+	want("complete", status, page, "Done: complete", "<dd>closed</dd>", `id="booked">0<`)
+	c.wantEntries(account, credit, "1000", credit, "250", debit, "1250")
+
+	// The checker enters nothing, and there is no other action.
+	if status, _, page := checker.send(at+"/block", url.Values{"key": {c.meta().IdempotencyKey}, "debits": {"1"}}); status != http.StatusForbidden || !strings.Contains(page, "Not allowed") {
+		t.Errorf("the checker blocking: status %d:\n%s", status, page)
+	}
+	if status, _ := do("nonsense"); status != http.StatusNotFound {
+		t.Errorf("an unknown action: status %d", status)
 	}
 }

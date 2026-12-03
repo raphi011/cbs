@@ -1,7 +1,7 @@
 // Command core-demo is `make demo-core`: with the Ledger and Core of
-// devstack running, it opens a current account and posts to it over
-// HTTP/JSON. It exits non-zero when a step does not
-// give the expected result.
+// devstack running, a maker asks for a current account, a checker approves
+// it, and the maker posts to it, over HTTP/JSON. It exits non-zero when a
+// step does not give the expected result.
 package main
 
 import (
@@ -25,17 +25,22 @@ func main() {
 }
 
 func run() error {
-	stack, err := devstack.Start(map[string]string{devstack.Demo: "maker"})
+	stack, err := devstack.Start(map[string]string{devstack.Demo: "maker", devstack.DemoChecker: "checker"})
 	if err != nil {
 		return err
 	}
 	defer stack.Stop()
 	coreAddr := stack.CoreAddr
-	devstack.Step("sign in as " + devstack.Demo + " at Dex")
-	token, _, err := devstack.Token(devstack.Demo)
+	devstack.Step("sign in as " + devstack.Demo + " and " + devstack.DemoChecker + " at Dex")
+	maker, _, err := devstack.Token(devstack.Demo)
 	if err != nil {
 		return err
 	}
+	checker, _, err := devstack.Token(devstack.DemoChecker)
+	if err != nil {
+		return fmt.Errorf("%w (a Dex started before this user existed needs `docker compose restart dex`)", err)
+	}
+	token := maker
 
 	// call sends one request as JSON and returns the response's fields.
 	keys := 0
@@ -86,8 +91,22 @@ func run() error {
 		return nil
 	}
 
-	devstack.Step("open a current account")
-	opened, err := call("OpenAccount", map[string]any{"productCode": "current_account"}, true)
+	devstack.Step("verify the customer, ask for a current account")
+	if _, err := call("SetPartyStatus", map[string]any{"partyId": "customer-1", "status": "PARTY_STATUS_VERIFIED"}, true); err != nil {
+		return err
+	}
+	requested, err := call("OpenAccount", map[string]any{"productCode": "current_account", "partyId": "customer-1"}, true)
+	approval := str(requested, "approvalId")
+	if err != nil || approval == "" {
+		return errors.Join(err, errors.New("no approval id"))
+	}
+	devstack.Step("the maker cannot approve it; the checker does")
+	if _, err := call("Approve", map[string]any{"approvalId": approval}, true); err == nil {
+		return errors.New("the maker approved their own request")
+	}
+	token = checker
+	opened, err := call("Approve", map[string]any{"approvalId": approval}, true)
+	token = maker
 	account := str(opened, "accountId")
 	if err != nil || account == "" {
 		return errors.Join(err, errors.New("no account id"))

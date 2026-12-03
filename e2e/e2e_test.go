@@ -102,7 +102,8 @@ type env struct {
 	coreDB    string // Core's database
 	link      *link
 	core      *coreapp.App
-	c         corev1connect.CoreServiceClient     // as the maker
+	c         corev1connect.CoreServiceClient // as the maker
+	checker   corev1connect.CoreServiceClient
 	ledger    ledgerv1connect.LedgerServiceClient // straight to the Ledger, to check what Core did there
 	keys      int
 }
@@ -207,7 +208,7 @@ func newEnv(t *testing.T) *env {
 	}
 	e.setRole(devstack.Maker, e.tenant, "maker")
 	e.setRole(devstack.Checker, e.tenant, "checker")
-	e.c = e.as(devstack.Maker)
+	e.c, e.checker = e.as(devstack.Maker), e.as(devstack.Checker)
 	e.ledger = ledgerv1connect.NewLedgerServiceClient(tlsClient(t, dir, "test"), ledgerURL, withTenant(&e.tenant))
 	return e
 }
@@ -234,13 +235,48 @@ func codeOf[Req, Resp any](fn func(context.Context, *connect.Request[Req]) (*con
 	return connect.CodeOf(err)
 }
 
+// party owns the accounts of open.
+const party = "party-1"
+
+// open opens an active current account: the party is verified, the maker
+// asks, the checker approves.
 func (e *env) open() string {
 	e.t.Helper()
-	resp := call(e.t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount})
-	if resp.RejectionReason != "" || resp.AccountId == "" {
+	e.verify(party)
+	return e.approve(e.requestOpen(party)).AccountId
+}
+
+func (e *env) verify(partyID string) *corev1.SetPartyStatusResponse {
+	e.t.Helper()
+	return call(e.t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{
+		Meta: e.meta(), PartyId: partyID, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
+	})
+}
+
+// requestOpen is the maker's half of an opening; it returns the approval.
+func (e *env) requestOpen(partyID string) string {
+	e.t.Helper()
+	resp := call(e.t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, PartyId: partyID})
+	if resp.RejectionReason != "" || resp.ApprovalId == "" {
 		e.t.Fatalf("open account: %v", resp)
 	}
-	return resp.AccountId
+	return resp.ApprovalId
+}
+
+// decide is the checker approving; the approved command may be refused.
+func (e *env) decide(approvalID string) *corev1.ApproveResponse {
+	e.t.Helper()
+	return call(e.t, e.checker.Approve, &corev1.ApproveRequest{Meta: e.meta(), ApprovalId: approvalID})
+}
+
+// approve is decide for a command that must then be accepted.
+func (e *env) approve(approvalID string) *corev1.ApproveResponse {
+	e.t.Helper()
+	resp := e.decide(approvalID)
+	if approvalID == "" || resp.RejectionReason != "" || resp.AccountId == "" {
+		e.t.Fatalf("approve %q: %v", approvalID, resp)
+	}
+	return resp
 }
 
 func (e *env) post(typeCode, account, amount string) *corev1.PostTransactionRequest {

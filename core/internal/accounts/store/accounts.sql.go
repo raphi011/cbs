@@ -10,10 +10,24 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/money"
 )
+
+const activate = `-- name: Activate :execrows
+UPDATE accounts SET status = 'active' WHERE account_id = $1 AND status = 'pending'
+`
+
+func (q *Queries) Activate(ctx context.Context, accountID id.ID) (int64, error) {
+	result, err := q.db.Exec(ctx, activate, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const getAccount = `-- name: GetAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
+       a.block_debits, a.block_credits, a.credit_limit,
        l.ledger_account_id, l.asset_id, l.entity_id
 FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
@@ -26,6 +40,9 @@ type GetAccountRow struct {
 	ProductVersion  int32
 	Status          string
 	OpenedAt        pgtype.Timestamptz
+	BlockDebits     bool
+	BlockCredits    bool
+	CreditLimit     money.Amount
 	LedgerAccountID id.ID
 	AssetID         id.ID
 	EntityID        id.ID
@@ -40,6 +57,9 @@ func (q *Queries) GetAccount(ctx context.Context, accountID id.ID) (GetAccountRo
 		&i.ProductVersion,
 		&i.Status,
 		&i.OpenedAt,
+		&i.BlockDebits,
+		&i.BlockCredits,
+		&i.CreditLimit,
 		&i.LedgerAccountID,
 		&i.AssetID,
 		&i.EntityID,
@@ -124,6 +144,70 @@ func (q *Queries) InsertState(ctx context.Context, arg InsertStateParams) error 
 		arg.Actor,
 		arg.IdempotencyKey,
 		arg.ChangedAt,
+	)
+	return err
+}
+
+const lockAccount = `-- name: LockAccount :one
+SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
+       a.block_debits, a.block_credits, a.credit_limit,
+       l.ledger_account_id, l.asset_id, l.entity_id
+FROM accounts a
+JOIN account_ledger_accounts l USING (tenant_id, account_id)
+WHERE a.account_id = $1 AND l.role = 'main'
+FOR UPDATE OF a
+`
+
+type LockAccountRow struct {
+	AccountID       id.ID
+	ProductID       id.ID
+	ProductVersion  int32
+	Status          string
+	OpenedAt        pgtype.Timestamptz
+	BlockDebits     bool
+	BlockCredits    bool
+	CreditLimit     money.Amount
+	LedgerAccountID id.ID
+	AssetID         id.ID
+	EntityID        id.ID
+}
+
+func (q *Queries) LockAccount(ctx context.Context, accountID id.ID) (LockAccountRow, error) {
+	row := q.db.QueryRow(ctx, lockAccount, accountID)
+	var i LockAccountRow
+	err := row.Scan(
+		&i.AccountID,
+		&i.ProductID,
+		&i.ProductVersion,
+		&i.Status,
+		&i.OpenedAt,
+		&i.BlockDebits,
+		&i.BlockCredits,
+		&i.CreditLimit,
+		&i.LedgerAccountID,
+		&i.AssetID,
+		&i.EntityID,
+	)
+	return i, err
+}
+
+const setConstraints = `-- name: SetConstraints :exec
+UPDATE accounts SET block_debits = $2, block_credits = $3, credit_limit = $4 WHERE account_id = $1
+`
+
+type SetConstraintsParams struct {
+	AccountID    id.ID
+	BlockDebits  bool
+	BlockCredits bool
+	CreditLimit  money.Amount
+}
+
+func (q *Queries) SetConstraints(ctx context.Context, arg SetConstraintsParams) error {
+	_, err := q.db.Exec(ctx, setConstraints,
+		arg.AccountID,
+		arg.BlockDebits,
+		arg.BlockCredits,
+		arg.CreditLimit,
 	)
 	return err
 }

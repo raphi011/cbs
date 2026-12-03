@@ -53,12 +53,29 @@ func TestAuthorisation(t *testing.T) {
 		request        string
 		maker, checker bool
 	}
+	// Two approvals for the checker to decide on.
+	var pending [2]string
+	for i := range pending {
+		pending[i] = call(t, e.c.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: e.meta(), AccountId: account, Limit: "7"}).ApprovalId
+	}
+	on := `{"meta": {"idempotencyKey": "KEY"}, "accountId": "` + account + `"`
 	operations := map[string]operation{
-		"OpenAccount":      {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account"}`, true, false},
-		"PostTransaction":  {`{"meta": {"idempotencyKey": "KEY"}, "typeCode": "DEPOSIT", "accountId": "` + account + `", "amount": "5"}`, true, false},
-		"GetAccount":       {`{"accountId": "` + account + `"}`, true, true},
-		"GetBalance":       {`{"accountId": "` + account + `"}`, true, true},
-		"ListTransactions": {`{"accountId": "` + account + `"}`, true, true},
+		"OpenAccount":          {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "partyId": "p"}`, true, false},
+		"PostTransaction":      {on + `, "typeCode": "DEPOSIT", "amount": "5"}`, true, false},
+		"SetPartyStatus":       {`{"meta": {"idempotencyKey": "KEY"}, "partyId": "p", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
+		"BlockAccount":         {on + `, "debits": true}`, true, false},
+		"UnblockAccount":       {on + `, "debits": true}`, true, false},
+		"SetOverdraftLimit":    {on + `, "limit": "10"}`, true, false},
+		"PostManualAdjustment": {on + `, "direction": "DIRECTION_CREDIT", "amount": "1", "reasonCode": "r", "documentRef": "d"}`, true, false},
+		"SetPartyRole":         {on + `, "partyId": "q", "role": "PARTY_ROLE_SIGNATORY"}`, true, false},
+		"CloseAccount":         {on + `}`, true, false},
+		"CompleteClosure":      {on + `}`, true, false},
+		"Approve":              {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[0] + `"}`, false, true},
+		"Reject":               {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[1] + `"}`, false, true},
+		"GetAccount":           {`{"accountId": "` + account + `"}`, true, true},
+		"GetBalance":           {`{"accountId": "` + account + `"}`, true, true},
+		"ListTransactions":     {`{"accountId": "` + account + `"}`, true, true},
+		"ListApprovals":        {`{}`, true, true},
 	}
 	methods := corev1.File_cbs_core_v1_core_proto.Services().ByName("CoreService").Methods()
 	if methods.Len() != len(operations) {
@@ -115,10 +132,20 @@ func TestAuthorisation(t *testing.T) {
 		}
 	}
 
-	// Only the maker's two commands were executed, and under their subject.
-	type command struct{ Type, Actor string }
-	got := query[command](e, "SELECT command_type, actor FROM command_log ORDER BY command_type")
-	want := []command{{"OpenAccount", maker}, {"OpenAccount", maker}, {"PostTransaction", maker}}
+	// Each command was executed once, by the one who may send it, under their
+	// subject; open, the two limit requests above and the matrix account for
+	// the counts.
+	_, checker := signIn(t, devstack.Checker)
+	type command struct {
+		Type, Actor string
+		N           int64
+	}
+	got := query[command](e, "SELECT command_type, actor, count(*) FROM command_log GROUP BY 1, 2 ORDER BY 1, 2")
+	want := []command{
+		{"Approve", checker, 2}, {"BlockAccount", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
+		{"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
+		{"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
+	}
 	if len(got) != len(want) {
 		t.Fatalf("command log: %v, want %v", got, want)
 	}
@@ -144,6 +171,9 @@ func TestReadAudit(t *testing.T) {
 	call(t, e.c.GetAccount, &corev1.GetAccountRequest{AccountId: account})
 	call(t, asChecker.GetBalance, &corev1.GetBalanceRequest{AccountId: account})
 	call(t, asChecker.ListTransactions, &corev1.ListTransactionsRequest{AccountId: account})
+	// The list of approvals shows the account of a request.
+	e.limit(account, "5")
+	call(t, asChecker.ListApprovals, &corev1.ListApprovalsRequest{})
 	if code := codeOf(e.c.GetAccount, &corev1.GetAccountRequest{AccountId: e.tenant.String()}); code == 0 {
 		t.Error("an account that does not exist was found")
 	}
@@ -153,7 +183,7 @@ func TestReadAudit(t *testing.T) {
 
 	type read struct{ Subject, Operation, Account string }
 	got := query[read](e, "SELECT subject, operation, account_id::text FROM read_audit ORDER BY operation")
-	want := []read{{maker, "GetAccount", account}, {checker, "GetBalance", account}, {checker, "ListTransactions", account}}
+	want := []read{{maker, "GetAccount", account}, {checker, "GetBalance", account}, {checker, "ListApprovals", account}, {checker, "ListTransactions", account}}
 	if len(got) != len(want) {
 		t.Fatalf("read audit: %v, want %v", got, want)
 	}

@@ -38,7 +38,9 @@ const (
 	Checker  = "checker@example.com"
 	Outsider = "outsider@example.com" // can sign in, has no role in Core
 	Demo     = "demo@example.com"     // the maker of `make demo-core`
-	Password = "password"
+	// The checker of `make demo-core`.
+	DemoChecker = "demo-checker@example.com"
+	Password    = "password"
 )
 
 // Token signs a dev user in at Dex without a browser (the password grant)
@@ -198,7 +200,7 @@ func Start(staff map[string]string) (s *Stack, err error) {
 	s.env = append(s.env, "LEDGER_FIELD_KEYS=demo:"+randomHex(),
 		"LEDGER_TLS_CA="+ledgerTLS.CA, "LEDGER_TLS_CERT="+ledgerTLS.Cert, "LEDGER_TLS_KEY="+ledgerTLS.Key,
 		// What Core calls, and nothing else.
-		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,CreateEntity,OpenAccount,PostTransaction,GetBalances,ListPostings",
+		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings",
 		"CORE_LEDGER_URL=https://"+ledgerAddr,
 		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key,
 		"CORE_OIDC_ISSUER="+Issuer, "CORE_OIDC_AUDIENCE="+ClientID, "CONSOLE_OIDC_CLIENT_SECRET="+ClientSecret)

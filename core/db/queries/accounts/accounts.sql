@@ -15,10 +15,26 @@ WHERE h.account_id = sqlc.arg(account_id);
 
 -- name: GetAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
+       a.block_debits, a.block_credits, a.credit_limit,
        l.ledger_account_id, l.asset_id, l.entity_id
 FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
 WHERE a.account_id = $1 AND l.role = 'main';
 
+-- name: LockAccount :one
+SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
+       a.block_debits, a.block_credits, a.credit_limit,
+       l.ledger_account_id, l.asset_id, l.entity_id
+FROM accounts a
+JOIN account_ledger_accounts l USING (tenant_id, account_id)
+WHERE a.account_id = $1 AND l.role = 'main'
+FOR UPDATE OF a;
+
 -- name: SetStatus :exec
 UPDATE accounts SET status = $2 WHERE account_id = $1;
+
+-- name: SetConstraints :exec
+UPDATE accounts SET block_debits = $2, block_credits = $3, credit_limit = $4 WHERE account_id = $1;
+
+-- name: Activate :execrows
+UPDATE accounts SET status = 'active' WHERE account_id = $1 AND status = 'pending';

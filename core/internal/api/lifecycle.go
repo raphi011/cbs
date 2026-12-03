@@ -1,0 +1,668 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/core/internal/accounts"
+	"github.com/raphi011/cbs/core/internal/approvals"
+	"github.com/raphi011/cbs/core/internal/authz"
+	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/parties"
+	"github.com/raphi011/cbs/core/internal/postingrules"
+	"github.com/raphi011/cbs/core/internal/products"
+	"github.com/raphi011/cbs/core/internal/readaudit"
+	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/money"
+)
+
+var (
+	// constraintKinds are the commands whose Ledger call replaces the
+	// account's constraints.
+	constraintKinds = []string{"BlockAccount", "UnblockAccount", "SetOverdraftLimit", "CloseAccount"}
+	// adjustmentCodes are all the Ledger takes on an account that is closing.
+	adjustmentCodes = []string{postingrules.AdjustmentCredit, postingrules.AdjustmentDebit}
+
+	partyRoles = map[corev1.PartyRole]string{
+		corev1.PartyRole_PARTY_ROLE_OWNER: parties.Owner, corev1.PartyRole_PARTY_ROLE_JOINT_HOLDER: parties.JointHolder,
+		corev1.PartyRole_PARTY_ROLE_SIGNATORY: parties.Signatory, corev1.PartyRole_PARTY_ROLE_BENEFICIARY: parties.Beneficiary,
+	}
+)
+
+// text checks a free-text field: 1 to 255 bytes.
+func text(field, s string) error {
+	if s == "" || len(s) > maxKeyLen {
+		return invalid("%s: must have 1 to %d bytes", field, maxKeyLen)
+	}
+	return nil
+}
+
+// describe names a pending command and the account it is on, if it is on one.
+func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
+	switch c := cmd.GetCommand().(type) {
+	case *corev1.PendingCommand_OpenAccount:
+		return "OpenAccount", ""
+	case *corev1.PendingCommand_UnblockAccount:
+		return "UnblockAccount", c.UnblockAccount.GetAccountId()
+	case *corev1.PendingCommand_SetOverdraftLimit:
+		return "SetOverdraftLimit", c.SetOverdraftLimit.GetAccountId()
+	case *corev1.PendingCommand_PostManualAdjustment:
+		return "PostManualAdjustment", c.PostManualAdjustment.GetAccountId()
+	case *corev1.PendingCommand_SetPartyRole:
+		return "SetPartyRole", c.SetPartyRole.GetAccountId()
+	case *corev1.PendingCommand_CloseAccount:
+		return "CloseAccount", c.CloseAccount.GetAccountId()
+	}
+	return "", ""
+}
+
+// check says why a command that needs a checker cannot run as things are,
+// and returns the account it is on. It runs when the maker asks and again,
+// with the account's row locked, when the checker approves.
+func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool) (a accounts.Account, rejection string, err error) {
+	commandType, accountText := describe(cmd)
+	if commandType == "OpenAccount" {
+		_, err := products.Latest(ctx, tx, cmd.GetOpenAccount().GetProductCode())
+		if errors.Is(err, products.ErrNotFound) {
+			return a, "product_not_found", nil
+		}
+		return a, "", err
+	}
+	accountID, err := id.Parse(accountText)
+	if err != nil {
+		return a, "", err
+	}
+	get := accounts.Get
+	if lock {
+		get = accounts.Lock
+	}
+	a, err = get(ctx, tx, accountID)
+	switch {
+	case errors.Is(err, accounts.ErrNotFound):
+		return a, "account_not_found", nil
+	case err != nil:
+		return a, "", err
+	}
+	switch commandType {
+	case "PostManualAdjustment":
+		if a.Status != accounts.StatusActive && a.Status != accounts.StatusClosing {
+			return a, "account_not_active", nil
+		}
+	case "CloseAccount":
+		if a.Status != accounts.StatusActive && a.Status != accounts.StatusPending {
+			return a, "account_not_active", nil
+		}
+	default:
+		if a.Status == accounts.StatusClosed {
+			return a, "account_closed", nil
+		}
+	}
+	if c := cmd.GetSetPartyRole(); c != nil {
+		roles, err := parties.Roles(ctx, tx, a.AccountID)
+		if err != nil {
+			return a, "", err
+		}
+		owners, had := 0, ""
+		for _, r := range roles {
+			if r.Role == parties.Owner {
+				owners++
+			}
+			if r.PartyID == c.GetPartyId() {
+				had = r.Role
+			}
+		}
+		switch {
+		case c.GetRemove() && had == "":
+			return a, "party_role_not_found", nil
+		case had == parties.Owner && owners == 1 && partyRoles[c.GetRole()] != parties.Owner:
+			return a, "last_owner", nil
+		}
+	}
+	return a, "", nil
+}
+
+// request records a command that needs a checker as an approval, unless it
+// cannot run as things are. accountID is the account it names, if any.
+func (s *Service) request(
+	ctx context.Context, req connect.AnyRequest, meta *corev1.CommandMeta, hash []byte, resp proto.Message,
+	accountID *id.ID, cmd *corev1.PendingCommand, answer func(rejection, approvalID string),
+) error {
+	commandType, _ := describe(cmd)
+	return s.run(ctx, req.Header(), meta, commandType, hash, resp,
+		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
+			_, rejection, err := check(ctx, tx, cmd, false)
+			if err != nil || rejection != "" {
+				answer(rejection, "")
+				return prepared{accountID: accountID, rejection: rejection}, err
+			}
+			request, err := proto.Marshal(cmd)
+			if err != nil {
+				return prepared{}, err
+			}
+			approvalID := id.New(s.clock)
+			answer("", approvalID.String())
+			return prepared{accountID: accountID}, approvals.Insert(ctx, tx, approvals.New{
+				TenantID: tenantID, ApprovalID: approvalID, CommandType: commandType, Request: request, AccountID: accountID,
+				Maker: authz.From(ctx).Subject, IdempotencyKey: meta.GetIdempotencyKey(),
+				RequestedAt: pgtype.Timestamptz{Time: s.clock.Now(), Valid: true},
+			})
+		})
+}
+
+func (s *Service) OpenAccount(ctx context.Context, req *connect.Request[corev1.OpenAccountRequest]) (*connect.Response[corev1.OpenAccountResponse], error) {
+	m := req.Msg
+	if m.GetProductCode() == "" {
+		return nil, invalid("product_code: must be set")
+	}
+	if err := text("party_id", m.GetPartyId()); err != nil {
+		return nil, err
+	}
+	resp := &corev1.OpenAccountResponse{}
+	err := s.request(ctx, req, m.GetMeta(), commandlog.Hash("OpenAccount", m.GetProductCode(), m.GetPartyId()), resp, nil,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_OpenAccount{OpenAccount: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) UnblockAccount(ctx context.Context, req *connect.Request[corev1.UnblockAccountRequest]) (*connect.Response[corev1.UnblockAccountResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	if !m.GetDebits() && !m.GetCredits() {
+		return nil, invalid("debits or credits must be true")
+	}
+	resp := &corev1.UnblockAccountResponse{}
+	hash := commandlog.Hash("UnblockAccount", accountID.String(), strconv.FormatBool(m.GetDebits()), strconv.FormatBool(m.GetCredits()))
+	err = s.request(ctx, req, m.GetMeta(), hash, resp, &accountID,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_UnblockAccount{UnblockAccount: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) SetOverdraftLimit(ctx context.Context, req *connect.Request[corev1.SetOverdraftLimitRequest]) (*connect.Response[corev1.SetOverdraftLimitResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	if limit, err := money.Parse(m.GetLimit()); err != nil || limit.Sign() < 0 {
+		return nil, invalid("limit: must be an integer in canonical form, not negative")
+	}
+	resp := &corev1.SetOverdraftLimitResponse{}
+	err = s.request(ctx, req, m.GetMeta(), commandlog.Hash("SetOverdraftLimit", accountID.String(), m.GetLimit()), resp, &accountID,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_SetOverdraftLimit{SetOverdraftLimit: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) PostManualAdjustment(ctx context.Context, req *connect.Request[corev1.PostManualAdjustmentRequest]) (*connect.Response[corev1.PostManualAdjustmentResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	if d := m.GetDirection(); d != corev1.Direction_DIRECTION_DEBIT && d != corev1.Direction_DIRECTION_CREDIT {
+		return nil, invalid("direction: must be debit or credit")
+	}
+	if amount, err := money.Parse(m.GetAmount()); err != nil || amount.Sign() <= 0 {
+		return nil, invalid("amount: must be an integer greater than 0 in canonical form")
+	}
+	if err := text("reason_code", m.GetReasonCode()); err != nil {
+		return nil, err
+	}
+	if err := text("document_ref", m.GetDocumentRef()); err != nil {
+		return nil, err
+	}
+	resp := &corev1.PostManualAdjustmentResponse{}
+	hash := commandlog.Hash("PostManualAdjustment", accountID.String(), m.GetDirection().String(), m.GetAmount(), m.GetReasonCode(), m.GetDocumentRef())
+	err = s.request(ctx, req, m.GetMeta(), hash, resp, &accountID,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_PostManualAdjustment{PostManualAdjustment: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) SetPartyRole(ctx context.Context, req *connect.Request[corev1.SetPartyRoleRequest]) (*connect.Response[corev1.SetPartyRoleResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	if err := text("party_id", m.GetPartyId()); err != nil {
+		return nil, err
+	}
+	if _, known := partyRoles[m.GetRole()]; known == m.GetRemove() {
+		return nil, invalid("either role is set or remove is true")
+	}
+	resp := &corev1.SetPartyRoleResponse{}
+	hash := commandlog.Hash("SetPartyRole", accountID.String(), m.GetPartyId(), m.GetRole().String(), strconv.FormatBool(m.GetRemove()))
+	err = s.request(ctx, req, m.GetMeta(), hash, resp, &accountID,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_SetPartyRole{SetPartyRole: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) CloseAccount(ctx context.Context, req *connect.Request[corev1.CloseAccountRequest]) (*connect.Response[corev1.CloseAccountResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &corev1.CloseAccountResponse{}
+	err = s.request(ctx, req, m.GetMeta(), commandlog.Hash("CloseAccount", accountID.String()), resp, &accountID,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_CloseAccount{CloseAccount: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// decide records the caller's decision on a pending approval. The caller
+// must not be its maker, whatever role they have today.
+func (s *Service) decide(ctx context.Context, tx pgx.Tx, approvalID id.ID, status, key string) (a approvals.Approval, rejection string, err error) {
+	a, found, err := approvals.Lock(ctx, tx, approvalID)
+	caller := authz.From(ctx).Subject
+	switch {
+	case err != nil:
+		return a, "", err
+	case !found:
+		return a, "approval_not_found", nil
+	case a.Status != approvals.Pending:
+		return a, "approval_not_pending", nil
+	case a.Maker == caller:
+		return a, "own_request", nil
+	}
+	return a, "", approvals.Decide(ctx, tx, approvalID, status, caller, key, s.clock.Now())
+}
+
+func (s *Service) Approve(ctx context.Context, req *connect.Request[corev1.ApproveRequest]) (*connect.Response[corev1.ApproveResponse], error) {
+	m := req.Msg
+	approvalID, err := parseID("approval_id", m.GetApprovalId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &corev1.ApproveResponse{}
+	err = s.run(ctx, req.Header(), m.GetMeta(), "Approve", commandlog.Hash("Approve", approvalID.String()), resp,
+		func(tx pgx.Tx, tenantID id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
+			a, rejection, err := s.decide(ctx, tx, approvalID, approvals.Approved, m.GetMeta().GetIdempotencyKey())
+			if err != nil || rejection != "" {
+				resp.RejectionReason = rejection
+				return prepared{accountID: a.AccountID, rejection: rejection}, err
+			}
+			var cmd corev1.PendingCommand
+			if err := proto.Unmarshal(a.Request, &cmd); err != nil {
+				return prepared{}, err
+			}
+			p, err := s.execute(ctx, tx, tenantID, &cmd, ledgerMeta, m.GetMeta().GetIdempotencyKey())
+			// For a command that ends here. Otherwise the answer of the
+			// Ledger makes the response.
+			resp.RejectionReason = p.rejection
+			if p.accountID != nil {
+				resp.AccountId = p.accountID.String()
+			}
+			return p, err
+		})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) Reject(ctx context.Context, req *connect.Request[corev1.RejectRequest]) (*connect.Response[corev1.RejectResponse], error) {
+	m := req.Msg
+	approvalID, err := parseID("approval_id", m.GetApprovalId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &corev1.RejectResponse{}
+	err = s.run(ctx, req.Header(), m.GetMeta(), "Reject", commandlog.Hash("Reject", approvalID.String()), resp,
+		func(tx pgx.Tx, _ id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
+			a, rejection, err := s.decide(ctx, tx, approvalID, approvals.Rejected, m.GetMeta().GetIdempotencyKey())
+			resp.RejectionReason = rejection
+			return prepared{accountID: a.AccountID, rejection: rejection}, err
+		})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// execute runs an approved command: what its handler would have done if it
+// needed no checker. key is the idempotency key of the approval.
+func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *corev1.PendingCommand, ledgerMeta *ledgerv1.CommandMeta, key string) (prepared, error) {
+	a, rejection, err := check(ctx, tx, cmd, true)
+	p := prepared{rejection: rejection}
+	if !a.AccountID.IsZero() {
+		p.accountID = &a.AccountID
+	}
+	if err != nil || rejection != "" {
+		return p, err
+	}
+	p.executes, _ = describe(cmd)
+	actor := authz.From(ctx).Subject
+	switch c := cmd.GetCommand().(type) {
+	case *corev1.PendingCommand_OpenAccount:
+		product, err := products.Latest(ctx, tx, c.OpenAccount.GetProductCode())
+		if err != nil {
+			return p, err
+		}
+		accountID := id.New(s.clock)
+		if err := accounts.Begin(ctx, tx, tenantID, accountID, product.ProductID, product.Version, actor, key, s.clock.Now()); err != nil {
+			return p, err
+		}
+		if err := parties.Ensure(ctx, tx, tenantID, c.OpenAccount.GetPartyId()); err != nil {
+			return p, err
+		}
+		p.accountID = &accountID
+		p.ledgerRequest = &ledgerv1.OpenAccountRequest{
+			Meta: ledgerMeta, EntityId: product.EntityID.String(), AssetId: product.AssetID.String(), Checked: true,
+		}
+		return p, parties.SetRole(ctx, tx, tenantID, accountID, c.OpenAccount.GetPartyId(), parties.Owner)
+	case *corev1.PendingCommand_UnblockAccount:
+		a.BlockDebits = a.BlockDebits && !c.UnblockAccount.GetDebits()
+		a.BlockCredits = a.BlockCredits && !c.UnblockAccount.GetCredits()
+		return constrain(ctx, tx, a, p.executes, ledgerMeta)
+	case *corev1.PendingCommand_SetOverdraftLimit:
+		if a.CreditLimit, err = money.Parse(c.SetOverdraftLimit.GetLimit()); err != nil {
+			return p, err
+		}
+		return constrain(ctx, tx, a, p.executes, ledgerMeta)
+	case *corev1.PendingCommand_CloseAccount:
+		a.Status = accounts.StatusClosing
+		return constrain(ctx, tx, a, p.executes, ledgerMeta)
+	case *corev1.PendingCommand_PostManualAdjustment:
+		typeCode := postingrules.AdjustmentCredit
+		if c.PostManualAdjustment.GetDirection() == corev1.Direction_DIRECTION_DEBIT {
+			typeCode = postingrules.AdjustmentDebit
+		}
+		posted, err := posting(ctx, tx, a, typeCode, c.PostManualAdjustment.GetAmount(), "", ledgerMeta)
+		posted.accountID, posted.executes = p.accountID, p.executes
+		return posted, err
+	case *corev1.PendingCommand_SetPartyRole:
+		// Core's own data: no Ledger call, the command ends here.
+		if c.SetPartyRole.GetRemove() {
+			return p, parties.RemoveRole(ctx, tx, a.AccountID, c.SetPartyRole.GetPartyId())
+		}
+		if err := parties.Ensure(ctx, tx, tenantID, c.SetPartyRole.GetPartyId()); err != nil {
+			return p, err
+		}
+		return p, parties.SetRole(ctx, tx, tenantID, a.AccountID, c.SetPartyRole.GetPartyId(), partyRoles[c.SetPartyRole.GetRole()])
+	}
+	return p, fmt.Errorf("pending command %T cannot be executed", cmd.GetCommand())
+}
+
+// constrain builds the Ledger request that gives the account's main ledger
+// account the constraints of a: all of them, because the Ledger replaces
+// them at once. a is the locked row with one change made to it. While an
+// earlier change of the account has not been answered, a second one could
+// overtake it, so it is refused and can be repeated.
+func constrain(ctx context.Context, tx pgx.Tx, a accounts.Account, executes string, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
+	if busy, err := intents.PendingOn(ctx, tx, a.AccountID, constraintKinds); err != nil {
+		return prepared{}, err
+	} else if busy {
+		return prepared{}, connect.NewError(connect.CodeAborted,
+			errors.New("an earlier change of this account's constraints is not completed yet; repeat the command"))
+	}
+	req := &ledgerv1.SetAccountConstraintsRequest{
+		Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(),
+		BlockDebits: a.BlockDebits, BlockCredits: a.BlockCredits, CreditLimit: a.CreditLimit.String(),
+	}
+	if a.Status == accounts.StatusClosing {
+		req.TypeCodeAllowlist = &ledgerv1.TypeCodeAllowlist{TypeCodes: adjustmentCodes}
+	}
+	return prepared{accountID: &a.AccountID, executes: executes, ledgerRequest: req}, nil
+}
+
+func (s *Service) BlockAccount(ctx context.Context, req *connect.Request[corev1.BlockAccountRequest]) (*connect.Response[corev1.BlockAccountResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	if !m.GetDebits() && !m.GetCredits() {
+		return nil, invalid("debits or credits must be true")
+	}
+	resp := &corev1.BlockAccountResponse{}
+	hash := commandlog.Hash("BlockAccount", accountID.String(), strconv.FormatBool(m.GetDebits()), strconv.FormatBool(m.GetCredits()))
+	err = s.run(ctx, req.Header(), m.GetMeta(), "BlockAccount", hash, resp,
+		func(tx pgx.Tx, _ id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
+			a, err := accounts.Lock(ctx, tx, accountID)
+			switch {
+			case errors.Is(err, accounts.ErrNotFound):
+				resp.RejectionReason = "account_not_found"
+			case err != nil:
+				return prepared{}, err
+			case a.Status == accounts.StatusClosed:
+				resp.RejectionReason = "account_closed"
+			}
+			if resp.RejectionReason != "" {
+				return prepared{accountID: &accountID, rejection: resp.RejectionReason}, nil
+			}
+			a.BlockDebits, a.BlockCredits = a.BlockDebits || m.GetDebits(), a.BlockCredits || m.GetCredits()
+			return constrain(ctx, tx, a, "BlockAccount", ledgerMeta)
+		})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// applyConstraints records the constraints the Ledger accepted, and for a
+// closure the account's new status.
+func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
+	rejection := answer.(*ledgerv1.SetAccountConstraintsResponse).GetRejectionReason()
+	if rejection == "" {
+		var sent ledgerv1.SetAccountConstraintsRequest
+		if err := proto.Unmarshal(in.LedgerRequest, &sent); err != nil {
+			return nil, "", err
+		}
+		limit, err := money.Parse(sent.GetCreditLimit())
+		if err != nil {
+			return nil, "", fmt.Errorf("intent %s: %w", in.IntentID, err)
+		}
+		if err := accounts.SetConstraints(ctx, tx, *in.AccountID, sent.GetBlockDebits(), sent.GetBlockCredits(), limit); err != nil {
+			return nil, "", err
+		}
+		if in.Executes == "CloseAccount" {
+			err := accounts.SetStatus(ctx, tx, in.TenantID, *in.AccountID, accounts.StatusClosing, in.Actor, in.IdempotencyKey, s.clock.Now())
+			if err != nil {
+				return nil, "", err
+			}
+		}
+	}
+	if in.CommandType == "BlockAccount" {
+		return &corev1.BlockAccountResponse{RejectionReason: rejection}, rejection, nil
+	}
+	return &corev1.ApproveResponse{RejectionReason: rejection, AccountId: in.AccountID.String()}, rejection, nil
+}
+
+// applyOpenAccount records the ledger account of an approved opening. The
+// account is active if its owner is verified, and pending until then. The
+// owner's row is locked, so SetPartyStatus runs before this or finds the
+// pending account.
+func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
+	var sent ledgerv1.OpenAccountRequest
+	if err := proto.Unmarshal(in.LedgerRequest, &sent); err != nil {
+		return nil, "", err
+	}
+	var ids [3]id.ID
+	for i, text := range []string{answer.(*ledgerv1.OpenAccountResponse).GetAccountId(), sent.GetAssetId(), sent.GetEntityId()} {
+		var err error
+		if ids[i], err = id.Parse(text); err != nil {
+			return nil, "", fmt.Errorf("intent %s: %w", in.IntentID, err)
+		}
+	}
+	roles, err := parties.Roles(ctx, tx, *in.AccountID)
+	if err != nil || len(roles) != 1 {
+		return nil, "", fmt.Errorf("intent %s: the account being opened has %d parties, want its owner: %w", in.IntentID, len(roles), err)
+	}
+	partyStatus, err := parties.LockStatus(ctx, tx, roles[0].PartyID)
+	if err != nil {
+		return nil, "", err
+	}
+	status := accounts.StatusPending
+	if partyStatus == parties.Verified {
+		status = accounts.StatusActive
+	}
+	err = accounts.Opened(ctx, tx, in.TenantID, *in.AccountID, ids[0], ids[1], ids[2], status, in.Actor, in.IdempotencyKey, s.clock.Now())
+	return &corev1.ApproveResponse{AccountId: in.AccountID.String()}, "", err
+}
+
+func applyManualAdjustment(_ context.Context, _ *Service, _ pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
+	a := answer.(*ledgerv1.PostTransactionResponse)
+	return &corev1.ApproveResponse{
+		RejectionReason: a.GetRejectionReason(), AccountId: in.AccountID.String(), TransactionId: a.GetTransactionId(),
+	}, a.GetRejectionReason(), nil
+}
+
+func (s *Service) SetPartyStatus(ctx context.Context, req *connect.Request[corev1.SetPartyStatusRequest]) (*connect.Response[corev1.SetPartyStatusResponse], error) {
+	m := req.Msg
+	if err := text("party_id", m.GetPartyId()); err != nil {
+		return nil, err
+	}
+	status, ok := map[corev1.PartyStatus]string{
+		corev1.PartyStatus_PARTY_STATUS_UNVERIFIED: parties.Unverified, corev1.PartyStatus_PARTY_STATUS_VERIFIED: parties.Verified,
+	}[m.GetStatus()]
+	if !ok {
+		return nil, invalid("status: must be unverified or verified")
+	}
+	resp := &corev1.SetPartyStatusResponse{}
+	err := s.run(ctx, req.Header(), m.GetMeta(), "SetPartyStatus", commandlog.Hash("SetPartyStatus", m.GetPartyId(), status), resp,
+		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
+			if err := parties.SetStatus(ctx, tx, tenantID, m.GetPartyId(), status); err != nil || status != parties.Verified {
+				return prepared{}, err
+			}
+			// The accounts that waited for this.
+			owned, err := parties.OwnedAccounts(ctx, tx, m.GetPartyId())
+			if err != nil {
+				return prepared{}, err
+			}
+			for _, accountID := range owned {
+				activated, err := accounts.Activate(ctx, tx, tenantID, accountID, authz.From(ctx).Subject, m.GetMeta().GetIdempotencyKey(), s.clock.Now())
+				if err != nil {
+					return prepared{}, err
+				}
+				if activated {
+					resp.ActivatedAccountIds = append(resp.ActivatedAccountIds, accountID.String())
+				}
+			}
+			return prepared{}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// CompleteClosure asks the Ledger to close the ledger account. The Ledger
+// decides whether the closure has reached its end: a zero balance and no
+// open hold.
+func (s *Service) CompleteClosure(ctx context.Context, req *connect.Request[corev1.CompleteClosureRequest]) (*connect.Response[corev1.CompleteClosureResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &corev1.CompleteClosureResponse{}
+	err = s.run(ctx, req.Header(), m.GetMeta(), "CompleteClosure", commandlog.Hash("CompleteClosure", accountID.String()), resp,
+		func(tx pgx.Tx, _ id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
+			a, err := accounts.Get(ctx, tx, accountID)
+			switch {
+			case errors.Is(err, accounts.ErrNotFound):
+				resp.RejectionReason = "account_not_found"
+			case err != nil:
+				return prepared{}, err
+			case a.Status != accounts.StatusClosing:
+				resp.RejectionReason = "account_not_closing"
+			}
+			return prepared{accountID: &accountID, rejection: resp.RejectionReason, ledgerRequest: &ledgerv1.CloseAccountRequest{
+				Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(),
+			}}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func applyCompleteClosure(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
+	rejection := answer.(*ledgerv1.CloseAccountResponse).GetRejectionReason()
+	if rejection != "" {
+		return &corev1.CompleteClosureResponse{RejectionReason: rejection}, rejection, nil
+	}
+	err := accounts.SetStatus(ctx, tx, in.TenantID, *in.AccountID, accounts.StatusClosed, in.Actor, in.IdempotencyKey, s.clock.Now())
+	return &corev1.CompleteClosureResponse{}, "", err
+}
+
+// ListApprovals shows the approvals of one status. Each one that names an
+// account is a read of that account.
+func (s *Service) ListApprovals(ctx context.Context, req *connect.Request[corev1.ListApprovalsRequest]) (*connect.Response[corev1.ListApprovalsResponse], error) {
+	status := req.Msg.GetStatus()
+	switch status {
+	case "":
+		status = approvals.Pending
+	case approvals.Pending, approvals.Approved, approvals.Rejected:
+	default:
+		return nil, invalid("status: must be pending, approved or rejected")
+	}
+	out := &corev1.ListApprovalsResponse{}
+	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
+		list, err := approvals.List(ctx, tx, status, 100)
+		if err != nil {
+			return err
+		}
+		for _, a := range list {
+			item := &corev1.Approval{
+				ApprovalId: a.ApprovalID.String(), CommandType: a.CommandType, Status: a.Status, Maker: a.Maker,
+				RequestedAt: timestamppb.New(a.RequestedAt.Time), Command: &corev1.PendingCommand{},
+			}
+			if err := proto.Unmarshal(a.Request, item.Command); err != nil {
+				return err
+			}
+			if a.Checker != nil {
+				item.Checker, item.DecidedAt = *a.Checker, timestamppb.New(a.DecidedAt.Time)
+			}
+			if a.AccountID != nil {
+				item.AccountId = a.AccountID.String()
+				err := readaudit.Record(ctx, tx, tenantID, id.New(s.clock), s.clock.Now(), authz.From(ctx).Subject, "ListApprovals", *a.AccountID)
+				if err != nil {
+					return err
+				}
+			}
+			out.Approvals = append(out.Approvals, item)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(out), nil
+}

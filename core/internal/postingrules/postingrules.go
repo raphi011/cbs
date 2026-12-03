@@ -15,6 +15,11 @@ import (
 const (
 	Debit  = "D"
 	Credit = "C"
+
+	// The type codes of a manual adjustment. Only a command with a checker
+	// books them.
+	AdjustmentCredit = "ADJUSTMENT_CREDIT"
+	AdjustmentDebit  = "ADJUSTMENT_DEBIT"
 )
 
 var ErrNotFound = errors.New("postingrules: no rule for the type code")

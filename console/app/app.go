@@ -109,6 +109,12 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		a.showAccount(w, r, http.StatusOK, postForm{})
 	}))
 	mux.HandleFunc("POST /accounts/{id}", a.session(a.post))
+	mux.HandleFunc("POST /accounts/{id}/{action}", a.session(a.act))
+	mux.HandleFunc("POST /parties", a.session(a.partyStatus))
+	mux.HandleFunc("GET /approvals", a.session(func(w http.ResponseWriter, r *http.Request) {
+		a.showApprovals(w, r, http.StatusOK, decision{})
+	}))
+	mux.HandleFunc("POST /approvals/{id}", a.session(a.decide))
 	// A page of another site must not post a form here.
 	a.server = &http.Server{Handler: http.NewCrossOriginProtection().Handler(mux), ReadHeaderTimeout: 10 * time.Second}
 	return a, nil
@@ -277,6 +283,9 @@ func problem(ctx context.Context, err error) (int, string) {
 		return http.StatusUnauthorized, "Core does not accept this session. Sign out and sign in again."
 	case connect.CodeAlreadyExists:
 		return http.StatusConflict, "This form was sent before with other values. Check the postings before trying again."
+	case connect.CodeAborted:
+		// Nothing was recorded: sending it again is a new command.
+		return http.StatusConflict, "Not done: " + e.Message() + "."
 	}
 	slog.ErrorContext(ctx, "core call", "error", err)
 	return http.StatusBadGateway, "Core did not answer. A form can be sent again: it is executed once."
@@ -292,7 +301,7 @@ func formKey(r *http.Request, status int) string {
 }
 
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
-	render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), ""))
+	render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), "", false))
 }
 
 func (a *App) find(w http.ResponseWriter, r *http.Request) {
@@ -304,28 +313,76 @@ func (a *App) find(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/accounts/"+url.PathEscape(accountID), http.StatusSeeOther)
 }
 
+// send calls a command of Core and returns what every command's answer
+// has: the rejection, and for one that needs a checker the approval.
+func send[Req, Resp any](ctx context.Context, command func(context.Context, *connect.Request[Req]) (*connect.Response[Resp], error), req *Req) (rejection, approvalID string, err error) {
+	resp, err := command(ctx, connect.NewRequest(req))
+	if err != nil {
+		return "", "", err
+	}
+	if m, ok := any(resp.Msg).(interface{ GetRejectionReason() string }); ok {
+		rejection = m.GetRejectionReason()
+	}
+	if m, ok := any(resp.Msg).(interface{ GetApprovalId() string }); ok {
+		approvalID = m.GetApprovalId()
+	}
+	return rejection, approvalID, nil
+}
+
+// open asks for an account; it exists once a checker approves.
 func (a *App) open(w http.ResponseWriter, r *http.Request) {
-	resp, err := a.core.OpenAccount(r.Context(), connect.NewRequest(&corev1.OpenAccountRequest{Meta: meta(r), ProductCode: productCurrentAccount}))
+	rejection, _, err := send(r.Context(), a.core.OpenAccount, &corev1.OpenAccountRequest{
+		Meta: meta(r), ProductCode: productCurrentAccount, PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
+	})
 	switch {
 	case err != nil:
 		status, text := problem(r.Context(), err)
-		render(w, r, status, home(signedIn(r.Context()).email, formKey(r, status), text))
-	case resp.Msg.RejectionReason != "":
-		render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), "Not opened: "+resp.Msg.RejectionReason))
+		render(w, r, status, home(signedIn(r.Context()).email, formKey(r, status), text, true))
+	case rejection != "":
+		render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), "Not opened: "+rejection, true))
 	default:
-		http.Redirect(w, r, "/accounts/"+resp.Msg.AccountId, http.StatusSeeOther)
+		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
 	}
 }
 
-// postForm is the state of the posting form on the account page.
+func (a *App) partyStatus(w http.ResponseWriter, r *http.Request) {
+	partyID := strings.TrimSpace(r.PostFormValue("party_id"))
+	status := corev1.PartyStatus_PARTY_STATUS_UNVERIFIED
+	if r.PostFormValue("status") == "verified" {
+		status = corev1.PartyStatus_PARTY_STATUS_VERIFIED
+	}
+	resp, err := a.core.SetPartyStatus(r.Context(), connect.NewRequest(&corev1.SetPartyStatusRequest{Meta: meta(r), PartyId: partyID, Status: status}))
+	if err != nil {
+		status, text := problem(r.Context(), err)
+		render(w, r, status, home(signedIn(r.Context()).email, newKey(), text, true))
+		return
+	}
+	text := "Party " + partyID + " is " + r.PostFormValue("status") + "."
+	if n := len(resp.Msg.ActivatedAccountIds); n > 0 {
+		text += " Activated: " + strings.Join(resp.Msg.ActivatedAccountIds, ", ") + "."
+	}
+	render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), text, false))
+}
+
+// postForm is the state of the forms on the account page.
 type postForm struct {
-	Key, TypeCode, Amount string
-	Outcome               string // what the command that was just sent did
-	Failed                bool   // the outcome is a rejection or a problem
+	Key, Action      string // the key of the form that was sent, if it can be sent again
+	TypeCode, Amount string
+	Outcome          string // what the command that was just sent did
+	Failed           bool   // the outcome is a rejection or a problem
+}
+
+// key is the idempotency key of the form of an action: the one it was sent
+// with if Core has not decided on it, else a new one.
+func (f postForm) key(action string) string {
+	if f.Action == action && f.Key != "" {
+		return f.Key
+	}
+	return newKey()
 }
 
 func (a *App) post(w http.ResponseWriter, r *http.Request) {
-	form := postForm{TypeCode: r.PostFormValue("type_code"), Amount: strings.TrimSpace(r.PostFormValue("amount"))}
+	form := postForm{Action: "post", TypeCode: r.PostFormValue("type_code"), Amount: strings.TrimSpace(r.PostFormValue("amount"))}
 	resp, err := a.core.PostTransaction(r.Context(), connect.NewRequest(&corev1.PostTransactionRequest{
 		Meta: meta(r), TypeCode: form.TypeCode, AccountId: r.PathValue("id"), Amount: form.Amount,
 	}))
@@ -344,6 +401,54 @@ func (a *App) post(w http.ResponseWriter, r *http.Request) {
 	a.showAccount(w, r, status, form)
 }
 
+// act sends one of the lifecycle commands of the account page.
+func (a *App) act(w http.ResponseWriter, r *http.Request) {
+	ctx, accountID, action := r.Context(), r.PathValue("id"), r.PathValue("action")
+	value := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
+	debits, credits := value("debits") != "", value("credits") != ""
+	var rejection, approvalID string
+	var err error
+	switch action {
+	case "block":
+		rejection, _, err = send(ctx, a.core.BlockAccount, &corev1.BlockAccountRequest{Meta: meta(r), AccountId: accountID, Debits: debits, Credits: credits})
+	case "unblock":
+		rejection, approvalID, err = send(ctx, a.core.UnblockAccount, &corev1.UnblockAccountRequest{Meta: meta(r), AccountId: accountID, Debits: debits, Credits: credits})
+	case "limit":
+		rejection, approvalID, err = send(ctx, a.core.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: meta(r), AccountId: accountID, Limit: value("limit")})
+	case "adjust":
+		rejection, approvalID, err = send(ctx, a.core.PostManualAdjustment, &corev1.PostManualAdjustmentRequest{
+			Meta: meta(r), AccountId: accountID, Direction: corev1.Direction(corev1.Direction_value[value("direction")]),
+			Amount: value("amount"), ReasonCode: value("reason_code"), DocumentRef: value("document_ref"),
+		})
+	case "party":
+		rejection, approvalID, err = send(ctx, a.core.SetPartyRole, &corev1.SetPartyRoleRequest{
+			Meta: meta(r), AccountId: accountID, PartyId: value("party_id"),
+			Role: corev1.PartyRole(corev1.PartyRole_value[value("role")]), Remove: value("role") == "remove",
+		})
+	case "close":
+		rejection, approvalID, err = send(ctx, a.core.CloseAccount, &corev1.CloseAccountRequest{Meta: meta(r), AccountId: accountID})
+	case "complete":
+		rejection, _, err = send(ctx, a.core.CompleteClosure, &corev1.CompleteClosureRequest{Meta: meta(r), AccountId: accountID})
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	form, status := postForm{}, http.StatusOK
+	switch {
+	case err != nil:
+		form.Failed, form.Action = true, action
+		status, form.Outcome = problem(ctx, err)
+		form.Key = formKey(r, status)
+	case rejection != "":
+		form = postForm{Outcome: "Rejected: " + rejection, Failed: true}
+	case approvalID != "":
+		form.Outcome = "Requested: " + action + " waits for a checker, approval " + approvalID
+	default:
+		form.Outcome = "Done: " + action
+	}
+	a.showAccount(w, r, status, form)
+}
+
 func (a *App) showAccount(w http.ResponseWriter, r *http.Request, status int, form postForm) {
 	ctx, accountID := r.Context(), r.PathValue("id")
 	account, err := a.core.GetAccount(ctx, connect.NewRequest(&corev1.GetAccountRequest{AccountId: accountID}))
@@ -357,9 +462,101 @@ func (a *App) showAccount(w http.ResponseWriter, r *http.Request, status int, fo
 	}
 	if err != nil {
 		status, text := problem(ctx, err)
-		render(w, r, status, home(signedIn(r.Context()).email, newKey(), text))
+		render(w, r, status, home(signedIn(r.Context()).email, newKey(), text, true))
 		return
 	}
-	form.Key = cmp.Or(form.Key, newKey())
 	render(w, r, status, accountPage(signedIn(r.Context()).email, account.Msg.Account, balance.Msg.Balance, list.Msg.Entries, form))
+}
+
+// decision is what the approvals page says about the decision just sent.
+type decision struct {
+	Outcome   string
+	Failed    bool
+	AccountID string // of the approved command, to go and look
+	// The form that can be sent again with its key: Core has not decided.
+	ApprovalID, Decision, Key string
+}
+
+func (d decision) key(approvalID, name string) string {
+	if d.ApprovalID == approvalID && d.Decision == name && d.Key != "" {
+		return d.Key
+	}
+	return newKey()
+}
+
+func (a *App) decide(w http.ResponseWriter, r *http.Request) {
+	ctx, approvalID := r.Context(), r.PathValue("id")
+	d, status := decision{Outcome: "Approved."}, http.StatusOK
+	var rejection string
+	var err error
+	if r.PostFormValue("decision") == "reject" {
+		d.Outcome = "Rejected the request."
+		rejection, _, err = send(ctx, a.core.Reject, &corev1.RejectRequest{Meta: meta(r), ApprovalId: approvalID})
+	} else {
+		var resp *connect.Response[corev1.ApproveResponse]
+		if resp, err = a.core.Approve(ctx, connect.NewRequest(&corev1.ApproveRequest{Meta: meta(r), ApprovalId: approvalID})); err == nil {
+			rejection, d.AccountID = resp.Msg.RejectionReason, resp.Msg.AccountId
+		}
+	}
+	switch {
+	case err != nil:
+		d = decision{Failed: true, ApprovalID: approvalID, Decision: r.PostFormValue("decision")}
+		status, d.Outcome = problem(ctx, err)
+		d.Key = formKey(r, status)
+	case rejection != "":
+		d.Outcome, d.Failed = "Not done: "+rejection, true
+	}
+	a.showApprovals(w, r, status, d)
+}
+
+func (a *App) showApprovals(w http.ResponseWriter, r *http.Request, status int, d decision) {
+	list, err := a.core.ListApprovals(r.Context(), connect.NewRequest(&corev1.ListApprovalsRequest{}))
+	if err != nil {
+		status, text := problem(r.Context(), err)
+		render(w, r, status, home(signedIn(r.Context()).email, newKey(), text, true))
+		return
+	}
+	render(w, r, status, approvalsPage(signedIn(r.Context()).email, list.Msg.Approvals, d))
+}
+
+// details says in a line what a pending command asks for.
+func details(c *corev1.PendingCommand) string {
+	which := func(debits, credits bool) string {
+		switch {
+		case debits && credits:
+			return "debits and credits"
+		case debits:
+			return "debits"
+		}
+		return "credits"
+	}
+	switch c := c.GetCommand().(type) {
+	case *corev1.PendingCommand_OpenAccount:
+		return "open a " + c.OpenAccount.GetProductCode() + " for party " + c.OpenAccount.GetPartyId()
+	case *corev1.PendingCommand_UnblockAccount:
+		return "lift the block on " + which(c.UnblockAccount.GetDebits(), c.UnblockAccount.GetCredits())
+	case *corev1.PendingCommand_SetOverdraftLimit:
+		return "overdraft limit " + c.SetOverdraftLimit.GetLimit()
+	case *corev1.PendingCommand_PostManualAdjustment:
+		m := c.PostManualAdjustment
+		return "adjustment: " + direction(m.GetDirection()) + " " + m.GetAmount() + ", reason " + m.GetReasonCode() + ", document " + m.GetDocumentRef()
+	case *corev1.PendingCommand_SetPartyRole:
+		if c.SetPartyRole.GetRemove() {
+			return "remove party " + c.SetPartyRole.GetPartyId()
+		}
+		return "party " + c.SetPartyRole.GetPartyId() + " as " + role(c.SetPartyRole.GetRole())
+	case *corev1.PendingCommand_CloseAccount:
+		return "close the account"
+	}
+	return ""
+}
+
+func role(r corev1.PartyRole) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(r.String(), "PARTY_ROLE_")), "_", " ")
+}
+
+// roles are the values of the party form: a role of Core's API, or remove.
+var roles = []corev1.PartyRole{
+	corev1.PartyRole_PARTY_ROLE_OWNER, corev1.PartyRole_PARTY_ROLE_JOINT_HOLDER,
+	corev1.PartyRole_PARTY_ROLE_SIGNATORY, corev1.PartyRole_PARTY_ROLE_BENEFICIARY,
 }

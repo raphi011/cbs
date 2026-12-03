@@ -12,11 +12,15 @@ import (
 
 	"github.com/raphi011/cbs/core/internal/accounts/store"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/money"
 )
 
 const (
-	StatusOpening = "opening"
+	StatusOpening = "opening" // the Ledger has not answered yet
+	StatusPending = "pending" // open at the Ledger, waiting for its owner to be verified
 	StatusActive  = "active"
+	StatusClosing = "closing" // closure approved; the balance has to reach zero
+	StatusClosed  = "closed"
 	roleMain      = "main"
 )
 
@@ -31,6 +35,15 @@ func Get(ctx context.Context, db store.DBTX, accountID id.ID) (Account, error) {
 		return a, ErrNotFound
 	}
 	return a, err
+}
+
+// Lock is Get with the account's row locked until the transaction ends.
+func Lock(ctx context.Context, db store.DBTX, accountID id.ID) (Account, error) {
+	a, err := store.New(db).LockAccount(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, ErrNotFound
+	}
+	return Account(a), err
 }
 
 // Begin records an account that is being opened: its ledger account does
@@ -50,21 +63,47 @@ func Begin(ctx context.Context, db store.DBTX, tenantID, accountID, productID id
 }
 
 // Opened records the main ledger account of an account that Begin created,
-// and makes the account active.
-func Opened(ctx context.Context, db store.DBTX, tenantID, accountID, ledgerAccountID, assetID, entityID id.ID, actor, key string, at time.Time) error {
-	q := store.New(db)
-	err := q.InsertLedgerAccount(ctx, store.InsertLedgerAccountParams{
+// and gives the account its first status: pending or active.
+func Opened(ctx context.Context, db store.DBTX, tenantID, accountID, ledgerAccountID, assetID, entityID id.ID, status, actor, key string, at time.Time) error {
+	err := store.New(db).InsertLedgerAccount(ctx, store.InsertLedgerAccountParams{
 		TenantID: tenantID, AccountID: accountID, Role: roleMain,
 		LedgerAccountID: ledgerAccountID, AssetID: assetID, EntityID: entityID,
 	})
 	if err != nil {
 		return err
 	}
-	if err := q.SetStatus(ctx, store.SetStatusParams{AccountID: accountID, Status: StatusActive}); err != nil {
+	return SetStatus(ctx, db, tenantID, accountID, status, actor, key, at)
+}
+
+// SetStatus changes the status and adds it to the account's history.
+func SetStatus(ctx context.Context, db store.DBTX, tenantID, accountID id.ID, status, actor, key string, at time.Time) error {
+	q := store.New(db)
+	if err := q.SetStatus(ctx, store.SetStatusParams{AccountID: accountID, Status: status}); err != nil {
 		return err
 	}
 	return q.InsertState(ctx, store.InsertStateParams{
+		TenantID: tenantID, AccountID: accountID, Status: status, Actor: actor, IdempotencyKey: key,
+		ChangedAt: pgtype.Timestamptz{Time: at, Valid: true},
+	})
+}
+
+// Activate makes a pending account active, and reports whether it was
+// pending.
+func Activate(ctx context.Context, db store.DBTX, tenantID, accountID id.ID, actor, key string, at time.Time) (bool, error) {
+	q := store.New(db)
+	if n, err := q.Activate(ctx, accountID); err != nil || n == 0 {
+		return false, err
+	}
+	return true, q.InsertState(ctx, store.InsertStateParams{
 		TenantID: tenantID, AccountID: accountID, Status: StatusActive, Actor: actor, IdempotencyKey: key,
 		ChangedAt: pgtype.Timestamptz{Time: at, Valid: true},
+	})
+}
+
+// SetConstraints records the constraints the Ledger accepted for the
+// account's main ledger account.
+func SetConstraints(ctx context.Context, db store.DBTX, accountID id.ID, blockDebits, blockCredits bool, creditLimit money.Amount) error {
+	return store.New(db).SetConstraints(ctx, store.SetConstraintsParams{
+		AccountID: accountID, BlockDebits: blockDebits, BlockCredits: blockCredits, CreditLimit: creditLimit,
 	})
 }

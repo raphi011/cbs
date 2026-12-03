@@ -18,8 +18,29 @@ func direction(d corev1.Direction) string {
 	return "debit"
 }
 
+func blocked(a *corev1.Account) string {
+	switch {
+	case a.BlockDebits && a.BlockCredits:
+		return "debits and credits"
+	case a.BlockDebits:
+		return "debits"
+	case a.BlockCredits:
+		return "credits"
+	}
+	return "no"
+}
+
+func status(s corev1.PartyStatus) string {
+	if s == corev1.PartyStatus_PARTY_STATUS_VERIFIED {
+		return "verified"
+	}
+	return "unverified"
+}
+
 // htmx-config: a page with an error status is shown like any other.
 // hx-boost: links and forms are sent by htmx, which swaps the body.
+// hx-push-url="false" is on the forms that post to an address no page lives
+// at: the address bar keeps the page they are on.
 templ layout(title, user string) {
 	<!DOCTYPE html>
 	<html lang="en">
@@ -48,7 +69,12 @@ templ layout(title, user string) {
 		</head>
 		<body hx-boost="true">
 			<header>
-				<a href="/"><strong>CBS console</strong></a>
+				<span>
+					<a href="/"><strong>CBS console</strong></a>
+					if user != "" {
+						· <a href="/approvals">Approvals</a>
+					}
+				</span>
 				if user != "" {
 					<form method="post" action="/logout" hx-boost="false">
 						{ user }
@@ -63,10 +89,10 @@ templ layout(title, user string) {
 	</html>
 }
 
-templ home(user, key, problem string) {
+templ home(user, key, outcome string, failed bool) {
 	@layout("Accounts", user) {
-		if problem != "" {
-			<p role="status" class="failed">{ problem }</p>
+		if outcome != "" {
+			<p role="status" class={ templ.KV("failed", failed) }>{ outcome }</p>
 		}
 		<section>
 			<h2>Find an account</h2>
@@ -80,11 +106,84 @@ templ home(user, key, problem string) {
 		</section>
 		<section>
 			<h2>Open an account</h2>
+			<p>A checker approves the opening. The account is active once its owner is verified.</p>
 			<form method="post" action="/accounts" hx-disabled-elt="find button">
 				<input type="hidden" name="key" value={ key }/>
-				<button>Open a current account</button>
+				<label>
+					Owner, party id
+					<input name="party_id" class="id" maxlength="255" required/>
+				</label>
+				<button>Request a current account</button>
 			</form>
 		</section>
+		<section>
+			<h2>Party status</h2>
+			<form method="post" action="/parties" hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ newKey() }/>
+				<label>
+					Party id
+					<input name="party_id" class="id" maxlength="255" required/>
+				</label>
+				<label>
+					Status
+					<select name="status">
+						<option>verified</option>
+						<option>unverified</option>
+					</select>
+				</label>
+				<button>Set</button>
+			</form>
+		</section>
+	}
+}
+
+templ approvalsPage(user string, approvals []*corev1.Approval, d decision) {
+	@layout("Approvals", user) {
+		<h2>Approvals</h2>
+		if d.Outcome != "" {
+			<p role="status" class={ templ.KV("failed", d.Failed) }>
+				{ d.Outcome }
+				if d.AccountID != "" {
+					<a class="id" href={ templ.URL("/accounts/" + d.AccountID) }>{ d.AccountID }</a>
+				}
+			</p>
+		}
+		if len(approvals) == 0 {
+			<p>Nothing waits for a checker.</p>
+		} else {
+			<p>Requests that wait for a checker. Their maker cannot decide on them.</p>
+			<table>
+				<tr>
+					<th>Request</th>
+					<th>Account</th>
+					<th>Maker</th>
+					<th>Requested at</th>
+					<th>Approval</th>
+					<th></th>
+				</tr>
+				for _, a := range approvals {
+					<tr>
+						<td>{ details(a.Command) }</td>
+						<td class="id">
+							if a.AccountId != "" {
+								<a href={ templ.URL("/accounts/" + a.AccountId) }>{ a.AccountId }</a>
+							}
+						</td>
+						<td class="id">{ a.Maker }</td>
+						<td>{ timestamp(a.RequestedAt) }</td>
+						<td class="id">{ a.ApprovalId }</td>
+						<td>
+							for _, name := range []string{"approve", "reject"} {
+								<form method="post" action={ templ.URL("/approvals/" + a.ApprovalId) } hx-disabled-elt="find button" hx-push-url="false" style="display: inline">
+									<input type="hidden" name="key" value={ d.key(a.ApprovalId, name) }/>
+									<button name="decision" value={ name }>{ name }</button>
+								</form>
+							}
+						</td>
+					</tr>
+				}
+			</table>
+		}
 	}
 }
 
@@ -99,6 +198,15 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 			<dd>{ account.ProductCode } version { strconv.Itoa(int(account.ProductVersion)) }</dd>
 			<dt>Status</dt>
 			<dd>{ account.Status }</dd>
+			<dt>Blocked</dt>
+			<dd id="blocked">{ blocked(account) }</dd>
+			<dt>Parties</dt>
+			<dd id="parties">
+				for _, p := range account.Parties {
+					<span class="id">{ p.PartyId }</span> { role(p.Role) }, { status(p.Status) }
+					<br/>
+				}
+			</dd>
 			<dt>Opened</dt>
 			<dd>{ timestamp(account.OpenedAt) }</dd>
 			<dt>Asset</dt>
@@ -127,7 +235,7 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 		<section>
 			<h3>Post</h3>
 			<form method="post" action={ templ.URL("/accounts/" + account.AccountId) } hx-disabled-elt="find button">
-				<input type="hidden" name="key" value={ form.Key }/>
+				<input type="hidden" name="key" value={ form.key("post") }/>
 				<label>
 					Type
 					<select name="type_code">
@@ -141,6 +249,90 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 					<input name="amount" class="num" inputmode="numeric" pattern="[0-9]+" value={ form.Amount } required/>
 				</label>
 				<button>Post</button>
+			</form>
+		</section>
+		<section>
+			<h3>Block</h3>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/block") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("block") }/>
+				<label><span><input type="checkbox" name="debits" value="1"/> debits</span></label>
+				<label><span><input type="checkbox" name="credits" value="1"/> credits</span></label>
+				<button>Block</button>
+			</form>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/unblock") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("unblock") }/>
+				<label><span><input type="checkbox" name="debits" value="1"/> debits</span></label>
+				<label><span><input type="checkbox" name="credits" value="1"/> credits</span></label>
+				<button>Request to lift the block</button>
+			</form>
+		</section>
+		<section>
+			<h3>Overdraft limit</h3>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/limit") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("limit") }/>
+				<label>
+					Limit, smallest unit
+					<input name="limit" class="num" inputmode="numeric" pattern="[0-9]+" required/>
+				</label>
+				<button>Request the limit</button>
+			</form>
+		</section>
+		<section>
+			<h3>Manual adjustment</h3>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/adjust") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("adjust") }/>
+				<label>
+					Direction
+					<select name="direction">
+						<option value="DIRECTION_CREDIT">credit</option>
+						<option value="DIRECTION_DEBIT">debit</option>
+					</select>
+				</label>
+				<label>
+					Amount, smallest unit
+					<input name="amount" class="num" inputmode="numeric" pattern="[0-9]+" required/>
+				</label>
+				<label>
+					Reason code
+					<input name="reason_code" maxlength="255" required/>
+				</label>
+				<label>
+					Document reference
+					<input name="document_ref" maxlength="255" required/>
+				</label>
+				<button>Request the adjustment</button>
+			</form>
+		</section>
+		<section>
+			<h3>Party role</h3>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/party") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("party") }/>
+				<label>
+					Party id
+					<input name="party_id" class="id" maxlength="255" required/>
+				</label>
+				<label>
+					Role
+					<select name="role">
+						for _, r := range roles {
+							<option value={ r.String() }>{ role(r) }</option>
+						}
+						<option value="remove">remove from the account</option>
+					</select>
+				</label>
+				<button>Request the change</button>
+			</form>
+		</section>
+		<section>
+			<h3>Closure</h3>
+			<p>An account that is closing takes manual adjustments only. It can be closed at a balance of zero with no holds.</p>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/close") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("close") }/>
+				<button>Request closure</button>
+			</form>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/complete") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("complete") }/>
+				<button>Complete closure</button>
 			</form>
 		</section>
 		<section>

@@ -13,7 +13,7 @@ import (
 )
 
 const byKey = `-- name: ByKey :one
-SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at FROM intents WHERE idempotency_key = $1
+SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes FROM intents WHERE idempotency_key = $1
 `
 
 func (q *Queries) ByKey(ctx context.Context, idempotencyKey string) (Intent, error) {
@@ -33,6 +33,7 @@ func (q *Queries) ByKey(ctx context.Context, idempotencyKey string) (Intent, err
 		&i.Traceparent,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.Executes,
 	)
 	return i, err
 }
@@ -53,8 +54,8 @@ func (q *Queries) Done(ctx context.Context, arg DoneParams) error {
 
 const insert = `-- name: Insert :exec
 INSERT INTO intents (tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request,
-    status, actor, correlation_id, traceparent, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11)
+    status, actor, correlation_id, traceparent, created_at, executes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12)
 `
 
 type InsertParams struct {
@@ -69,6 +70,7 @@ type InsertParams struct {
 	CorrelationID  *string
 	Traceparent    *string
 	CreatedAt      pgtype.Timestamptz
+	Executes       string
 }
 
 func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
@@ -84,12 +86,13 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 		arg.CorrelationID,
 		arg.Traceparent,
 		arg.CreatedAt,
+		arg.Executes,
 	)
 	return err
 }
 
 const listPending = `-- name: ListPending :many
-SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
+SELECT tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, executes FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
 `
 
 func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz) ([]Intent, error) {
@@ -115,6 +118,7 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 			&i.Traceparent,
 			&i.CreatedAt,
 			&i.CompletedAt,
+			&i.Executes,
 		); err != nil {
 			return nil, err
 		}
@@ -124,4 +128,23 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 		return nil, err
 	}
 	return items, nil
+}
+
+const pendingOn = `-- name: PendingOn :one
+SELECT EXISTS (
+    SELECT 1 FROM intents
+    WHERE account_id = $1::uuid AND status = 'pending' AND executes = ANY($2::text[])
+)
+`
+
+type PendingOnParams struct {
+	AccountID id.ID
+	Executes  []string
+}
+
+func (q *Queries) PendingOn(ctx context.Context, arg PendingOnParams) (bool, error) {
+	row := q.db.QueryRow(ctx, pendingOn, arg.AccountID, arg.Executes)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

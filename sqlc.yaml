@@ -280,3 +280,65 @@ sql:
               import: github.com/raphi011/cbs/platform/money
               type: Amount
               pointer: true
+  - engine: postgresql
+    schema: core/db/migrations
+    queries: core/db/queries/approvals
+    gen:
+      go:
+        package: store
+        out: core/internal/approvals/store
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+        overrides:
+          - db_type: uuid
+            go_type:
+              import: github.com/raphi011/cbs/platform/id
+              type: ID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/raphi011/cbs/platform/id
+              type: ID
+              pointer: true
+          - db_type: pg_catalog.numeric
+            go_type:
+              import: github.com/raphi011/cbs/platform/money
+              type: Amount
+          - db_type: pg_catalog.numeric
+            nullable: true
+            go_type:
+              import: github.com/raphi011/cbs/platform/money
+              type: Amount
+              pointer: true
+  - engine: postgresql
+    schema: core/db/migrations
+    queries: core/db/queries/parties
+    gen:
+      go:
+        package: store
+        out: core/internal/parties/store
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+        overrides:
+          - db_type: uuid
+            go_type:
+              import: github.com/raphi011/cbs/platform/id
+              type: ID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/raphi011/cbs/platform/id
+              type: ID
+              pointer: true
+          - db_type: pg_catalog.numeric
+            go_type:
+              import: github.com/raphi011/cbs/platform/money
+              type: Amount
+          - db_type: pg_catalog.numeric
+            nullable: true
+            go_type:
+              import: github.com/raphi011/cbs/platform/money
+              type: Amount
+              pointer: true

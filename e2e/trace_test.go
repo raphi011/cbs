@@ -17,14 +17,15 @@ func TestTrace(t *testing.T) {
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 	e := newEnv(t)
-	recorder.Reset() // the bootstrap's calls
-	e.open()
+	approval := e.requestOpen(party)
+	recorder.Reset() // the bootstrap's calls, and the request, which stays in Core
+	e.approve(approval)
 
 	spans := map[string]sdktrace.ReadOnlySpan{}
 	for _, s := range recorder.Ended() {
 		spans[s.SpanKind().String()+" "+s.Name()] = s
 	}
-	core := spans["server cbs.core.v1.CoreService/OpenAccount"]
+	core := spans["server cbs.core.v1.CoreService/Approve"]
 	call := spans["client cbs.ledger.v1.LedgerService/OpenAccount"]
 	ledger := spans["server cbs.ledger.v1.LedgerService/OpenAccount"]
 	if core == nil || call == nil || ledger == nil || len(spans) != 3 {

@@ -38,6 +38,34 @@ const (
 	// CoreServicePostTransactionProcedure is the fully-qualified name of the CoreService's
 	// PostTransaction RPC.
 	CoreServicePostTransactionProcedure = "/cbs.core.v1.CoreService/PostTransaction"
+	// CoreServiceSetPartyStatusProcedure is the fully-qualified name of the CoreService's
+	// SetPartyStatus RPC.
+	CoreServiceSetPartyStatusProcedure = "/cbs.core.v1.CoreService/SetPartyStatus"
+	// CoreServiceBlockAccountProcedure is the fully-qualified name of the CoreService's BlockAccount
+	// RPC.
+	CoreServiceBlockAccountProcedure = "/cbs.core.v1.CoreService/BlockAccount"
+	// CoreServiceUnblockAccountProcedure is the fully-qualified name of the CoreService's
+	// UnblockAccount RPC.
+	CoreServiceUnblockAccountProcedure = "/cbs.core.v1.CoreService/UnblockAccount"
+	// CoreServiceSetOverdraftLimitProcedure is the fully-qualified name of the CoreService's
+	// SetOverdraftLimit RPC.
+	CoreServiceSetOverdraftLimitProcedure = "/cbs.core.v1.CoreService/SetOverdraftLimit"
+	// CoreServicePostManualAdjustmentProcedure is the fully-qualified name of the CoreService's
+	// PostManualAdjustment RPC.
+	CoreServicePostManualAdjustmentProcedure = "/cbs.core.v1.CoreService/PostManualAdjustment"
+	// CoreServiceSetPartyRoleProcedure is the fully-qualified name of the CoreService's SetPartyRole
+	// RPC.
+	CoreServiceSetPartyRoleProcedure = "/cbs.core.v1.CoreService/SetPartyRole"
+	// CoreServiceCloseAccountProcedure is the fully-qualified name of the CoreService's CloseAccount
+	// RPC.
+	CoreServiceCloseAccountProcedure = "/cbs.core.v1.CoreService/CloseAccount"
+	// CoreServiceCompleteClosureProcedure is the fully-qualified name of the CoreService's
+	// CompleteClosure RPC.
+	CoreServiceCompleteClosureProcedure = "/cbs.core.v1.CoreService/CompleteClosure"
+	// CoreServiceApproveProcedure is the fully-qualified name of the CoreService's Approve RPC.
+	CoreServiceApproveProcedure = "/cbs.core.v1.CoreService/Approve"
+	// CoreServiceRejectProcedure is the fully-qualified name of the CoreService's Reject RPC.
+	CoreServiceRejectProcedure = "/cbs.core.v1.CoreService/Reject"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
 	// CoreServiceGetBalanceProcedure is the fully-qualified name of the CoreService's GetBalance RPC.
@@ -45,15 +73,29 @@ const (
 	// CoreServiceListTransactionsProcedure is the fully-qualified name of the CoreService's
 	// ListTransactions RPC.
 	CoreServiceListTransactionsProcedure = "/cbs.core.v1.CoreService/ListTransactions"
+	// CoreServiceListApprovalsProcedure is the fully-qualified name of the CoreService's ListApprovals
+	// RPC.
+	CoreServiceListApprovalsProcedure = "/cbs.core.v1.CoreService/ListApprovals"
 )
 
 // CoreServiceClient is a client for the cbs.core.v1.CoreService service.
 type CoreServiceClient interface {
 	OpenAccount(context.Context, *connect.Request[v1.OpenAccountRequest]) (*connect.Response[v1.OpenAccountResponse], error)
 	PostTransaction(context.Context, *connect.Request[v1.PostTransactionRequest]) (*connect.Response[v1.PostTransactionResponse], error)
+	SetPartyStatus(context.Context, *connect.Request[v1.SetPartyStatusRequest]) (*connect.Response[v1.SetPartyStatusResponse], error)
+	BlockAccount(context.Context, *connect.Request[v1.BlockAccountRequest]) (*connect.Response[v1.BlockAccountResponse], error)
+	UnblockAccount(context.Context, *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error)
+	SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error)
+	PostManualAdjustment(context.Context, *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error)
+	SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error)
+	CloseAccount(context.Context, *connect.Request[v1.CloseAccountRequest]) (*connect.Response[v1.CloseAccountResponse], error)
+	CompleteClosure(context.Context, *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error)
+	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
+	Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
+	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
 }
 
 // NewCoreServiceClient constructs a client for the cbs.core.v1.CoreService service. By default, it
@@ -79,6 +121,66 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("PostTransaction")),
 			connect.WithClientOptions(opts...),
 		),
+		setPartyStatus: connect.NewClient[v1.SetPartyStatusRequest, v1.SetPartyStatusResponse](
+			httpClient,
+			baseURL+CoreServiceSetPartyStatusProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("SetPartyStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		blockAccount: connect.NewClient[v1.BlockAccountRequest, v1.BlockAccountResponse](
+			httpClient,
+			baseURL+CoreServiceBlockAccountProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("BlockAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		unblockAccount: connect.NewClient[v1.UnblockAccountRequest, v1.UnblockAccountResponse](
+			httpClient,
+			baseURL+CoreServiceUnblockAccountProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("UnblockAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		setOverdraftLimit: connect.NewClient[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse](
+			httpClient,
+			baseURL+CoreServiceSetOverdraftLimitProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("SetOverdraftLimit")),
+			connect.WithClientOptions(opts...),
+		),
+		postManualAdjustment: connect.NewClient[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse](
+			httpClient,
+			baseURL+CoreServicePostManualAdjustmentProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("PostManualAdjustment")),
+			connect.WithClientOptions(opts...),
+		),
+		setPartyRole: connect.NewClient[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse](
+			httpClient,
+			baseURL+CoreServiceSetPartyRoleProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("SetPartyRole")),
+			connect.WithClientOptions(opts...),
+		),
+		closeAccount: connect.NewClient[v1.CloseAccountRequest, v1.CloseAccountResponse](
+			httpClient,
+			baseURL+CoreServiceCloseAccountProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("CloseAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		completeClosure: connect.NewClient[v1.CompleteClosureRequest, v1.CompleteClosureResponse](
+			httpClient,
+			baseURL+CoreServiceCompleteClosureProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("CompleteClosure")),
+			connect.WithClientOptions(opts...),
+		),
+		approve: connect.NewClient[v1.ApproveRequest, v1.ApproveResponse](
+			httpClient,
+			baseURL+CoreServiceApproveProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("Approve")),
+			connect.WithClientOptions(opts...),
+		),
+		reject: connect.NewClient[v1.RejectRequest, v1.RejectResponse](
+			httpClient,
+			baseURL+CoreServiceRejectProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("Reject")),
+			connect.WithClientOptions(opts...),
+		),
 		getAccount: connect.NewClient[v1.GetAccountRequest, v1.GetAccountResponse](
 			httpClient,
 			baseURL+CoreServiceGetAccountProcedure,
@@ -100,16 +202,34 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listApprovals: connect.NewClient[v1.ListApprovalsRequest, v1.ListApprovalsResponse](
+			httpClient,
+			baseURL+CoreServiceListApprovalsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListApprovals")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // coreServiceClient implements CoreServiceClient.
 type coreServiceClient struct {
-	openAccount      *connect.Client[v1.OpenAccountRequest, v1.OpenAccountResponse]
-	postTransaction  *connect.Client[v1.PostTransactionRequest, v1.PostTransactionResponse]
-	getAccount       *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
-	getBalance       *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
-	listTransactions *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
+	openAccount          *connect.Client[v1.OpenAccountRequest, v1.OpenAccountResponse]
+	postTransaction      *connect.Client[v1.PostTransactionRequest, v1.PostTransactionResponse]
+	setPartyStatus       *connect.Client[v1.SetPartyStatusRequest, v1.SetPartyStatusResponse]
+	blockAccount         *connect.Client[v1.BlockAccountRequest, v1.BlockAccountResponse]
+	unblockAccount       *connect.Client[v1.UnblockAccountRequest, v1.UnblockAccountResponse]
+	setOverdraftLimit    *connect.Client[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse]
+	postManualAdjustment *connect.Client[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse]
+	setPartyRole         *connect.Client[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse]
+	closeAccount         *connect.Client[v1.CloseAccountRequest, v1.CloseAccountResponse]
+	completeClosure      *connect.Client[v1.CompleteClosureRequest, v1.CompleteClosureResponse]
+	approve              *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
+	reject               *connect.Client[v1.RejectRequest, v1.RejectResponse]
+	getAccount           *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
+	getBalance           *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
+	listTransactions     *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
+	listApprovals        *connect.Client[v1.ListApprovalsRequest, v1.ListApprovalsResponse]
 }
 
 // OpenAccount calls cbs.core.v1.CoreService.OpenAccount.
@@ -120,6 +240,56 @@ func (c *coreServiceClient) OpenAccount(ctx context.Context, req *connect.Reques
 // PostTransaction calls cbs.core.v1.CoreService.PostTransaction.
 func (c *coreServiceClient) PostTransaction(ctx context.Context, req *connect.Request[v1.PostTransactionRequest]) (*connect.Response[v1.PostTransactionResponse], error) {
 	return c.postTransaction.CallUnary(ctx, req)
+}
+
+// SetPartyStatus calls cbs.core.v1.CoreService.SetPartyStatus.
+func (c *coreServiceClient) SetPartyStatus(ctx context.Context, req *connect.Request[v1.SetPartyStatusRequest]) (*connect.Response[v1.SetPartyStatusResponse], error) {
+	return c.setPartyStatus.CallUnary(ctx, req)
+}
+
+// BlockAccount calls cbs.core.v1.CoreService.BlockAccount.
+func (c *coreServiceClient) BlockAccount(ctx context.Context, req *connect.Request[v1.BlockAccountRequest]) (*connect.Response[v1.BlockAccountResponse], error) {
+	return c.blockAccount.CallUnary(ctx, req)
+}
+
+// UnblockAccount calls cbs.core.v1.CoreService.UnblockAccount.
+func (c *coreServiceClient) UnblockAccount(ctx context.Context, req *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error) {
+	return c.unblockAccount.CallUnary(ctx, req)
+}
+
+// SetOverdraftLimit calls cbs.core.v1.CoreService.SetOverdraftLimit.
+func (c *coreServiceClient) SetOverdraftLimit(ctx context.Context, req *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error) {
+	return c.setOverdraftLimit.CallUnary(ctx, req)
+}
+
+// PostManualAdjustment calls cbs.core.v1.CoreService.PostManualAdjustment.
+func (c *coreServiceClient) PostManualAdjustment(ctx context.Context, req *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error) {
+	return c.postManualAdjustment.CallUnary(ctx, req)
+}
+
+// SetPartyRole calls cbs.core.v1.CoreService.SetPartyRole.
+func (c *coreServiceClient) SetPartyRole(ctx context.Context, req *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error) {
+	return c.setPartyRole.CallUnary(ctx, req)
+}
+
+// CloseAccount calls cbs.core.v1.CoreService.CloseAccount.
+func (c *coreServiceClient) CloseAccount(ctx context.Context, req *connect.Request[v1.CloseAccountRequest]) (*connect.Response[v1.CloseAccountResponse], error) {
+	return c.closeAccount.CallUnary(ctx, req)
+}
+
+// CompleteClosure calls cbs.core.v1.CoreService.CompleteClosure.
+func (c *coreServiceClient) CompleteClosure(ctx context.Context, req *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error) {
+	return c.completeClosure.CallUnary(ctx, req)
+}
+
+// Approve calls cbs.core.v1.CoreService.Approve.
+func (c *coreServiceClient) Approve(ctx context.Context, req *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error) {
+	return c.approve.CallUnary(ctx, req)
+}
+
+// Reject calls cbs.core.v1.CoreService.Reject.
+func (c *coreServiceClient) Reject(ctx context.Context, req *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error) {
+	return c.reject.CallUnary(ctx, req)
 }
 
 // GetAccount calls cbs.core.v1.CoreService.GetAccount.
@@ -137,13 +307,29 @@ func (c *coreServiceClient) ListTransactions(ctx context.Context, req *connect.R
 	return c.listTransactions.CallUnary(ctx, req)
 }
 
+// ListApprovals calls cbs.core.v1.CoreService.ListApprovals.
+func (c *coreServiceClient) ListApprovals(ctx context.Context, req *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error) {
+	return c.listApprovals.CallUnary(ctx, req)
+}
+
 // CoreServiceHandler is an implementation of the cbs.core.v1.CoreService service.
 type CoreServiceHandler interface {
 	OpenAccount(context.Context, *connect.Request[v1.OpenAccountRequest]) (*connect.Response[v1.OpenAccountResponse], error)
 	PostTransaction(context.Context, *connect.Request[v1.PostTransactionRequest]) (*connect.Response[v1.PostTransactionResponse], error)
+	SetPartyStatus(context.Context, *connect.Request[v1.SetPartyStatusRequest]) (*connect.Response[v1.SetPartyStatusResponse], error)
+	BlockAccount(context.Context, *connect.Request[v1.BlockAccountRequest]) (*connect.Response[v1.BlockAccountResponse], error)
+	UnblockAccount(context.Context, *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error)
+	SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error)
+	PostManualAdjustment(context.Context, *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error)
+	SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error)
+	CloseAccount(context.Context, *connect.Request[v1.CloseAccountRequest]) (*connect.Response[v1.CloseAccountResponse], error)
+	CompleteClosure(context.Context, *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error)
+	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
+	Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
+	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
 }
 
 // NewCoreServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -163,6 +349,66 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		CoreServicePostTransactionProcedure,
 		svc.PostTransaction,
 		connect.WithSchema(coreServiceMethods.ByName("PostTransaction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceSetPartyStatusHandler := connect.NewUnaryHandler(
+		CoreServiceSetPartyStatusProcedure,
+		svc.SetPartyStatus,
+		connect.WithSchema(coreServiceMethods.ByName("SetPartyStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceBlockAccountHandler := connect.NewUnaryHandler(
+		CoreServiceBlockAccountProcedure,
+		svc.BlockAccount,
+		connect.WithSchema(coreServiceMethods.ByName("BlockAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceUnblockAccountHandler := connect.NewUnaryHandler(
+		CoreServiceUnblockAccountProcedure,
+		svc.UnblockAccount,
+		connect.WithSchema(coreServiceMethods.ByName("UnblockAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceSetOverdraftLimitHandler := connect.NewUnaryHandler(
+		CoreServiceSetOverdraftLimitProcedure,
+		svc.SetOverdraftLimit,
+		connect.WithSchema(coreServiceMethods.ByName("SetOverdraftLimit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServicePostManualAdjustmentHandler := connect.NewUnaryHandler(
+		CoreServicePostManualAdjustmentProcedure,
+		svc.PostManualAdjustment,
+		connect.WithSchema(coreServiceMethods.ByName("PostManualAdjustment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceSetPartyRoleHandler := connect.NewUnaryHandler(
+		CoreServiceSetPartyRoleProcedure,
+		svc.SetPartyRole,
+		connect.WithSchema(coreServiceMethods.ByName("SetPartyRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceCloseAccountHandler := connect.NewUnaryHandler(
+		CoreServiceCloseAccountProcedure,
+		svc.CloseAccount,
+		connect.WithSchema(coreServiceMethods.ByName("CloseAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceCompleteClosureHandler := connect.NewUnaryHandler(
+		CoreServiceCompleteClosureProcedure,
+		svc.CompleteClosure,
+		connect.WithSchema(coreServiceMethods.ByName("CompleteClosure")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceApproveHandler := connect.NewUnaryHandler(
+		CoreServiceApproveProcedure,
+		svc.Approve,
+		connect.WithSchema(coreServiceMethods.ByName("Approve")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceRejectHandler := connect.NewUnaryHandler(
+		CoreServiceRejectProcedure,
+		svc.Reject,
+		connect.WithSchema(coreServiceMethods.ByName("Reject")),
 		connect.WithHandlerOptions(opts...),
 	)
 	coreServiceGetAccountHandler := connect.NewUnaryHandler(
@@ -186,18 +432,47 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceListApprovalsHandler := connect.NewUnaryHandler(
+		CoreServiceListApprovalsProcedure,
+		svc.ListApprovals,
+		connect.WithSchema(coreServiceMethods.ByName("ListApprovals")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/cbs.core.v1.CoreService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CoreServiceOpenAccountProcedure:
 			coreServiceOpenAccountHandler.ServeHTTP(w, r)
 		case CoreServicePostTransactionProcedure:
 			coreServicePostTransactionHandler.ServeHTTP(w, r)
+		case CoreServiceSetPartyStatusProcedure:
+			coreServiceSetPartyStatusHandler.ServeHTTP(w, r)
+		case CoreServiceBlockAccountProcedure:
+			coreServiceBlockAccountHandler.ServeHTTP(w, r)
+		case CoreServiceUnblockAccountProcedure:
+			coreServiceUnblockAccountHandler.ServeHTTP(w, r)
+		case CoreServiceSetOverdraftLimitProcedure:
+			coreServiceSetOverdraftLimitHandler.ServeHTTP(w, r)
+		case CoreServicePostManualAdjustmentProcedure:
+			coreServicePostManualAdjustmentHandler.ServeHTTP(w, r)
+		case CoreServiceSetPartyRoleProcedure:
+			coreServiceSetPartyRoleHandler.ServeHTTP(w, r)
+		case CoreServiceCloseAccountProcedure:
+			coreServiceCloseAccountHandler.ServeHTTP(w, r)
+		case CoreServiceCompleteClosureProcedure:
+			coreServiceCompleteClosureHandler.ServeHTTP(w, r)
+		case CoreServiceApproveProcedure:
+			coreServiceApproveHandler.ServeHTTP(w, r)
+		case CoreServiceRejectProcedure:
+			coreServiceRejectHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
 		case CoreServiceGetBalanceProcedure:
 			coreServiceGetBalanceHandler.ServeHTTP(w, r)
 		case CoreServiceListTransactionsProcedure:
 			coreServiceListTransactionsHandler.ServeHTTP(w, r)
+		case CoreServiceListApprovalsProcedure:
+			coreServiceListApprovalsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -215,6 +490,46 @@ func (UnimplementedCoreServiceHandler) PostTransaction(context.Context, *connect
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.PostTransaction is not implemented"))
 }
 
+func (UnimplementedCoreServiceHandler) SetPartyStatus(context.Context, *connect.Request[v1.SetPartyStatusRequest]) (*connect.Response[v1.SetPartyStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetPartyStatus is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) BlockAccount(context.Context, *connect.Request[v1.BlockAccountRequest]) (*connect.Response[v1.BlockAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.BlockAccount is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) UnblockAccount(context.Context, *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.UnblockAccount is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetOverdraftLimit is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) PostManualAdjustment(context.Context, *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.PostManualAdjustment is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetPartyRole is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) CloseAccount(context.Context, *connect.Request[v1.CloseAccountRequest]) (*connect.Response[v1.CloseAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.CloseAccount is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) CompleteClosure(context.Context, *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.CompleteClosure is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.Approve is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.Reject is not implemented"))
+}
+
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.GetAccount is not implemented"))
 }
@@ -225,4 +540,8 @@ func (UnimplementedCoreServiceHandler) GetBalance(context.Context, *connect.Requ
 
 func (UnimplementedCoreServiceHandler) ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListTransactions is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListApprovals is not implemented"))
 }

@@ -25,7 +25,10 @@ import (
 
 // LedgerOperations are the operations of the Ledger that Core calls: what
 // the Ledger's allow-list has to grant Core's certificate.
-var LedgerOperations = []string{"CreateCalendar", "CreateAsset", "CreateEntity", "OpenAccount", "PostTransaction", "GetBalances", "ListPostings"}
+var LedgerOperations = []string{
+	"CreateCalendar", "CreateAsset", "CreateEntity", "OpenAccount", "SetAccountConstraints", "CloseAccount",
+	"PostTransaction", "GetBalances", "ListPostings",
+}
 
 // The template a tenant starts from. The tenant owns the data afterwards.
 const (
@@ -33,7 +36,9 @@ const (
 	TypeDeposit           = "DEPOSIT"    // cash in: debit cash clearing, credit the customer
 	TypeWithdrawal        = "WITHDRAWAL" // cash out: the reverse
 	cashClearing          = "cash_clearing"
+	adjustments           = "adjustments" // the other side of a manual adjustment
 	glCash, glDeposits    = "1000", "2000"
+	glAdjustments         = "2990"
 )
 
 type Bootstrap struct {
@@ -48,8 +53,9 @@ type Bootstrap struct {
 
 // BootstrapTenant gives a tenant of the Ledger what Core needs to open and
 // post to a current account: in the Ledger a calendar at today's date, the
-// asset EUR, the entity MAIN and a cash clearing account; in Core the tenant,
-// the product and the posting rules of deposits and withdrawals. A tenant
+// asset EUR, the entity MAIN, a cash clearing account and one for manual
+// adjustments; in Core the tenant, the product and the posting rules of
+// deposits, withdrawals and adjustments. A tenant
 // that has the product is left as it is. A run that stopped half way can be
 // repeated on the same day; later the Ledger refuses the other calendar date.
 func BootstrapTenant(ctx context.Context, b Bootstrap) error {
@@ -117,9 +123,16 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	if err != nil {
 		return fmt.Errorf("ledger: %s: %w", cashClearing, err)
 	}
-	var assetID, entityID, clearingID id.ID
+	adjusting, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
+		Meta: meta(adjustments), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
+	}))
+	if err != nil {
+		return fmt.Errorf("ledger: %s: %w", adjustments, err)
+	}
+	var assetID, entityID, clearingID, adjustingID id.ID
 	for text, to := range map[string]*id.ID{
-		asset.Msg.GetAssetId(): &assetID, entity.Msg.GetEntityId(): &entityID, clearing.Msg.GetAccountId(): &clearingID,
+		asset.Msg.GetAssetId(): &assetID, entity.Msg.GetEntityId(): &entityID,
+		clearing.Msg.GetAccountId(): &clearingID, adjusting.Msg.GetAccountId(): &adjustingID,
 	} {
 		if *to, err = id.Parse(text); err != nil {
 			return err
@@ -131,17 +144,21 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		if err != nil {
 			return err
 		}
-		err = postingrules.CreateInternalAccount(ctx, tx, postingrules.InternalAccount{
-			TenantID: b.TenantID, Code: cashClearing, AssetID: assetID, EntityID: entityID, LedgerAccountID: clearingID,
-		})
-		if err != nil {
-			return err
+		for code, ledgerAccountID := range map[string]id.ID{cashClearing: clearingID, adjustments: adjustingID} {
+			err = postingrules.CreateInternalAccount(ctx, tx, postingrules.InternalAccount{
+				TenantID: b.TenantID, Code: code, AssetID: assetID, EntityID: entityID, LedgerAccountID: ledgerAccountID,
+			})
+			if err != nil {
+				return err
+			}
 		}
 		for _, rule := range []postingrules.NewRule{
-			{TypeCode: TypeDeposit, CustomerDirection: postingrules.Credit, GlDebit: glCash, GlCredit: glDeposits},
-			{TypeCode: TypeWithdrawal, CustomerDirection: postingrules.Debit, GlDebit: glDeposits, GlCredit: glCash},
+			{TypeCode: TypeDeposit, CustomerDirection: postingrules.Credit, InternalAccountCode: cashClearing, GlDebit: glCash, GlCredit: glDeposits},
+			{TypeCode: TypeWithdrawal, CustomerDirection: postingrules.Debit, InternalAccountCode: cashClearing, GlDebit: glDeposits, GlCredit: glCash},
+			{TypeCode: postingrules.AdjustmentCredit, CustomerDirection: postingrules.Credit, InternalAccountCode: adjustments, GlDebit: glAdjustments, GlCredit: glDeposits},
+			{TypeCode: postingrules.AdjustmentDebit, CustomerDirection: postingrules.Debit, InternalAccountCode: adjustments, GlDebit: glDeposits, GlCredit: glAdjustments},
 		} {
-			rule.TenantID, rule.InternalAccountCode = b.TenantID, cashClearing
+			rule.TenantID = b.TenantID
 			if err := postingrules.CreateRule(ctx, tx, rule); err != nil {
 				return err
 			}

@@ -99,6 +99,18 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/readaudit/store
               desc: only core/internal/readaudit imports its store
+        core-store-approvals:
+          files:
+            - "!**/core/internal/approvals/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/approvals/store
+              desc: only core/internal/approvals imports its store
+        core-store-parties:
+          files:
+            - "!**/core/internal/parties/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/parties/store
+              desc: only core/internal/parties imports its store
         # Test databases are for tests.
         test-helpers:
           files:
