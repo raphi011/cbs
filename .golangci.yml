@@ -30,6 +30,25 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/app
               desc: core/app is imported by core/cmd, sim and e2e only
+        console-app:
+          files:
+            - "!**/console/cmd/**"
+            - "!**/console/app/**"
+            - "!**/e2e/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/console/app
+              desc: console/app is imported by console/cmd and e2e only
+        # The console is a client of Core's API and of nothing else.
+        console:
+          files:
+            - "**/console/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/ledger
+              desc: the console does not import a service
+            - pkg: github.com/raphi011/cbs/core
+              desc: the console does not import a service
+            - pkg: github.com/raphi011/cbs/api/gen/cbs/ledger
+              desc: the console never talks to the Ledger
         # Inside Core a module owns its tables: only the module imports its
         # store package. The others go through the module's functions.
         core-store-tenants:

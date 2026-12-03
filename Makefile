@@ -1,8 +1,9 @@
-.PHONY: gen lint test test-prop bench demo-ledger demo-core up down
+.PHONY: gen lint test test-prop bench demo-ledger demo-core run up down
 
 gen:
 	go tool sqlc generate
 	go tool buf generate
+	go tool templ generate
 
 lint:
 	go vet ./...
@@ -29,6 +30,11 @@ demo-ledger:
 # posts to it through Core's API over HTTP/JSON.
 demo-core:
 	go run ./core/cmd/core-demo
+
+# Needs `make up`. Starts the Ledger, Core and the console with a new tenant
+# and prints the console's URL. Ctrl-C stops them.
+run:
+	go run ./console/cmd/console-dev
 
 up:
 	docker compose up -d --wait

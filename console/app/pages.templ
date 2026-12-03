@@ -1,0 +1,182 @@
+package app
+
+import (
+	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+	"strconv"
+	"time"
+)
+
+func timestamp(t *timestamppb.Timestamp) string {
+	return t.AsTime().UTC().Format(time.RFC3339)
+}
+
+func direction(d corev1.Direction) string {
+	if d == corev1.Direction_DIRECTION_CREDIT {
+		return "credit"
+	}
+	return "debit"
+}
+
+// htmx-config: a page with an error status is shown like any other.
+// hx-boost: links and forms are sent by htmx, which swaps the body.
+templ layout(title, actor string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":".*","swap":true}]}'/>
+			<title>{ title } · CBS console</title>
+			<script src="/static/htmx.min.js"></script>
+			<style>
+				body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 60rem; padding: 0 1rem 3rem; }
+				header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; border-bottom: 1px solid #ccc; }
+				form { margin: 0; }
+				section form { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; }
+				label { display: grid; font-size: .85rem; }
+				input, select, button { font: inherit; padding: .3rem .5rem; }
+				table { border-collapse: collapse; width: 100%; }
+				th, td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid #ddd; }
+				.num { text-align: right; font-variant-numeric: tabular-nums; }
+				.id { font-family: ui-monospace, monospace; font-size: .85rem; }
+				[role=status] { padding: .5rem .75rem; border-left: 4px solid #2a7; background: #f2faf6; }
+				[role=status].failed { border-color: #c33; background: #fdf3f3; }
+				dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
+				dd { margin: 0; }
+			</style>
+		</head>
+		<body hx-boost="true">
+			<header>
+				<a href="/"><strong>CBS console</strong></a>
+				<form method="post" action="/actor">
+					<label>
+						Acting as
+						<select name="actor" hx-post="/actor" hx-trigger="change" hx-swap="none">
+							<option value="maker" selected?={ actor == "maker" }>maker</option>
+							<option value="checker" selected?={ actor == "checker" }>checker</option>
+						</select>
+					</label>
+					<noscript><button>Set</button></noscript>
+				</form>
+			</header>
+			<main>
+				{ children... }
+			</main>
+		</body>
+	</html>
+}
+
+templ home(actor, key, problem string) {
+	@layout("Accounts", actor) {
+		if problem != "" {
+			<p role="status" class="failed">{ problem }</p>
+		}
+		<section>
+			<h2>Find an account</h2>
+			<form method="get" action="/accounts">
+				<label>
+					Account id
+					<input name="id" class="id" size="36" required autofocus/>
+				</label>
+				<button>Find</button>
+			</form>
+		</section>
+		<section>
+			<h2>Open an account</h2>
+			<form method="post" action="/accounts" hx-disabled-elt="find button">
+				<input type="hidden" name="key" value={ key }/>
+				<button>Open a current account</button>
+			</form>
+		</section>
+	}
+}
+
+templ accountPage(actor string, account *corev1.Account, balance *corev1.Balance, entries []*corev1.Entry, form postForm) {
+	@layout("Account "+account.AccountId, actor) {
+		<h2>Account <span class="id">{ account.AccountId }</span></h2>
+		if form.Outcome != "" {
+			<p role="status" class={ templ.KV("failed", form.Failed) }>{ form.Outcome }</p>
+		}
+		<dl>
+			<dt>Product</dt>
+			<dd>{ account.ProductCode } version { strconv.Itoa(int(account.ProductVersion)) }</dd>
+			<dt>Status</dt>
+			<dd>{ account.Status }</dd>
+			<dt>Opened</dt>
+			<dd>{ timestamp(account.OpenedAt) }</dd>
+			<dt>Asset</dt>
+			<dd class="id">{ account.AssetId }</dd>
+		</dl>
+		<section>
+			<h3>Balance</h3>
+			<p>Amounts are in the asset's smallest unit.</p>
+			<table>
+				<tr>
+					<th class="num">Booked</th>
+					<th class="num">Pending debit</th>
+					<th class="num">Reserved</th>
+					<th class="num">Credit limit</th>
+					<th class="num">Available</th>
+				</tr>
+				<tr>
+					<td class="num" id="booked">{ balance.Booked }</td>
+					<td class="num">{ balance.PendingDebit }</td>
+					<td class="num">{ balance.Reserved }</td>
+					<td class="num">{ balance.CreditLimit }</td>
+					<td class="num" id="available">{ balance.Available }</td>
+				</tr>
+			</table>
+		</section>
+		<section>
+			<h3>Post</h3>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId) } hx-disabled-elt="find button">
+				<input type="hidden" name="key" value={ form.Key }/>
+				<label>
+					Type
+					<select name="type_code">
+						for _, code := range typeCodes {
+							<option value={ code } selected?={ code == form.TypeCode }>{ code }</option>
+						}
+					</select>
+				</label>
+				<label>
+					Amount, smallest unit
+					<input name="amount" class="num" inputmode="numeric" pattern="[0-9]+" value={ form.Amount } required/>
+				</label>
+				<button>Post</button>
+			</form>
+		</section>
+		<section>
+			<h3>Postings</h3>
+			if len(entries) == 0 {
+				<p>None yet.</p>
+			} else {
+				<table>
+					<tr>
+						<th class="num">Seq</th>
+						<th>Booked at</th>
+						<th>Business date</th>
+						<th>Value date</th>
+						<th>Direction</th>
+						<th class="num">Amount</th>
+						<th class="num">Balance after</th>
+						<th>Transaction</th>
+					</tr>
+					for _, e := range entries {
+						<tr>
+							<td class="num">{ strconv.FormatInt(e.Seq, 10) }</td>
+							<td>{ timestamp(e.BookedAt) }</td>
+							<td>{ e.BusinessDate }</td>
+							<td>{ e.ValueDate }</td>
+							<td>{ direction(e.Direction) }</td>
+							<td class="num">{ e.Amount }</td>
+							<td class="num">{ e.BalanceAfter }</td>
+							<td class="id">{ e.TransactionId }</td>
+						</tr>
+					}
+				</table>
+			}
+		</section>
+	}
+}

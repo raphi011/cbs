@@ -16,10 +16,10 @@ Chunks 2 to 5 are a proposed split, not confirmed by the user.
 
 ## Step 2. Core: account lifecycle and a current account
 
-Split confirmed by the user on 2026-12-03. Chunk 1 is built on branch `core-chunk-1`, off `ledger-chunks-1-3`; not pushed.
+Split confirmed by the user on 2026-12-03. Chunk 1 is built on branch `core-chunk-1`, off `ledger-chunks-1-3`; chunk 2 on `console-chunk-2`, off `core-chunk-1`. Neither is pushed.
 
 - [x] **Chunk 1. Core spine.** `compose/initdb/02-core.sql` (`core_owner`, `core_app`, `cbs_core`). `core/db`: migrations 00001 and 00002 (`tenants`, `products`, `product_versions`, `accounts`, `account_ledger_accounts`, `account_state_history`, `internal_accounts`, `posting_rules`, `intents`, `command_log`; forced RLS, grants). One module per group of tables under `core/internal`, each with its own sqlc `store`: `tenants`, `products`, `accounts`, `postingrules`, `intents`, `commandlog`; plus `ledgerclient` and `api`. `api/proto/cbs/core/v1`: `OpenAccount`, `PostTransaction`, `GetAccount`, `GetBalance`, `ListTransactions`. `core/app` (`New`, `Run`, `Recover`, `BootstrapTenant`), `core serve`, `core maintain`, `core admin bootstrap-tenant`. `e2e/`: Core against a real Ledger, each on its own database, with a faulty link between them. `make demo-core` (`core/cmd/core-demo`), in CI. `depguard`: `core/app`, one rule per module's `store` (D20), test helpers in tests only. Tests: `TestOpenAndPost` (the full posting set at the Ledger, replay, same key with another payload or command), `TestRejectionsAndErrors` (also another tenant and an unknown one), `TestCrashBetweenIntentAndOutcome` (request lost or response lost, each completed by recovery and by a replay, for opening and posting), `TestConcurrentSameKey` (20 clients, one booking), `TestSecurity` of the schema, `TestNewRefuses`. Every e2e test ends with `ledger/app.CheckInvariants`. 5 mutations of `core/internal/api` were run: 4 caught at once, 1 survived (the outcome applied twice) and got `TestConcurrentSameKey`. Not reviewed by a second agent.
-- [ ] **Chunk 2. Thin console.** `console/cmd/console` with templ and htmx: find an account by id, open, post, balance and posting list. The actor is a selector (maker or checker) sent as a header; chunk 4 replaces it. `make run` starts Ledger, Core and console. Handler tests against a real Core and Ledger.
+- [x] **Chunk 2. Thin console.** `console/app` (`New`, `Run`, `Addr`): templ pages and htmx over `cbs.core.v1.CoreService`, no database, loopback only. Screens: find an account by id, open a current account, the account page with balance, a form for `DEPOSIT` and `WITHDRAWAL`, and the postings. A rejection is shown as the command's outcome. The actor is a selector (maker or checker) kept in a cookie and sent as `meta.actor`; the tenant is configuration; chunk 4 replaces both. Every form carries an idempotency key made when it is rendered. `console/cmd/console` is the binary. `devstack/` starts Ledger and Core as processes; `make demo-core` and `make run` (`console/cmd/console-dev`) share it. `templ` is a pinned tool and part of `make gen`; htmx 2.0.4 is one embedded file. `depguard`: `console/app` from `console/cmd` and `e2e` only; `console/` imports no service and not the Ledger's API. Tests: `TestConsole` in `e2e/` against a real Core and Ledger (open, deposit, withdrawal, a rejected withdrawal on the page, the open form and the deposit form each sent twice and executed once, the actor at the Ledger, a refused amount keeping its key, a cross-site post refused, unknown and malformed account ids; entries asserted through Core), `TestNewRefuses`. 6 mutations of `console/app` were run: all caught. `make run` was clicked through in a browser by hand (G45). Not reviewed by a second agent.
 - [ ] **Chunk 3. Service transport.** An interceptor option on `api.NewHandler` (D21): mTLS with an allow-list of caller and operation, and spans. `app.New` accepts a non-loopback address only with mTLS (C38, G9). Error mapping (G10). A DSN setting for the monitor, defaulting to the primary (C39). A dev CA from a Go command. Tests: no certificate, a wrong one, and an operation off the list are each refused.
 - [ ] **Chunk 4. Staff identity.** Dex in Compose with static maker and checker users, console sign-in, Core verifies the token, tenant from the credential, `authz`, actor in `command_log`, `readaudit`. Test: the authorisation matrix for every command and role.
 - [ ] **Chunk 5. Lifecycle and maker-checker.** `approvals`, `party_roles`, activation behind the party-status flag, block, unblock, overdraft limit, manual adjustment, closure as a process. A console screen for each. Tests: a maker cannot approve their own request; closure reaches zero balance with no holds.
@@ -62,7 +62,7 @@ Review findings of 2026-12-03, proposed and not decided by the user:
 - C34: one key for all tenants with random nonces limits a key to about 2^32 fields. The stored form stays; per-tenant keys and rotation are a step 10 item.
 - Chunks 2 to 5 have had no review by a second agent.
 
-Then step 2, chunk 2 (the thin console). It needs the amounts' scale for display, which Core's API does not carry (C50). Things step 2 inherits from step 1: the tenant header is trusted and the listener is loopback only (C38, G9, chunk 3); `api.NewHandler` takes no interceptor, so requests have no spans (D21, chunk 3); an unmapped error returns the database error text (G10, chunk 3); the monitor runs inside `ledger serve` on the primary, the plan moves it to a replica (C39, chunk 3 adds a DSN setting, dev has no replica); the `depguard` rule for Core's `store` packages was written in chunk 1 (D20).
+Then step 2, chunk 3 (service transport: mTLS with an allow-list, spans, error mapping, the monitor's DSN). The console exists since chunk 2 and shows amounts in the smallest unit (C57); its actor selector, its tenant setting and the trusted header go in chunk 4, which also has to audit its reads. Still open for the user from chunk 2: C57, and whether `make run` should keep one tenant between runs (G42). Things step 2 inherits from step 1: the tenant header is trusted and the listener is loopback only (C38, G9, chunk 3); `api.NewHandler` takes no interceptor, so requests have no spans (D21, chunk 3); an unmapped error returns the database error text (G10, chunk 3); the monitor runs inside `ledger serve` on the primary, the plan moves it to a replica (C39, chunk 3 adds a DSN setting, dev has no replica); the `depguard` rule for Core's `store` packages was written in chunk 1 (D20).
 
 ## Deviations from the plan
 
@@ -101,6 +101,10 @@ Then step 2, chunk 2 (the thin console). It needs the amounts' scale for display
 - D28 The intent, the Ledger call and the outcome are orchestrated in `core/internal/api` (`Service.run`, `Service.complete`), not in `intents`, for the reason of D5: response forms are API forms. `intents` holds the table and `Recover`, which calls back into the API to complete.
 - D29 No `products/currentaccount` package yet: the product is a row (`products.kind = current_account`) until chunk 7 gives it behaviour. No `outbox`, `scheduler`, `authz`, `approvals`, `readaudit` or `calendar` yet; each has its chunk.
 - D30 The recovery job is a ticker in `core/app.Run` (every 30 s, intents pending for a minute), marked `shortcut:`. River takes it over in chunk 6.
+- D31 The console's code is in `console/app`, which the plan's layout does not list (it names `console/cmd/console` only). Its handler tests need a running Core and Ledger, and only `e2e/` may import both `app` packages, so the tests are `e2e/console_test.go` and the console exports one package for them, as the services do. Handlers, pages and the embedded htmx file are that one package; there is no `console/internal`.
+- D32 `devstack/` is a top-level package the plan does not list: what `core-demo` did to build, migrate, create a tenant and serve, moved there so that `make run` does not copy it. It imports the standard library only. `ledger-demo` keeps its own, older copy for the Ledger alone.
+- D33 `make run` is a Go program, `console/cmd/console-dev`, for the reason of D19.
+- D34 The actor is sent as `meta.actor`, the field Core's commands already have. The chunk list said "as a header".
 
 ## Decisions the plan left open
 
@@ -167,6 +171,11 @@ Made during the build, not confirmed by the user.
 - C54 The bootstrap template (Q15): calendar at today's date, asset `EUR` (scale 2, half even), entity `MAIN`, an unchecked `cash_clearing` account, product `current_account` version 1, rules `DEPOSIT` and `WITHDRAWAL` with GL codes `1000` and `2000`. Ledger keys are fixed (`core-bootstrap:<step>`), so a run that stopped half way can be repeated on the same day; a tenant that has the product is left alone.
 - C55 `core serve`: flags `-addr` (`CORE_ADDR`, default `127.0.0.1:8081`) and `-ledger-url` (`CORE_LEDGER_URL`, default `http://127.0.0.1:8080`); `CORE_APP_DSN` and `CORE_OWNER_DSN` from the environment. `app.New` refuses a listen address that is not loopback: the tenant header and the actor are trusted until chunk 4.
 - C56 `GetBalance` takes one account (the proposal said `GetBalances`). `ListTransactions` returns the account's postings from the Ledger, newest first, without type code or counterparty.
+- C57 Amounts in the console (decides C50 for chunk 2): shown and typed as integers in the asset's smallest unit, and the page says so. Core's API and schema are unchanged. The alternative, scale and asset code in Core's responses, needs an asset table in Core, which is step 3's asset commands; a scale in the console's configuration would copy reference data. Not confirmed by the user.
+- C58 Pages: `GET /` (find, open), `GET /accounts?id=` redirects to `GET /accounts/{id}`, `POST /accounts` opens and redirects to the account, `POST /accounts/{id}` posts and answers with the account page, `POST /actor` sets the cookie. `hx-boost` on the body sends links and forms through htmx; without JavaScript the same forms work. Status: 200 for an accepted or rejected command, 422 for a request Core calls malformed (with Core's text), 404 for an unknown account, 409 for a key Core has seen with another payload, 502 when Core does not answer. htmx is configured to show a page with an error status.
+- C59 The idempotency key is `crypto/rand.Text`, in a hidden field, new for every rendered form. After an error of Core the form comes back with the same key and values, so sending it again is the same command; after an outcome or a 409 it has a new key. Pages are `no-store`, so the back button does not show a used form.
+- C60 `console`: flags `-addr` (`CONSOLE_ADDR`, default `127.0.0.1:8082`), `-core-url` (`CONSOLE_CORE_URL`, default `http://127.0.0.1:8081`), `-tenant` (`CONSOLE_TENANT`). `app.New` refuses an address that is not loopback. `http.CrossOriginProtection` refuses a form posted from another site. Logs hold the path and Core's error, no amounts.
+- C61 `make run` gives the Ledger and Core free ports, the console `CONSOLE_ADDR` or `127.0.0.1:8082`, and creates a tenant per run. It prints Core's address and the tenant too. Not in CI.
 
 ## B1 results
 
@@ -247,6 +256,14 @@ Open:
 - G40 `core serve` and the demo are run by `make demo-core` only; no Go test starts the binary.
 - G41 Core's queries do not check that the tenant is active; row-level security returns nothing for an unknown one (as C16).
 
+- G42 Every `make run` creates a tenant, so accounts of an earlier run cannot be found from the console. `console -tenant` against services started by hand reaches them.
+- G43 The account page shows the newest 100 postings; there is no link to older ones.
+- G44 If Core answers neither the command nor the page load after it, the console shows the start page and the form's key is gone. The command is then completed by Core's recovery, not by sending the form again.
+- G45 No test starts the `console` binary or `make run`, and the tests speak plain HTTP: htmx's part (boosted forms, the redirect after opening, the actor selector on change) was checked by hand in a browser on 2026-12-03, as was a clean stop on an interrupt.
+- G46 The console's reads are not audited and anyone on the machine can act as maker or checker of the tenant (chunk 4).
+- G47 The product code and the two type codes are constants of the console; Core has no query for products or posting rules.
+- G48 The loopback check exists three times (`ledger/app`, `core/app`, `console/app`). Chunk 3 changes the rule for the services.
+
 ## Tool facts
 
 - Checked: `sqlc` under `go tool` builds and generates with `CGO_ENABLED=0`.
@@ -273,6 +290,8 @@ Open:
 - Checked: sqlc generates one package per `sql` entry from a shared schema directory; with `omit_unused_structs` each package has only the models its queries use.
 - Checked: with forced row-level security and no tenant set, `UPDATE` and `DELETE` fail on the policy's `current_setting` before the permission check. A grant test has to set a tenant.
 - Checked: `depguard` knows `$test` in `files`, and a method expression on a generated Connect client interface (`LedgerServiceClient.OpenAccount`) works as a function value.
+- Changed: tool `github.com/a-h/templ/cmd/templ` v0.3.1118 and its runtime package as a direct dependency; `go get` raised `github.com/fsnotify/fsnotify` to v1.10.1. htmx 2.0.4 from unpkg, SHA-256 `e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447`.
+- Checked: after a boosted form whose answer is a 303, htmx 2 puts the redirect's target in the address bar. `http.CrossOriginProtection` passes a request without `Sec-Fetch-Site` and `Origin`, which is how the tests post.
 
 ## Local setup
 
@@ -283,3 +302,4 @@ Open:
 - `ledgertest.New(t)` gives a migrated database per test with pools for the owner, app and redaction roles and a test clock at 2026-01-15. Partitions exist from January 2026 to January 2027.
 - `make demo-core` uses `cbs_ledger` and `cbs_core`; `CORE_OWNER_DSN` and `CORE_APP_DSN` override Core's connection strings. `core` without arguments prints the configuration of `serve`.
 - `newEnv(t)` in `e2e/e2e_test.go` starts a Ledger and a Core on fresh databases with one bootstrapped tenant, at the test clock of `ledgertest`. `e.link.fault` loses the request or the response of Core's Ledger calls; `e.recover(n)` runs one recovery pass and expects n completions; `e.ledger` is a client straight to the Ledger. `coretest.New(t)` gives a migrated Core database.
+- `make run` starts Ledger, Core and the console (http://127.0.0.1:8082, or `CONSOLE_ADDR`) with a new tenant; Ctrl-C stops them. `newConsole(t)` in `e2e/console_test.go` is `newEnv` plus a console and an HTTP client with a cookie jar; `c.send` returns status, final path and page.
