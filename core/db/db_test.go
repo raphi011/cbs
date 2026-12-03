@@ -5,11 +5,13 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/raphi011/cbs/core/coretest"
+	"github.com/raphi011/cbs/core/db"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -23,7 +25,7 @@ func TestSecurity(t *testing.T) {
 	app := testdb.Pool(t, coretest.DSN(coretest.New(t), "core_app"))
 
 	rows, _ := app.Query(ctx, `SELECT relname::text FROM pg_class
-		WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT (relrowsecurity AND relforcerowsecurity)
+		WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition AND NOT (relrowsecurity AND relforcerowsecurity)
 		ORDER BY 1`)
 	open, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
@@ -39,7 +41,7 @@ func TestSecurity(t *testing.T) {
 	router := tenant.Router{Default: app}
 	as := tenant.With(ctx, id.New(clock.System{}))
 	// staff_roles is not append-only: core_app cannot write it at all.
-	for _, table := range []string{"product_versions", "account_state_history", "command_log", "read_audit", "staff_roles"} {
+	for _, table := range []string{"product_versions", "account_state_history", "command_log", "read_audit", "outbox", "staff_roles"} {
 		for _, statement := range []string{"UPDATE " + table + " SET tenant_id = tenant_id", "DELETE FROM " + table, "TRUNCATE " + table} {
 			err := router.InTx(as, func(tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, statement)
@@ -62,5 +64,61 @@ func TestSecurity(t *testing.T) {
 	}
 	if err := router.InTx(as, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, insert); return err }); err == nil {
 		t.Error("insert for another tenant succeeded")
+	}
+}
+
+// The outbox is Core's published interface: the publication has it and
+// nothing else, inserts only, under the parent's name; the relay role reads
+// it and nothing else; and core_app reaches its partitions only through
+// the parent, where the policy is.
+func TestOutboxPublication(t *testing.T) {
+	ctx := context.Background()
+	database := coretest.New(t)
+	owner := testdb.Pool(t, coretest.DSN(database, "core_owner"))
+	column := func(sql string) []string {
+		t.Helper()
+		rows, _ := owner.Query(ctx, sql)
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	var ins, upd, del, trunc, viaRoot, allTables bool
+	err := owner.QueryRow(ctx, "SELECT pubinsert, pubupdate, pubdelete, pubtruncate, pubviaroot, puballtables FROM pg_publication WHERE pubname = 'core_events'").
+		Scan(&ins, &upd, &del, &trunc, &viaRoot, &allTables)
+	if err != nil || !ins || upd || del || trunc || !viaRoot || allTables {
+		t.Errorf("publication options: insert=%v update=%v delete=%v truncate=%v via_root=%v all_tables=%v, %v", ins, upd, del, trunc, viaRoot, allTables, err)
+	}
+	want := []string{"outbox"}
+	if got := column("SELECT tablename::text FROM pg_publication_tables WHERE pubname = 'core_events' ORDER BY 1"); !slices.Equal(got, want) {
+		t.Errorf("published tables %v, want %v", got, want)
+	}
+	const relations = "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND "
+	if got := column(relations + "has_table_privilege('core_relay', oid, 'SELECT') ORDER BY 1"); !slices.Equal(got, want) {
+		t.Errorf("core_relay may read %v, want %v", got, want)
+	}
+	if got := column(relations + "has_table_privilege('core_relay', oid, 'INSERT, UPDATE, DELETE, TRUNCATE')"); len(got) != 0 {
+		t.Errorf("core_relay may write %v", got)
+	}
+	if got := column(relations + "relispartition AND has_table_privilege('core_app', oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')"); len(got) != 0 {
+		t.Errorf("core_app reaches partitions directly: %v", got)
+	}
+	// A day has one partition, and making them again changes nothing.
+	const days = "SELECT count(*)::text FROM pg_inherits WHERE inhparent = 'outbox'::regclass"
+	before := column(days)
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := db.EnsurePartitions(ctx, coretest.DSN(database, "core_owner"), from, from.AddDate(0, 0, 2)); err != nil {
+		t.Fatal(err)
+	}
+	if after := column(days); before[0] != "396" || after[0] != before[0] {
+		t.Errorf("partitions: %s, then %s; want 396 for 2026-01-01 to 2027-01-31", before[0], after[0])
+	}
+	if err := db.EnsurePartitions(ctx, coretest.DSN(database, "core_owner"), from.AddDate(2, 0, 0), from.AddDate(2, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := column("SELECT pg_get_expr(relpartbound, oid) FROM pg_class WHERE relname = 'outbox_20280102'"); len(got) != 1 ||
+		got[0] != "FOR VALUES FROM ('2028-01-02 00:00:00+00') TO ('2028-01-03 00:00:00+00')" {
+		t.Errorf("bounds of the partition of 2028-01-02: %v", got)
 	}
 }

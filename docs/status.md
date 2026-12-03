@@ -37,7 +37,7 @@ Q14 to Q21 were confirmed by the user on 2026-12-03 and are built as said below.
 - Q20 (6) Cut-off time and time zone of a business day, which the book has not written. Confirmed by the user on 2026-12-03 and built: a time and an IANA zone on Core's calendar; business date D closes at the cut-off, local time, on D, and 24:00 is allowed (C91).
 - Q21 (6) River's migration SQL export, and whether its scheduling follows the injected clock. Checked in River's source (see "Tool facts"), then confirmed by the user on 2026-12-03 and built: River's schema is copied into plain goose SQL with a test against `rivermigrate`; River runs on the wall clock, the workers read Core's injected clock, and the tests call the work directly (D48, C90).
 - Q22 (7) The fee's due date. Confirmed by the user on 2026-12-03 and built: the first business date after month end; `fee_charges` has one row per account and period (C97).
-- Q23 The outbox's payloads are the step 3 event contract and nothing reads it in step 2. Proposal: move the table and the package to step 3, as a deviation.
+- Q23 The outbox's payloads are the step 3 event contract and nothing reads it in step 2. Settled on 2026-12-03 with the step 3 split, which the user confirmed: the table and the package are step 3, chunk 1 (D60).
 
 Chunk 5, decided before the build (2026-12-03), not confirmed by the user. C77, C78, C80, C82 and C84 change Core's API or schema.
 
@@ -79,7 +79,51 @@ Chunk 7, decided during the build (2026-12-03). The due date (Q22) and pro rata 
 
 Rule from C21 for chunk 5: `SetAccountConstraints` replaces all constraints, so Core sends the full set under its own lock on the account row. Otherwise a block and a limit change that race lose one update.
 
-Steps 3 to 10: not started.
+## Step 3. Event contract, identifier registry, gateway with a simulated rail
+
+Split confirmed by the user on 2026-12-03, one branch per chunk as in step 2. Chunk 1 is built on branch `events-chunk-1`, off `fees-chunk-7`. Not pushed.
+
+- [x] **Chunk 1. Event contract and Core's outbox.** `api/proto/cbs/events/v1`: the envelope `Event` and the payloads of the twelve events Core has a change for (C106, C109). Core migration 00014: `outbox`, partitioned by day and append-only, `outbox_sequences`, the publication `core_events`, grants for the new role `core_relay` (`compose/initdb/02-core.sql`). Module `outbox` with its sqlc `store` and `depguard` rule: `Append` writes an event with the next number of its aggregate in the transaction of the change. `core/internal/api` appends from the outcome of every command that changes an account, a fee or a calendar, and from the recovery when an intent gets stuck. `core/db.EnsurePartitions`; `core maintain` keeps 90 days ahead. Tests: `TestEvents` in `e2e/events_test.go` (one account from a pending opening to its closure: each event with its number, type, actor, causation, correlation, trace and payload, compared as messages; nothing for a request, a rejection, a replay or a deposit; a stuck command; a day close; another tenant), `TestFeeEvents` (charged, charged with the rest waived, waived whole), `TestAppend` and `TestTypes` in `core/internal/outbox` (8 writers racing for one aggregate get 1 to 40; no payload and a day without a partition are refused and take no number), `TestOutboxPublication` and `TestSecurity` in `core/db`. 28 mutations were run: 25 caught at once, one of them after it was rewritten to compile; 2 survived and got a test (a block event with a flag that is always set: the test's first block now sets the other flag; `fee.charged` for a booking the Ledger refused: `TestFeeEvents` has a refused fee); 1 survived and has a note (G106). `make gen`, `make lint`, `make test`, `make test-prop`, `make demo-ledger` and `make demo-core` passed on the final tree. Nothing reads the outbox yet (G98). Not reviewed by a second agent.
+- [ ] **Chunk 2. Relay.** `gateway/` with its database and binary, Redpanda in `compose.yaml`. The Ledger's publication and Core's outbox to topics per tenant; the Ledger's payloads (`transaction.posted`, `transaction.reversed`, `transaction.rejected`, the hold events, `balance.changed` derived); personal fields decrypted onto restricted topics. Kill and restart at random points: at least once, in order per account.
+- [ ] **Chunk 3. Webhooks and the dead-letter queue.** Signed webhooks with retries; parking a whole account's stream.
+- [ ] **Chunk 4. Public edge.** Per-tenant credentials and scopes (Q6).
+- [ ] **Chunk 5. Identifier registry and asset commands.** Number range, check digits, states and history; `asset.added` and `asset.status_changed`.
+- [ ] **Chunk 6. Suspense and the simulated rail.** Resolve, post or book to suspense; hold, capture, settle and return; the rail misbehaving on purpose.
+- [ ] **Chunk 7. Pre-commit hooks.** The contract in `ports/v1`, policies, stored decisions, a simulated screening hook.
+- [ ] **Chunk 8. "Done when".** The inbound payment to a signed webhook as a demo in CI; the synthetic-tenant check in Compose.
+
+Questions of step 3, from the plan's section 6. The number in brackets is the chunk it blocks.
+
+- Q5 (2) Confirmed by the user on 2026-12-03: `transaction.posted` is one message per affected account, keyed by account id, each carrying the whole transaction; consumers deduplicate by transaction id.
+- Q12 (2) Confirmed by the user on 2026-12-03: `hold.adjusted` is added to the catalogue, one public event per `hold_events` row.
+- Q13 (2) Confirmed by the user on 2026-12-03: the relay holds a `KeyProvider`, decrypts personal fields and publishes them in clear on the restricted topic.
+- Q6 (4) Whether Dex issues client-credentials tokens. Open; to check in Dex's source when chunk 4 starts.
+
+Steps 4 to 10: not started.
+
+Chunk 1, decided during the build (2026-12-03), not confirmed by the user. All of it is public contract or Core's schema.
+
+- C106 Envelope: one message, `cbs.events.v1.Event`, with event id (UUIDv7 of `occurred_at`), type, schema version (1), tenant, aggregate id, sequence, `occurred_at`, correlation id, causation id, `traceparent`, actor, and the payload as a `oneof` of one message per event type. `type` is the catalogue name (`account.opened`); the `.proto` gives it beside each payload, and `outbox` derives it from the payload that is set, so the two cannot differ. The outbox stores the serialised envelope. Booking time and value date are payload fields of the Ledger's events (chunk 2), not of the envelope. Not CloudEvents: the book says it fits, the plan says Protobuf (T4).
+- C107 Aggregate and sequence: an event is about one aggregate, which is the unit of ordering: Core's account id, a calendar id, or the intent id for a stuck command that names no account. `sequence` counts the aggregate's events from 1 without a gap, in commit order: `outbox_sequences` holds the last number, and its row lock is held until the transaction ends. It counts Core's events only. The Ledger's events of the same customer account will be about the ledger account id with the Ledger's `seq`: two streams, two ids, which a consumer joins through `account.opened`. Whether `account.opened` should carry the ledger account id for that is open with chunk 2.
+- C108 `outbox (tenant_id, occurred_at, event_id, event_type, aggregate_id, seq, event)`, primary key in that order of the first three, range-partitioned by UTC day of `occurred_at`, forced RLS. `core_app` may insert and read, nothing else. The publication `core_events` has the table alone, inserts only, under the parent's name. `core_relay` (`LOGIN REPLICATION`) reads `outbox` and nothing else. The relay will read the log, never the table (ch. 5).
+- C109 What is written, each in the transaction that records the change:
+
+  | Event | When | Actor |
+  | --- | --- | --- |
+  | `account.opened` | the Ledger has opened the account of an approved opening; `status` is `pending` or `active` | checker |
+  | `account.activated` | right after `account.opened` if the owner is verified; else when `SetPartyStatus` verifies the owner | checker; maker |
+  | `account.blocked`, `account.unblocked` | the Ledger accepted the constraints; the payload has both flags as they are now | maker; checker |
+  | `limit.changed` | the Ledger accepted the limit | checker |
+  | `account.party_role_changed` | an approved `SetPartyRole`; an empty role is a removal | checker |
+  | `account.closure_started`, `account.closed` | the Ledger accepted the closing allow-list; the Ledger closed the account | checker; maker or `core:scheduler` |
+  | `fee.charged`, `fee.waived` | C110 | maker or `core:scheduler` |
+  | `business_day.closed` | Core's calendar moved after the Ledger closed the date; about the calendar | `core:scheduler` |
+  | `command.intent_stuck` | the recovery pass that gives up, once | the command's actor |
+
+  Causation id is the idempotency key of the command whose outcome it is: for an approved command the checker's `Approve`, for a day close the Ledger key `core:close-day:<calendar>:<date>`. Correlation id and `traceparent` are that command's, from the intent if the outcome is recorded by a replay or the recovery.
+- C110 Fee events: `fee.charged` for each booking, with the amount booked by that step, the Ledger's transaction id and the fee as it stands (`FeeState`: amount, charged, waived, open, option). `fee.waived` for each step that waives: the whole fee under `waive` or under `partial` with nothing available, and the rest under `partial` right after the `fee.charged` of the same command. A deferred fee has no event until it is collected; a refused booking has none.
+- C111 What has no event: a request for approval, `Reject`, any rejection, a replay, `SetPartyStatus` as such (a party is the customer master's), `SetCalendarDay`, `ResolveIntent`, a manual adjustment and every posting (the Ledger's `transaction.posted`, chunk 2). The catalogue's `config.change_approved`, `access.sensitive_read`, `product.version_published` and `tenant.onboarded` have a change in Core today and no event yet; the rest of the catalogue has no change yet.
+- C112 Partitions: `core maintain` creates the outbox's daily partitions from today to 90 days ahead (`db.DaysAhead`), after the migrations. An event on a day without a partition fails its command's transaction. Nothing drops a partition yet: that needs the relay's confirmed position (chunk 2).
 
 ## Next
 
@@ -106,7 +150,9 @@ Step 2 is built, chunks 1 to 7. What its "Done when" still lacks:
 - Browser checks: the fee section of the account page (G95) and `/operations` (G84) were never opened in a browser.
 - A CI run (G26), and a push: none of the step's branches is pushed.
 
-Next is step 3; read its section of `implementation-plan.md` first. Q23 (the outbox moves to step 3) is still a proposal and decides where step 3 starts.
+Step 3, chunk 1 is built. Next is chunk 2, the relay: `gateway/` with its own database, roles and binary, Redpanda in `compose.yaml` and CI, `franz-go`, the Ledger's payloads in `events/v1` (Q5, Q12 and Q13 are confirmed), `balance.changed` derived, personal fields onto restricted topics, and the kill-and-restart test. It is the first chunk with a third service and a broker; P9 (`TestLogicalDecoding`) already reads the Ledger's publication with `pglogrepl` and is the pattern. To settle when it starts: the topic names and the partition key, where the relay keeps its confirmed log position, and whether `account.opened` carries the ledger account id (C107).
+
+Open for the user from step 3, chunk 1: the contract in `api/proto/cbs/events/v1/events.proto`, above all C106 (one envelope with a `oneof`, Protobuf and not CloudEvents), C107 (Core's events and the Ledger's are two streams with two ids) and C109 (which change writes which event, and who its actor is); C111 (what has no event); D64 (chunk 1 has Core's payloads only); the gaps G98 to G106, of which G99 (a missing partition stops commands) needs a decision before production.
 
 Open for the user from chunk 7: C100 (a deferred fee is an open row, not a receivable at the Ledger), which the user left to the build; the other decisions C97 to C105, of which C97, C99, C101 and C102 change Core's API or schema; D54 (a Ledger API change made in a Core chunk) and D55 (`fees.Due` reads other modules' tables); the golden files `fees.golden` and `collect.golden`, which nobody but the build has read; the gaps G87 to G97, of which G87 (a refused fee of an active account waits for staff or the next month), G88 (a Ledger that answers no balance fails no job) and G91 (tenants from before chunk 7) need a decision before production. Still open from before: the chunk 6 decisions C87 to C96, of which C87, C88, C89 and C92 change Core's API or schema; D48 to D53, above all D49 (the day close is a job and not a command) and D48 (seven River migrations where one was announced); the gaps G72 to G86, of which G75 (a long Ledger outage sticks every pending intent), G76 and G77 (a `close_day` job that cannot succeed any more) need a decision before production; a look at `/operations` in a browser (G84); Q23 (the outbox moves to step 3); the chunk 5 decisions C77 to C86, of which C77, C78, C80, C82 and C84 change Core's API or schema; C57 (amounts in the smallest unit); G42 and G59 (`make run` makes a tenant per run); the transport decisions C62 to C67 and the identity decisions C69 to C76. Core's listener is still plain and loopback only (D35): tokens cross it in clear.
 
@@ -176,6 +222,11 @@ Open for the user from chunk 7: C100 (a deferred fee is an open row, not a recei
 - D57 `App.Dispatch` returns `(closed, fees, closures, err)`; chunk 6 had two counts.
 - D58 No `fee.charged` or `fee.waived` event: the outbox is step 3 (Q23).
 - D59 Closes the first half of D29: `products/currentaccount` exists. It has the fee's arithmetic and the options and no access to the database; the product's row and terms stay in `products`.
+- D60 The outbox is built in step 3, chunk 1, not in step 2 as the plan's package and table lists say (Q23). `core_relay` arrives with it, which closes half of D27; `core_redaction` still waits for personal data in Core.
+- D61 `outbox_sequences` is a table the plan's list lacks. The per-aggregate sequence of the envelope needs a counter, and aggregates are not all accounts, so it is not a column of `accounts`.
+- D62 Events are appended in `core/internal/api`, where the outcomes are recorded (as D28), not in the modules that own the tables. `intents.Recover` takes a second callback, run in the transaction that marks an intent stuck.
+- D63 D47, D50 and D58 are closed as far as chunk 1 goes: `account.closure_started`, `command.intent_stuck`, `fee.charged` and `fee.waived` exist. Still no payout and no early interest (D47).
+- D64 Chunk 1 defines only the payloads Core writes. The Ledger's payloads come with the relay that fills them (chunk 2), although the split's name for chunk 1 was "event contract".
 
 ## Decisions the plan left open
 
@@ -404,6 +455,16 @@ Open:
 - G96 `fees.Due` scans every account of a product with a fee, with its state history, on every dispatch, in every tenant, without a limit (as G85).
 - G97 That the `complete_closure` job waits for the closing fee has no test: the mutation that drops its `nextFee` check survived. `Dispatch` runs the fees before the closures, and `CompleteClosure` checks again and refuses with `fees_due`, so the job's check only saves a rejected command in the command log when River runs the closure job before the fee job.
 
+- G98 Nothing reads the outbox and nothing drops its partitions: until chunk 2 it only grows, one row per event.
+- G99 A day without an outbox partition fails every command that has an event, and the recovery of such a command with it. Partitions exist for 90 days after the last `core maintain`; nothing checks or alerts before they run out (the Ledger's monitor does that for its months).
+- G100 A Postgres volume from before chunk 1 has no `core_relay` role (`compose/initdb` runs once), and migration 00014 fails on its grant. `make down && make up`, or as the superuser: `CREATE ROLE core_relay LOGIN REPLICATION PASSWORD 'core_relay'`. Done by hand on the development machine on 2026-12-03.
+- G101 A command that gets stuck while opening an account has `command.intent_stuck` about an account id that never had `account.opened`. A stuck intent that staff resolve has no second event: the catalogue has none, and a consumer cannot tell "still stuck" from "resolved as failed"; resolved as confirmed, the events of the outcome follow.
+- G102 `occurred_at` is Core's clock when it records the outcome, not when the Ledger executed: for a command completed by the recovery or resolved from the queue it can be minutes or days later. The Ledger's own events will carry `booked_at`.
+- G103 Every Core test database has 396 outbox partitions (2026-01-01 to 2027-01-31). `make test` took as long as before for `e2e` (44 s), with two tests more.
+- G104 `buf breaking` protects `events/v1` only once the base branch has it (D22); until then a breaking change passes CI.
+- G105 The order of events across aggregates is not defined and event ids of one millisecond do not sort (G4). Within an aggregate the number is the order.
+- G106 That `business_day.closed` is written only when Core's calendar moved has no test: the mutation that writes it whatever `calendar.Advance` reports survived. It shows only when two `close_day` jobs for one date both get the Ledger's answer, which River's unique jobs prevent; the second would then write a second event for the date.
+
 ## Tool facts
 
 - Checked: `sqlc` under `go tool` builds and generates with `CGO_ENABLED=0`.
@@ -445,6 +506,10 @@ Open:
 - Checked: sqlc's `ON CONFLICT ... DO UPDATE ... RETURNING *` as `:one` returns the row in both cases, which `fees.Begin` relies on.
 - Checked: goose runs `ALTER TABLE ... NO FORCE ROW LEVEL SECURITY`, an `UPDATE` as the owner and `FORCE` again in one migration (00013, as 00004 did).
 - Checked by a mutation: with the key `scheduler:<job id>` a `charge_fee` job run again from the queue replays the refused command and charges nothing (`TestFeesRunByThemselves`); River's `job.Attempt` differs between the runs.
+- Checked: a partition is `relkind = 'r'` with `relispartition`; it has neither the parent's row-level security flags nor its grants. Reached through the parent, the parent's policy and grants apply; `core_app` has no privilege on a partition itself (`TestOutboxPublication`). A test that lists tables without forced RLS has to leave partitions out.
+- Checked: `pg_publication_tables` lists a partitioned table once, under the parent, with `publish_via_partition_root`; and 396 partition names otherwise (a mutation).
+- Not checked: whether a partition bound written without a zone is read in the session's time zone. `core/db.EnsurePartitions` writes `+00`, as the Ledger's does, and `TestOutboxPublication` reads one bound back.
+- Checked: `protoreflect`'s `WhichOneof` gives the field that is set in a `oneof`, by which `outbox` names the event type.
 
 ## Local setup
 
@@ -461,3 +526,4 @@ Open:
 - In `e2e`: `signIn(t, email)` is a user's token and subject, `e.c` is Core's client as the maker, `e.as(email)` as another user, `e.setRole` and `e.newTenant` change who is staff of what, `query[T](e, sql)` reads Core's database in the tenant. `newConsole(t)` is signed in as the maker; `c.signIn` and `c.signOut` change the user.
 - Chunk 6 in `e2e`: `newEnv(t, configure...)` takes changes to Core's configuration; without one the scheduler is started and idle (intervals of an hour), and `newEnv(t, fast)` lets River wake every 200 ms and gives a job one try. `e.clock` is the test clock of both services and `e.at("2026-01-16T00:00:00Z")` sets it. `e.link.only` names the one Ledger operation that `e.link.fault` hits. `e.stick()` runs recovery under the fault until the one pending intent is stuck and returns it; `e.stuck()` and `e.resolve(id)` are the queue. `e.dispatch(n)` is one `App.Dispatch` that must close n days; `e.calendar()` and `e.setDay` the calendar. `eventually(t, what, done)` waits up to 30 seconds for what River does in its own time.
 - Chunk 7 in `e2e`: `e.feeTenant(fee, option)` bootstraps another tenant with a monthly fee and an insufficient-funds option and moves maker, checker and `e.tenant` to it; the tenant `newEnv` starts in has no fee. `e.run("2026-02-02")` sets the clock to noon of that day and calls `e.pass()`, which dispatches until a pass closes no day and charges no fee. `e.fees(account)` is the account's fees as `"2026-01 17/31 274 274 0 0"` (month, days, fee, charged, waived, open), `e.moves(account)` its entries oldest first as `"C100 D274"`, `e.chargeFee(account)` one `ChargeFee` as the maker, `e.deposit(account, amount)` a deposit that must be accepted. The golden files of `core/internal/products/currentaccount` are `testdata/fees.golden` and `testdata/collect.golden`; `go test ./core/internal/products/currentaccount/ -update` rewrites them, and the diff is the review.
+- Step 3, chunk 1 in `e2e`: `e.events(aggregate)` reads the aggregate's events from Core's outbox in the order of their numbers, checks what every event must have (number, tenant, aggregate, version, an id of its time, row and envelope alike) and returns them without those fields, so that a test compares the rest with `proto.Equal`; `e.wantEvents(what, aggregate, want...)` does. `e.last()` is the idempotency key of the command sent last. A causation id that starts with `dispatch:` is cut to that. `coretest.New` makes the outbox's partitions for 2026-01-01 to 2027-01-31; a test clock outside that range fails every command with an event.

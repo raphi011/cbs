@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
@@ -22,6 +23,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/fees"
 	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/outbox"
 	"github.com/raphi011/cbs/core/internal/readaudit"
 	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/core/internal/tenants"
@@ -126,8 +128,9 @@ func (s *Service) CloseDay(ctx context.Context, job scheduler.CloseDay) error {
 	if err != nil || next.IsZero() {
 		return err
 	}
+	key := "core:close-day:" + job.CalendarID + ":" + job.BusinessDate
 	resp, err := s.ledger.CloseDay(ctx, connect.NewRequest(&ledgerv1.CloseDayRequest{
-		Meta:       &ledgerv1.CommandMeta{IdempotencyKey: "core:close-day:" + job.CalendarID + ":" + job.BusinessDate, Actor: schedulerActor},
+		Meta:       &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: schedulerActor},
 		CalendarId: job.CalendarID, BusinessDate: job.BusinessDate, NextBusinessDate: next.Format(time.DateOnly),
 	}))
 	if err != nil {
@@ -137,8 +140,15 @@ func (s *Service) CloseDay(ctx context.Context, job scheduler.CloseDay) error {
 		return fmt.Errorf("the Ledger refused to close %s: %s", job.BusinessDate, rejection)
 	}
 	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
-		_, err := calendar.Advance(ctx, tx, calendarID, closing, next, s.clock.Now())
-		return err
+		advanced, err := calendar.Advance(ctx, tx, calendarID, closing, next, s.clock.Now())
+		if err != nil || !advanced {
+			return err
+		}
+		return s.emit(ctx, tx, tenantID, calendarID, outbox.Origin{Actor: schedulerActor, CausationID: key}, func(e *eventsv1.Event) {
+			e.Payload = &eventsv1.Event_BusinessDayClosed{BusinessDayClosed: &eventsv1.BusinessDayClosed{
+				CalendarId: job.CalendarID, BusinessDate: job.BusinessDate, NextBusinessDate: next.Format(time.DateOnly),
+			}}
+		})
 	})
 	if err == nil {
 		slog.InfoContext(ctx, "core: day closed", "tenant_id", tenantID, "calendar_id", calendarID,

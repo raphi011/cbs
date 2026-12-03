@@ -1,0 +1,146 @@
+syntax = "proto3";
+
+package cbs.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The public event contract: business facts in the past tense. An event is
+// committed in the database transaction of the change it describes and
+// published at least once; consumers deduplicate on event_id. Order holds
+// per aggregate, by sequence; there is no order across aggregates.
+//
+// Within schema_version 1 this file only gains fields and payloads. A
+// change that breaks a consumer is a new payload message, published beside
+// the old one.
+//
+// Amounts are integer strings in the asset's smallest unit. Payloads carry
+// ids, never customer-master data.
+message Event {
+  string event_id = 1; // UUIDv7
+  // The catalogue name of the payload, such as account.opened. It is given
+  // beside each payload below.
+  string type = 2;
+  int32 schema_version = 3;
+  string tenant_id = 4;
+  // What the event is about, and the unit of ordering: an account, a
+  // calendar, or an intent that names no account.
+  string aggregate_id = 5;
+  // Counts the events of the aggregate from one publisher, from 1, without
+  // a gap.
+  int64 sequence = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+  string correlation_id = 8; // of the command that caused it; may be empty
+  string causation_id = 9; // the idempotency key of that command
+  string traceparent = 10; // W3C trace context of that command; may be empty
+  string actor = 11; // who did it: a member of staff, or core:scheduler
+
+  oneof payload {
+    AccountOpened account_opened = 20; // account.opened
+    AccountActivated account_activated = 21; // account.activated
+    AccountBlocked account_blocked = 22; // account.blocked
+    AccountUnblocked account_unblocked = 23; // account.unblocked
+    AccountClosureStarted account_closure_started = 24; // account.closure_started
+    AccountClosed account_closed = 25; // account.closed
+    AccountPartyRoleChanged account_party_role_changed = 26; // account.party_role_changed
+    LimitChanged limit_changed = 27; // limit.changed
+    FeeCharged fee_charged = 28; // fee.charged
+    FeeWaived fee_waived = 29; // fee.waived
+    BusinessDayClosed business_day_closed = 30; // business_day.closed
+    CommandIntentStuck command_intent_stuck = 31; // command.intent_stuck
+  }
+}
+
+// The account exists at the Ledger. It is pending until its owner is
+// verified; an account that is active at once has account.activated next.
+message AccountOpened {
+  string account_id = 1;
+  string product_code = 2;
+  int32 product_version = 3;
+  string asset_id = 4;
+  string entity_id = 5;
+  string owner_party_id = 6;
+  string status = 7; // pending or active
+}
+
+message AccountActivated {
+  string account_id = 1;
+}
+
+// A block was set. The flags are the account's blocks after it.
+message AccountBlocked {
+  string account_id = 1;
+  bool block_debits = 2;
+  bool block_credits = 3;
+}
+
+// A block was lifted. The flags are the account's blocks after it.
+message AccountUnblocked {
+  string account_id = 1;
+  bool block_debits = 2;
+  bool block_credits = 3;
+}
+
+// The closure was approved: the account takes no more customer postings
+// and is closed once its balance is zero.
+message AccountClosureStarted {
+  string account_id = 1;
+}
+
+message AccountClosed {
+  string account_id = 1;
+}
+
+message AccountPartyRoleChanged {
+  string account_id = 1;
+  string party_id = 2;
+  string role = 3; // owner, joint_holder, signatory, beneficiary; empty: the party's role was removed
+}
+
+// The overdraft limit of the account was set.
+message LimitChanged {
+  string account_id = 1;
+  string credit_limit = 2;
+}
+
+// A part or all of a month's fee was booked at the Ledger.
+message FeeCharged {
+  string account_id = 1;
+  string period = 2; // YYYY-MM
+  string amount = 3; // booked by this step
+  string transaction_id = 4; // at the Ledger
+  FeeState fee = 5;
+}
+
+// A part or all of a month's fee was waived, as the product's term for an
+// account that cannot pay says.
+message FeeWaived {
+  string account_id = 1;
+  string period = 2; // YYYY-MM
+  string amount = 3; // waived by this step
+  FeeState fee = 4;
+}
+
+// A month's fee as it stands after the event.
+message FeeState {
+  string amount = 1; // the fee
+  string charged = 2;
+  string waived = 3;
+  string open = 4; // neither: deferred
+  string insufficient_funds = 5; // the product's term: overdraw, partial, defer, waive
+}
+
+// The Ledger closed a business date of the calendar.
+message BusinessDayClosed {
+  string calendar_id = 1;
+  string business_date = 2; // YYYY-MM-DD, the date that was closed
+  string next_business_date = 3; // the current one from now on
+}
+
+// The recovery gave up on a command whose Ledger call kept failing: its
+// outcome is not known, and it waits for staff.
+message CommandIntentStuck {
+  string intent_id = 1;
+  string command_type = 2;
+  string account_id = 3; // empty if the command names none
+  int32 attempts = 4;
+}

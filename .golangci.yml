@@ -123,6 +123,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/fees/store
               desc: only core/internal/fees imports its store
+        core-store-outbox:
+          files:
+            - "!**/core/internal/outbox/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/outbox/store
+              desc: only core/internal/outbox imports its store
         # Test databases are for tests.
         test-helpers:
           files:

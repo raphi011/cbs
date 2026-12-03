@@ -13,12 +13,14 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/approvals"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/outbox"
 	"github.com/raphi011/cbs/core/internal/parties"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
@@ -323,7 +325,7 @@ func (s *Service) Approve(ctx context.Context, req *connect.Request[corev1.Appro
 			if err := proto.Unmarshal(a.Request, &cmd); err != nil {
 				return prepared{}, err
 			}
-			p, err := s.execute(ctx, tx, tenantID, &cmd, ledgerMeta, m.GetMeta().GetIdempotencyKey())
+			p, err := s.execute(ctx, tx, tenantID, &cmd, ledgerMeta, origin(ctx, req.Header(), m.GetMeta()))
 			// For a command that ends here. Otherwise the answer of the
 			// Ledger makes the response.
 			resp.RejectionReason = p.rejection
@@ -358,8 +360,9 @@ func (s *Service) Reject(ctx context.Context, req *connect.Request[corev1.Reject
 }
 
 // execute runs an approved command: what its handler would have done if it
-// needed no checker. key is the idempotency key of the approval.
-func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *corev1.PendingCommand, ledgerMeta *ledgerv1.CommandMeta, key string) (prepared, error) {
+// needed no checker. from is the Approve command.
+func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *corev1.PendingCommand, ledgerMeta *ledgerv1.CommandMeta, from outbox.Origin) (prepared, error) {
+	key := from.CausationID
 	a, rejection, err := check(ctx, tx, cmd, true)
 	p := prepared{rejection: rejection}
 	if !a.AccountID.IsZero() {
@@ -410,13 +413,20 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 		return posted, err
 	case *corev1.PendingCommand_SetPartyRole:
 		// Core's own data: no Ledger call, the command ends here.
+		role := partyRoles[c.SetPartyRole.GetRole()] // empty for a removal
 		if c.SetPartyRole.GetRemove() {
-			return p, parties.RemoveRole(ctx, tx, a.AccountID, c.SetPartyRole.GetPartyId())
+			err = parties.RemoveRole(ctx, tx, a.AccountID, c.SetPartyRole.GetPartyId())
+		} else if err = parties.Ensure(ctx, tx, tenantID, c.SetPartyRole.GetPartyId()); err == nil {
+			err = parties.SetRole(ctx, tx, tenantID, a.AccountID, c.SetPartyRole.GetPartyId(), role)
 		}
-		if err := parties.Ensure(ctx, tx, tenantID, c.SetPartyRole.GetPartyId()); err != nil {
+		if err != nil {
 			return p, err
 		}
-		return p, parties.SetRole(ctx, tx, tenantID, a.AccountID, c.SetPartyRole.GetPartyId(), partyRoles[c.SetPartyRole.GetRole()])
+		return p, s.emit(ctx, tx, tenantID, a.AccountID, from, func(e *eventsv1.Event) {
+			e.Payload = &eventsv1.Event_AccountPartyRoleChanged{AccountPartyRoleChanged: &eventsv1.AccountPartyRoleChanged{
+				AccountId: a.AccountID.String(), PartyId: c.SetPartyRole.GetPartyId(), Role: role,
+			}}
+		})
 	}
 	return p, fmt.Errorf("pending command %T cannot be executed", cmd.GetCommand())
 }
@@ -499,6 +509,26 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 				return nil, "", err
 			}
 		}
+		account := in.AccountID.String()
+		err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
+			switch in.Executes {
+			case "BlockAccount":
+				e.Payload = &eventsv1.Event_AccountBlocked{AccountBlocked: &eventsv1.AccountBlocked{
+					AccountId: account, BlockDebits: sent.GetBlockDebits(), BlockCredits: sent.GetBlockCredits(),
+				}}
+			case "UnblockAccount":
+				e.Payload = &eventsv1.Event_AccountUnblocked{AccountUnblocked: &eventsv1.AccountUnblocked{
+					AccountId: account, BlockDebits: sent.GetBlockDebits(), BlockCredits: sent.GetBlockCredits(),
+				}}
+			case "SetOverdraftLimit":
+				e.Payload = &eventsv1.Event_LimitChanged{LimitChanged: &eventsv1.LimitChanged{AccountId: account, CreditLimit: sent.GetCreditLimit()}}
+			case "CloseAccount":
+				e.Payload = &eventsv1.Event_AccountClosureStarted{AccountClosureStarted: &eventsv1.AccountClosureStarted{AccountId: account}}
+			}
+		})
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	if in.CommandType == "BlockAccount" {
 		return &corev1.BlockAccountResponse{RejectionReason: rejection}, rejection, nil
@@ -535,7 +565,34 @@ func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 		status = accounts.StatusActive
 	}
 	err = accounts.Opened(ctx, tx, in.TenantID, *in.AccountID, ids[0], ids[1], ids[2], status, in.Actor, in.IdempotencyKey, s.clock.Now())
+	if err != nil {
+		return nil, "", err
+	}
+	a, err := accounts.Get(ctx, tx, *in.AccountID)
+	if err != nil {
+		return nil, "", err
+	}
+	productCode, err := products.Code(ctx, tx, a.ProductID)
+	if err != nil {
+		return nil, "", err
+	}
+	err = s.emit(ctx, tx, in.TenantID, a.AccountID, originOf(in), func(e *eventsv1.Event) {
+		e.Payload = &eventsv1.Event_AccountOpened{AccountOpened: &eventsv1.AccountOpened{
+			AccountId: a.AccountID.String(), ProductCode: productCode, ProductVersion: a.ProductVersion,
+			AssetId: sent.GetAssetId(), EntityId: sent.GetEntityId(), OwnerPartyId: roles[0].PartyID, Status: status,
+		}}
+	})
+	if err == nil && status == accounts.StatusActive {
+		err = s.activated(ctx, tx, in.TenantID, a.AccountID, originOf(in))
+	}
 	return &corev1.ApproveResponse{AccountId: in.AccountID.String()}, "", err
+}
+
+// activated writes the event of an account that became active.
+func (s *Service) activated(ctx context.Context, tx pgx.Tx, tenantID, accountID id.ID, from outbox.Origin) error {
+	return s.emit(ctx, tx, tenantID, accountID, from, func(e *eventsv1.Event) {
+		e.Payload = &eventsv1.Event_AccountActivated{AccountActivated: &eventsv1.AccountActivated{AccountId: accountID.String()}}
+	})
 }
 
 func applyManualAdjustment(_ context.Context, _ *Service, _ pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
@@ -574,6 +631,9 @@ func (s *Service) SetPartyStatus(ctx context.Context, req *connect.Request[corev
 				}
 				if activated {
 					resp.ActivatedAccountIds = append(resp.ActivatedAccountIds, accountID.String())
+					if err := s.activated(ctx, tx, tenantID, accountID, origin(ctx, req.Header(), m.GetMeta())); err != nil {
+						return prepared{}, err
+					}
 				}
 			}
 			return prepared{}, nil
@@ -628,6 +688,12 @@ func applyCompleteClosure(ctx context.Context, s *Service, tx pgx.Tx, in intents
 		return &corev1.CompleteClosureResponse{RejectionReason: rejection}, rejection, nil
 	}
 	err := accounts.SetStatus(ctx, tx, in.TenantID, *in.AccountID, accounts.StatusClosed, in.Actor, in.IdempotencyKey, s.clock.Now())
+	if err != nil {
+		return nil, "", err
+	}
+	err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
+		e.Payload = &eventsv1.Event_AccountClosed{AccountClosed: &eventsv1.AccountClosed{AccountId: in.AccountID.String()}}
+	})
 	return &corev1.CompleteClosureResponse{}, "", err
 }
 

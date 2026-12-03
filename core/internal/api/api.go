@@ -21,11 +21,13 @@ import (
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
+	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/outbox"
 	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
@@ -79,7 +81,45 @@ func (s *Service) Recover(ctx context.Context, minAge time.Duration) (completed 
 	return intents.Recover(ctx, s.router, s.clock, minAge, s.limits.RecoveryAttempts, func(ctx context.Context, in intents.Intent) error {
 		_, err := s.complete(ctx, in)
 		return err
+	}, func(ctx context.Context, tx pgx.Tx, in intents.Intent) error {
+		// About the account, if the command names one: its consumers are
+		// the ones who wait.
+		aggregate, account := in.IntentID, ""
+		if in.AccountID != nil {
+			aggregate, account = *in.AccountID, in.AccountID.String()
+		}
+		return s.emit(ctx, tx, in.TenantID, aggregate, originOf(in), func(e *eventsv1.Event) {
+			e.Payload = &eventsv1.Event_CommandIntentStuck{CommandIntentStuck: &eventsv1.CommandIntentStuck{
+				IntentId: in.IntentID.String(), CommandType: in.CommandType, AccountId: account, Attempts: int32(s.limits.RecoveryAttempts),
+			}}
+		})
 	})
+}
+
+// emit appends an event about an aggregate to the outbox. tx is the
+// transaction of the change the event describes.
+func (s *Service) emit(ctx context.Context, tx pgx.Tx, tenantID, aggregateID id.ID, from outbox.Origin, payload func(*eventsv1.Event)) error {
+	return outbox.Append(ctx, tx, s.clock, tenantID, aggregateID, from, payload)
+}
+
+// origin is the command of a request, for its events.
+func origin(ctx context.Context, header http.Header, meta *corev1.CommandMeta) outbox.Origin {
+	return outbox.Origin{
+		Actor: authz.From(ctx).Subject, CorrelationID: meta.GetCorrelationId(),
+		CausationID: meta.GetIdempotencyKey(), Traceparent: header.Get("Traceparent"),
+	}
+}
+
+// originOf is the command of an intent, for the events of its outcome.
+func originOf(in intents.Intent) outbox.Origin {
+	from := outbox.Origin{Actor: in.Actor, CausationID: in.IdempotencyKey}
+	if in.CorrelationID != nil {
+		from.CorrelationID = *in.CorrelationID
+	}
+	if in.Traceparent != nil {
+		from.Traceparent = *in.Traceparent
+	}
+	return from
 }
 
 // inTx runs fn in one transaction of the request's tenant. An error that is

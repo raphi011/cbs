@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
@@ -19,6 +20,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/fees"
 	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/outbox"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
 	"github.com/raphi011/cbs/core/internal/products/currentaccount"
@@ -110,6 +112,23 @@ func (s *Service) nextFee(ctx context.Context, tx pgx.Tx, tenantID id.ID, a acco
 	return step, true, nil
 }
 
+// feeState is the fee as its events carry it.
+func feeState(c fees.Charge) *eventsv1.FeeState {
+	return &eventsv1.FeeState{
+		Amount: c.Amount.String(), Charged: c.Charged.String(), Waived: c.Waived.String(), Open: fees.Open(c).String(),
+		InsufficientFunds: c.InsufficientFunds,
+	}
+}
+
+// waived writes the event of an amount of the fee that was waived.
+func (s *Service) waived(ctx context.Context, tx pgx.Tx, c fees.Charge, amount money.Amount, from outbox.Origin) error {
+	return s.emit(ctx, tx, c.TenantID, c.AccountID, from, func(e *eventsv1.Event) {
+		e.Payload = &eventsv1.Event_FeeWaived{FeeWaived: &eventsv1.FeeWaived{
+			AccountId: c.AccountID.String(), Period: c.Period.Time.Format("2006-01"), Amount: amount.String(), Fee: feeState(c),
+		}}
+	})
+}
+
 func toFee(c fees.Charge) *corev1.FeeCharge {
 	return &corev1.FeeCharge{
 		Period: c.Period.Time.Format("2006-01"), Days: c.Days, DaysInPeriod: c.DaysInPeriod, MonthlyFee: c.MonthlyFee.String(),
@@ -191,6 +210,9 @@ func (s *Service) ChargeFee(ctx context.Context, req *connect.Request[corev1.Cha
 				}
 				row, err := fees.Begin(ctx, tx, step.row)
 				resp.Fee = toFee(row)
+				if err == nil && step.charge.Sign() <= 0 {
+					err = s.waived(ctx, tx, row, step.waive, origin(ctx, req.Header(), m.GetMeta()))
+				}
 				return p, err
 			}()
 			p.accountID, resp.RejectionReason = &accountID, p.rejection
@@ -202,7 +224,7 @@ func (s *Service) ChargeFee(ctx context.Context, req *connect.Request[corev1.Cha
 	return connect.NewResponse(resp), nil
 }
 
-func applyChargeFee(ctx context.Context, _ *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
+func applyChargeFee(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
 	a := answer.(*ledgerv1.PostTransactionResponse)
 	var booked money.Amount
 	if a.GetRejectionReason() == "" {
@@ -218,6 +240,22 @@ func applyChargeFee(ctx context.Context, _ *Service, tx pgx.Tx, in intents.Inten
 	row, err := fees.Settle(ctx, tx, *in.AccountID, in.IdempotencyKey, booked)
 	if err != nil {
 		return nil, "", err
+	}
+	if booked.Sign() > 0 {
+		err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
+			e.Payload = &eventsv1.Event_FeeCharged{FeeCharged: &eventsv1.FeeCharged{
+				AccountId: in.AccountID.String(), Period: row.Period.Time.Format("2006-01"), Amount: booked.String(),
+				TransactionId: a.GetTransactionId(), Fee: feeState(row),
+			}}
+		})
+		// The rest of a fee that is charged partially was waived with this
+		// booking, and nothing of it before: a step either books or waives.
+		if err == nil && row.InsufficientFunds == currentaccount.Partial && row.Waived.Sign() > 0 {
+			err = s.waived(ctx, tx, row, row.Waived, originOf(in))
+		}
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	return &corev1.ChargeFeeResponse{
 		RejectionReason: a.GetRejectionReason(), Fee: toFee(row), TransactionId: a.GetTransactionId(),

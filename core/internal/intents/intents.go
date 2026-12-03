@@ -75,8 +75,9 @@ func Fail(ctx context.Context, db store.DBTX, intentID id.ID, at time.Time) erro
 // Recover completes the intents of every active tenant that have been
 // pending for at least minAge. It goes on after a failure and returns the
 // number completed and the failures joined. An intent that has failed in
-// maxAttempts passes is stuck: Recover leaves it alone from then on.
-func Recover(ctx context.Context, router *tenant.Router, c clock.Clock, minAge time.Duration, maxAttempts int, complete func(context.Context, Intent) error) (completed int, err error) {
+// maxAttempts passes is stuck: Recover leaves it alone from then on, and
+// stuck runs in the transaction that says so.
+func Recover(ctx context.Context, router *tenant.Router, c clock.Clock, minAge time.Duration, maxAttempts int, complete func(context.Context, Intent) error, stuck func(context.Context, pgx.Tx, Intent) error) (completed int, err error) {
 	before := pgtype.Timestamptz{Time: c.Now().Add(-minAge), Valid: true}
 	var errs []error
 	for _, pool := range router.Pools() {
@@ -110,6 +111,9 @@ func Recover(ctx context.Context, router *tenant.Router, c clock.Clock, minAge t
 					status, err = store.New(tx).Failed(ctx, store.FailedParams{
 						IntentID: in.IntentID, LastError: &text, Max: int32(maxAttempts),
 					})
+					if err == nil && status == StatusStuck {
+						err = stuck(ctx, tx, in)
+					}
 					return err
 				})
 				switch {
