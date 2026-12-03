@@ -10,7 +10,7 @@ To pick up the work: read `implementation-plan.md` sections 1 to 3 and the curre
 - [x] **Chunk 2. API and posting.** `api/proto/cbs/ledger/v1` and `api/gen`. sqlc queries. `ledger/internal/api`: Connect handlers, request validation, request hash, idempotency through `commands`, registry commands (`CreateCalendar`, `CreateAsset`, `SetAssetStatus`, `CreateEntity`, `DefineMetadataField`, `OpenAccount`), queries (`GetBalances`, `ListPostings`, `GetTransaction`, `GetCommand`). `ledger/internal/posting`: `PostTransaction` without holds, sweep and personal metadata. `ledger/internal/chain`: canonical form version 1 with frozen test vectors. `ledger/internal/model` and `monitor.Balanced`. Tests: rapid state machine (P1 for these commands, P2 and a recomputation of every hash after each step), P4 without reversal, K clients racing for one balance (part of P5), rejections, tenant boundary, month boundary. Eight mutations of the service code were each caught by a test. Not reviewed by a second agent.
 - [x] **Chunk 3. Holds, reversal, constraints.** Proto and handlers for `SetAccountConstraints`, `CloseAccount`, `ReverseTransaction`, `CreateHold`, `AdjustHold`, `CaptureHold`, `ReleaseHold`, `ListHolds`. `ledger/internal/accounts` (balance lock, available, funds rule, constraints, close). `ledger/internal/holds` (create, adjust, release, the event and row writer, expiry worker `ExpireDue` and `RunExpiry`). `ledger/internal/posting`: capture and sweep inside `Post`, `Reverse`. `model/` and the rapid state machine cover every command (P1, P2, hash recomputation, hold event streams). Plain tests: hold lifecycle, blocked account, expiry over two tenants, constraints and close, reversal with P4 (20 concurrent reversals book one), P5 (8 clients against a reader; limit cut and block racing a debit), P7 (sweep, sweep race, overdrawn swept account, net change of 0), C22 (capture and hold of 0 on an overdrawn account). 21 mutations of the service code were run: all caught. The P4 race holds the balance lock until the racers queue, because on a cold pool they never overlapped. Not reviewed by a second agent.
 - [x] **Chunk 4. Day close, chain verification, monitor.** Proto and handlers for `CloseDay` and `VerifyChain`. `ledger/internal/dayclose`. `ledger/internal/chain`: `VerifyAccount`, roots (`CutRoot`, `CutRoots`, `Root.Verify`, `VerifyRestore`), `Signer` with `KeySigner`, `RootSink` with `DirSink`. `platform/fieldcrypt` (AES-256-GCM, `KeyProvider`, `Static`); personal metadata fields go to `transaction_pii`. `monitor/`: `Balanced` over a window, `Accounts` (chain, balance, holds), `Partitions`, `Run`. The state machine has `close day`, personal fields, and P3's first-read check after every step. Plain tests: `TestCloseDay`, P11 (`TestCloseDayRacesPostings`, `TestCloseDayWaitsForPosting`), P6 (`TestVerifyChain`: 18 kinds of damage, each detected and repaired), P10 (`TestRedaction`), `TestRoots`, `TestMonitor`. 24 mutations of the service code were run: all caught. P11 found that the plan's calendar row lock starves `CloseDay` (D13). Not reviewed by a second agent.
-- [ ] **Chunk 5. Binary and publication.** `ledger serve`, `ledger admin create-tenant`, `app/`. P9 through `pglogrepl`. B1. `make demo-ledger`. `platform/telemetry`. CI workflow, depguard rules.
+- [x] **Chunk 5. Binary and publication.** `ledger/app` (`New`, `Run`, `Addr`, `Close`, `CreateTenant`): the handler on a loopback listener, `holds.RunExpiry`, and loops around `chain.CutRoots` and `monitor.Run`. `ledger serve` and `ledger admin create-tenant` in `ledger/cmd/ledger`. `platform/telemetry` (`Setup`: slog as JSON, OTLP/HTTP traces and metrics) and the counter `ledger.monitor.passes`. P9 (`TestLogicalDecoding`, through `pglogrepl` as `ledger_relay`). B1 (`BenchmarkPostTransaction`, `make bench`; results under "B1 results"). `make demo-ledger` (`ledger/cmd/ledger-demo`). `.github/workflows/ci.yml`, `depguard` rules in `.golangci.yml`, `govulncheck` pinned. Tests: `TestRun` (API over Connect and gRPC, a personal field, hold expiry, a signed root in the sink, monitor passes counted as ok and as violation, clean stop), `TestNewRefuses`, `TestCreateTenant`, `TestParseFieldKeys`, `TestSetupExports`. 24 mutations of the new code were run: 21 caught at once, 2 survived and got a test (handler built without keys; meter provider not installed), 1 is equivalent (the empty root key path is refused twice). 2 mutations of the publication (no `publish_via_partition_root`; `balances` not published) fail P9. The CI workflow has never run: the branch is not pushed (G26). Not reviewed by a second agent.
 
 Chunks 2 to 5 are a proposed split, not confirmed by the user.
 
@@ -18,9 +18,14 @@ Steps 2 to 10: not started.
 
 ## Next
 
-Chunk 5: `ledger serve` (the handler, `holds.RunExpiry`, and loops around `chain.CutRoots` and `monitor.Run`, which are single passes), `ledger admin create-tenant`, `ledger/app`, P9 through `pglogrepl`, B1 (include the shared calendar lock, now an advisory lock), `make demo-ledger`, `platform/telemetry` (the monitor's metrics), CI workflow, depguard rules. `serve` needs a `KeyProvider`, a `Signer` and a `RootSink` from configuration; the dev forms are `fieldcrypt.Static`, `chain.LoadKeySigner` and `chain.DirSink`.
+Step 1 is built. What its "Done when" still lacks:
 
-Still open before the first migration is merged: the user's review of the canonical hash form (Q2, R1), now with the root hash and the stored form of a personal field (C34, C35). And the user's review of D13, which replaces a locking rule of the plan.
+- The user's review of the canonical hash form (Q2, R1), with the root hash and the stored form of a personal field (C34, C35). Open before the first migration is merged.
+- The user's review of D13, which replaces a locking rule of the plan.
+- A CI run. The workflow exists and each of its commands passed locally; it runs for the first time when the branch is pushed (G26).
+- The user's review of the decisions C1 to C46 and of the chunk split.
+
+Then step 2 (Core: account lifecycle and a current account), which is not split into chunks yet. Things step 2 inherits from here: the tenant header is trusted and the listener is loopback only (C38, G9); `api.NewHandler` takes no interceptor, so requests have no spans (D21); the monitor runs inside `ledger serve` on the primary, the plan moves it to a replica (C39); the `depguard` rule for Core's `store` packages is not written (D20).
 
 ## Deviations from the plan
 
@@ -44,6 +49,13 @@ Still open before the first migration is merged: the user's review of the canoni
 - D15 `store.EachTenant` (hand-written, in the sqlc output package) is the loop over active tenants for the root job and the monitor. `holds.ExpireDue` keeps its own loop.
 - D16 `chain.CutRoots` and `monitor.Run` are single passes without a ticker loop; `ledger serve` (chunk 5) schedules them. No `VerifyChain` over a tenant: the query takes one account, the monitor takes a sample.
 - D17 `api.NewHandler` and `posting.Post` take a `fieldcrypt.KeyProvider`. With nil, a personal field is refused with `unimplemented` as before, and `VerifyChain` leaves personal values unchecked.
+
+- D18 CI starts Postgres with `make up` (Docker Compose), not as a service container (T9). A service container takes no command arguments (`wal_level=logical`) and starts before the checkout, so it cannot mount `compose/initdb`.
+- D19 `make demo-ledger` runs a Go program, `ledger/cmd/ledger-demo`, which the plan's layout does not list. It builds the binary, runs `maintain`, `admin create-tenant` and `serve` as processes, and sends JSON with `net/http`. A shell script would need `curl` and a JSON tool; the plan installs nothing besides Go and Docker. It checks each result and exits non-zero, so CI runs it as the test of the binary.
+- D20 `depguard`: `ledger/app` may be imported from `ledger/cmd`, `ledger/app` and `sim` only, as the plan says. Added: `platform` imports neither a service nor `api`. The plan's rule for Core's `store` packages waits for Core. An import that also creates a cycle is reported as a type error, not by `depguard`.
+- D21 Telemetry is the setup and one counter. No `otel-lgtm` container in `compose.yaml` yet (the plan lists it under "later"), and no spans or request metrics: `api.NewHandler` takes no interceptor. `traceparent` is stored as before.
+- D22 `buf breaking` in CI compares with the base branch and is skipped while that branch has no `api/proto`, which is the case for `main` today. `govulncheck` is a CI step and not part of `make lint`, because it fetches the vulnerability database.
+- D23 `ledger maintain` stays in `cmd`; `app` has the service and `CreateTenant`. `admin create-tenant` inserts through a sqlc query, `store.CreateTenant`.
 
 ## Decisions the plan left open
 
@@ -89,6 +101,30 @@ Made during the build, not confirmed by the user.
 - C35 Root: the manifest is every account of the tenant (an account without postings has seq 0 and the zero hash), read in one statement. `root_hash` is SHA-256 over hash version, tenant id, `cut_at` in microseconds, the number of accounts, then account id, `last_seq` and `last_hash` of each, length-prefixed as in the chain. The signature is Ed25519 over the root hash; `key_id` is the first 8 bytes of the SHA-256 of the public key, in hex. The row and the sink write are in one transaction: a sink failure rolls the row back. `DirSink` writes `<dir>/<tenant id>/<root id>.json`, once. `VerifyRestore` checks signature, root hash, and each account's hash at the manifest's seq.
 - C36 Monitor: `Balanced` checks transactions booked inside a window (`booked_at >= since`) and all balances; `Accounts` checks the given accounts; `Run` takes a random sample per tenant (`ORDER BY random()`, marked `shortcut:`) and checks that partitions exist for the current month and the next two. A broken invariant is an error that wraps `ErrViolation`. No metrics yet (`platform/telemetry` is chunk 5).
 
+- C37 Configuration of `ledger serve`: flags `-addr`, `-root-key-file`, `-root-dir`, each with an environment variable as its default (`LEDGER_ADDR`, `LEDGER_ROOT_KEY_FILE`, `LEDGER_ROOT_DIR`); the default address is `127.0.0.1:8080`. Secrets come from the environment only, so they are not in the process list: `LEDGER_APP_DSN`, and `LEDGER_FIELD_KEYS` as `id:hex,id:hex` with 32-byte keys, the first being the key for new values. An error about a key names the entry's position, never its content.
+- C38 `app.New` refuses a listen address that is not `localhost` or a loopback IP, and a configuration without field keys, root key file or root directory. Field encryption is not optional in the binary, although `api.NewHandler` accepts nil (D17).
+- C39 Schedule, as `app.Config` fields without flags: hold expiry every second, a root cut every hour, a monitor pass every minute over a sample of 100 accounts per tenant and the transactions of the last hour. Each job runs one pass at start, so every restart cuts a root. The monitor reads the primary.
+- C40 The listener serves HTTP/1.1 and HTTP/2 without TLS (h2c), so Connect, HTTP/JSON and gRPC all work. `SIGINT` or `SIGTERM` stops it: requests in flight get 10 seconds, then the jobs end and the pool closes.
+- C41 The monitor's metric is one counter, `ledger.monitor.passes`, with the attribute `result`: `ok`, `violation` (an invariant is broken) or `error` (a check could not run). No attribute per tenant or per check; the log line of a failed pass carries the detail. Telemetry is exported over OTLP/HTTP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; logs always go to stderr as JSON.
+- C42 `app.Config` names the signer and the sink by path (`RootKeyFile`, `RootDir`), because `chain` is internal and the simulator could not build a `chain.Signer`. The key provider is a value of `fieldcrypt.KeyProvider`; the clock can be injected.
+- C43 `ledger admin create-tenant` generates the id, inserts the tenant as `active` and prints the id. There is no command to suspend a tenant.
+- C44 P9 reads a temporary slot with `pgoutput` protocol version 1 as `ledger_relay`. It asserts, per decoded transaction: commit positions rise; only the five parent table names occur (postings are booked in two months); exactly one `commands` row with a new key; at most one `transactions` row, never seen before; its postings equal `GetTransaction`; its `balances` rows equal the balances of the command's response; `seq` per account arrives as 1 to n, which orders 8 racing transactions. All transactions of the database are in the stream, and the ones sent one after another arrive in that order.
+- C45 B1 posts two-posting transfers through the handler over HTTP, with a pool of 32 connections, in four shapes: one writer; 16 writers with accounts of their own on one calendar; the same with a calendar and asset per writer (the difference is the cost of the shared calendar lock); 16 writers debiting one unchecked account.
+- C46 CI is one job on pushes to `main` and on pull requests: generated code without diff, `make lint`, `buf breaking`, `govulncheck`, `make up`, `make test`, `make test-prop`, `make demo-ledger`. Actions are pinned by major version, not by commit.
+
+## B1 results
+
+2026-12-03, Apple M2, Postgres 18 in Docker Desktop with default settings, `make bench` (3 s per case, without the race detector). One run; not a capacity figure.
+
+| Case | Transactions per second | Per transaction |
+| --- | --- | --- |
+| one writer | 331 | 3.0 ms |
+| 16 writers, own accounts, one calendar | 1102 | 0.91 ms |
+| 16 writers, own accounts, own calendars | 1053 | 0.95 ms |
+| 16 writers, one unchecked internal account | 451 | 2.2 ms |
+
+The shared calendar lock has no cost that this run can measure: one calendar was not slower than 16. Writers on one internal account queue for its balance row and reach 1.4 times the rate of a single writer.
+
 ## Schema questions
 
 Settled in chunk 2, in migration 00001:
@@ -119,24 +155,31 @@ Open:
 - G4 Ids are not monotonic within one millisecond.
 - G5 Old template databases (`tmpl_*`) accumulate until `make down`.
 - G6 Concurrent `ledger maintain` runs are untested.
-- G9 Nothing serves the handler outside tests (`ledger serve` is chunk 5). No authentication beyond the trusted header.
+- G9 No authentication beyond the trusted header; `ledger serve` listens on loopback only (C38).
 - G10 An error that is not mapped returns Connect code `internal` with the database error text. Acceptable while Core is the only caller; review at step 2.
 - G11 A balance beyond 38 digits fails the transaction with a database error instead of a rejection.
 - G12 `GetBalances` and the response of `PostTransaction` carry no asset or entity; the caller knows them.
 - G13 A rapid failure writes a reproduction file under `ledger/internal/api/testdata/rapid/`. Not ignored by git.
 
 - G14 The holds of a suspended tenant do not expire until it is active again.
-- G15 Nothing starts `holds.RunExpiry` (`ledger serve` is chunk 5). Two workers at once, and a `Router` with a dedicated database, are untested.
+- G15 Two expiry workers at once, and a `Router` with a dedicated database, are untested.
 - G16 The state machine logs how often each command was accepted and each rejection reason was reached (`go test -v -run TestProp`), but asserts none of it. In a run of 100 every reason was reached; the rarest were `ReverseTransaction insufficient_funds` (1 to 5), `CloseAccount holds_open` (3 to 7) and sweep raises (4 to 14). About 45% of postings, 20% of captures and 55% of new holds were accepted.
 - G17 `TestConstraintRacesDebit` delays the constraint by 0 to 0.7 ms so that both orders happen (about half each on the development machine). On a much slower or faster machine one order may dominate; the test logs the split.
 - G18 `rank` is stored and returned, nothing orders by it. `hold_events` has no query in the API.
-- G19 Nothing schedules `chain.CutRoots` or `monitor.Run` (`ledger serve` is chunk 5).
 - G20 Personal fields can be written and redacted but not read: no query returns them, and the relay that decrypts them is step 3.
 - G21 No re-encryption after a key rotation; old key ids must stay in the `KeyProvider`.
 - G22 `VerifyChain` reads a whole account in one request. An account with millions of postings needs a range or a job.
 - G23 The first-read check of P3 runs in the state machine only, and `chain_roots` has no rows there.
 - G24 The calendar lock of the hold commands has no test of its own: holds carry no business date, so nothing observable depends on it.
 - G25 Calendar lock keys are a 64-bit hash of tenant and calendar. A collision makes two calendars share a lock, which costs waiting and nothing else.
+
+- G26 The CI workflow has not run. `actions/checkout@v4` and `actions/setup-go@v5` with Go 1.27.4 from `go.mod`, Docker Compose on the runner, and the `buf breaking` step are untested there.
+- G27 Two `ledger serve` processes on one database both cut roots and run the monitor. Untested, and nothing elects one.
+- G28 Each `make demo-ledger` leaves a tenant in `cbs_ledger`, with `chain_roots` rows whose files were in a temporary directory. `make down` clears it.
+- G29 `ledger serve` has no health endpoint; the demo waits for the port. The demo picks a free port and hands it to the Ledger, which another process could take in between.
+- G30 `serve` itself (flags, environment, signals) is run by the demo only; no Go test starts it. `app` and `parseFieldKeys` are tested.
+- G31 The monitor's window is a fixed hour. If no pass runs for longer, transactions booked in the gap are never checked by `Balanced`; the balances are.
+- G32 `README.md` still says no code exists.
 
 ## Tool facts
 
@@ -154,11 +197,18 @@ Open:
 - Changed: `pgregory.net/rapid` went from v1.2.0 (indirect) to v1.3.0 when it became a direct dependency.
 - Checked: a row's `FOR SHARE` is granted while a `FOR UPDATE` on it waits; advisory locks queue in order (D13).
 - Checked: `to_regclass` works as `ledger_app`, and `sqlc.embed` on a join of two partitioned tables.
+- Checked: `ledger_relay` opens a logical replication connection (`replication=database`) and creates a temporary slot under the image's `pg_hba.conf`. With `publish_via_partition_root` the relation messages carry the parent's name; without it P9 fails.
+- Checked: `http.Server.Protocols` with `SetUnencryptedHTTP2` serves a Connect client in gRPC mode; without it that client fails.
+- Checked: the OTLP metric exporter sends a request at shutdown even when nothing was recorded, so a test of the export has to read the body.
+- Checked: `depguard` in golangci-lint v2 takes negated `files` patterns (`!**/ledger/cmd/**`).
+- Checked: `go tool govulncheck ./...` reported no vulnerabilities on 2026-12-03.
+- Changed: new direct dependencies `github.com/jackc/pglogrepl` (tests only) and `go.opentelemetry.io/otel` with `sdk`, `sdk/metric`, `otlptracehttp`, `otlpmetrichttp` at v1.47.0; tool `golang.org/x/vuln/cmd/govulncheck`. `go get` raised `golang.org/x/net`, `x/term`, `x/tools` and `x/telemetry`.
 - Open: River's migration SQL export, and whether its scheduling follows the injected clock.
 
 ## Local setup
 
 - Postgres 18 from `make up` on `localhost:54329`, superuser `postgres` / `postgres`. Role passwords equal the role names. Dev only.
 - `CBS_TEST_ADMIN_DSN` points the tests at another server.
+- `make demo-ledger` uses the database `cbs_ledger` from `compose/initdb`; `LEDGER_OWNER_DSN` and `LEDGER_APP_DSN` override its connection strings. `make bench` runs B1. `ledger` without arguments prints the configuration of `serve`.
 - `newEnv(t)` in `ledger/internal/api/harness_test.go` serves the handler on a test server over such a database; `seed` gives a tenant with a calendar, an entity and an asset. The fixture has `constrain`, `limit`, `hold`, `wantBalance`, `wantEvents` and `wantPostings`; `holds_test.go` adds `capture`, `adjust` and `release`; `integrity_test.go` adds `closeDay`, `defineField`, `history` (postings in two months with metadata, a capture and a reversal) and `asOwner` (damage and repair a row). `newEnv` serves with `testKeys`; `newEnvWith(t, nil)` is a service without field encryption.
 - `ledgertest.New(t)` gives a migrated database per test with pools for the owner, app and redaction roles and a test clock at 2026-01-15. Partitions exist from January 2026 to January 2027.

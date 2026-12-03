@@ -11,6 +11,15 @@ import (
 	"github.com/raphi011/cbs/platform/id"
 )
 
+const createTenant = `-- name: CreateTenant :exec
+INSERT INTO tenants (tenant_id, status) VALUES ($1, 'active')
+`
+
+func (q *Queries) CreateTenant(ctx context.Context, tenantID id.ID) error {
+	_, err := q.db.Exec(ctx, createTenant, tenantID)
+	return err
+}
+
 const listActiveTenants = `-- name: ListActiveTenants :many
 SELECT tenant_id FROM tenants WHERE status = 'active' ORDER BY tenant_id
 `

@@ -1,7 +1,31 @@
 version: "2"
 linters:
+  enable:
+    - depguard
   settings:
     errcheck:
       exclude-functions:
         - (*database/sql.DB).Close
         - (*github.com/jackc/pgx/v5.Conn).Close
+    depguard:
+      rules:
+        # A service's app package is its wiring: only that service's
+        # binaries and the simulator import it. The compiler already keeps
+        # each service's internal/ to itself.
+        ledger-app:
+          files:
+            - "!**/ledger/cmd/**"
+            - "!**/ledger/app/**"
+            - "!**/sim/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/ledger/app
+              desc: ledger/app is imported by ledger/cmd and sim only
+        # platform is shared by every service and knows none of them.
+        platform:
+          files:
+            - "**/platform/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/ledger
+              desc: platform packages do not import a service
+            - pkg: github.com/raphi011/cbs/api
+              desc: platform packages do not import a service's contract

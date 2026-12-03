@@ -1,0 +1,240 @@
+package app_test
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
+	"github.com/raphi011/cbs/ledger/app"
+	"github.com/raphi011/cbs/ledger/internal/chain"
+	"github.com/raphi011/cbs/ledger/internal/ledgertest"
+	"github.com/raphi011/cbs/platform/fieldcrypt"
+	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/tenant"
+)
+
+var (
+	ctx  = context.Background()
+	keys = fieldcrypt.Static{CurrentID: "k1", Keys: map[string][]byte{"k1": make([]byte, fieldcrypt.KeySize)}}
+)
+
+func call[Req, Resp any](t *testing.T, fn func(context.Context, *connect.Request[Req]) (*connect.Response[Resp], error), tenantID id.ID, req *Req) *Resp {
+	t.Helper()
+	r := connect.NewRequest(req)
+	r.Header().Set(tenant.Header, tenantID.String())
+	resp, err := fn(ctx, r)
+	if err != nil {
+		t.Fatalf("%T: %v", req, err)
+	}
+	return resp.Msg
+}
+
+// eventually polls until ok, for what the App's background jobs do.
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func rootKeyFile(t *testing.T) (path string, signer chain.KeySigner) {
+	t.Helper()
+	seed := make([]byte, 32)
+	path = filepath.Join(t.TempDir(), "root.key")
+	if err := os.WriteFile(path, []byte(hex.EncodeToString(seed)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	signer, err := chain.NewKeySigner(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path, signer
+}
+
+// The running App serves the API, expires holds, cuts signed roots into the
+// sink and counts the monitor's passes by result.
+func TestRun(t *testing.T) {
+	d := ledgertest.New(t)
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	passes := func(result string) (n int64) {
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(ctx, &rm); err != nil {
+			t.Fatal(err)
+		}
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if m.Name != "ledger.monitor.passes" {
+					continue
+				}
+				for _, p := range m.Data.(metricdata.Sum[int64]).DataPoints {
+					if v, _ := p.Attributes.Value("result"); v.AsString() == result {
+						n += p.Value
+					}
+				}
+			}
+		}
+		return n
+	}
+
+	keyFile, signer := rootKeyFile(t)
+	rootDir := t.TempDir()
+	a, err := app.New(ctx, app.Config{
+		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", Keys: keys, RootKeyFile: keyFile, RootDir: rootDir, Clock: d.Clock,
+		ExpiryInterval: 10 * time.Millisecond, RootInterval: 10 * time.Millisecond, MonitorInterval: 10 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(runCtx) }()
+	defer stop()
+
+	tenantID, err := app.CreateTenant(ctx, ledgertest.DSN(d.Name, "ledger_owner"), d.Clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := ledgerv1connect.NewLedgerServiceClient(http.DefaultClient, "http://"+a.Addr())
+	key := 0
+	meta := func() *ledgerv1.CommandMeta {
+		key++
+		return &ledgerv1.CommandMeta{IdempotencyKey: "k" + string(rune('a'+key)), Actor: "test"}
+	}
+	calendar := call(t, c.CreateCalendar, tenantID, &ledgerv1.CreateCalendarRequest{Meta: meta(), CurrentBusinessDate: "2026-01-15"}).CalendarId
+	entity := call(t, c.CreateEntity, tenantID, &ledgerv1.CreateEntityRequest{Meta: meta(), Code: "E1"}).EntityId
+	asset := call(t, c.CreateAsset, tenantID, &ledgerv1.CreateAssetRequest{
+		Meta: meta(), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
+		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar,
+	}).AssetId
+	open := func(checked bool) string {
+		return call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: entity, AssetId: asset, Checked: checked}).AccountId
+	}
+	internal, customer := open(false), open(true)
+	posting := func(account string, direction ledgerv1.Direction) *ledgerv1.PostingInput {
+		return &ledgerv1.PostingInput{AccountId: account, EntityId: entity, AssetId: asset, Direction: direction, Amount: "100"}
+	}
+	// A personal field: the handler has the configured keys.
+	call(t, c.DefineMetadataField, tenantID, &ledgerv1.DefineMetadataFieldRequest{
+		Meta: meta(), Field: "name", Type: ledgerv1.MetadataType_METADATA_TYPE_STRING, Classification: ledgerv1.Classification_CLASSIFICATION_PERSONAL,
+	})
+	post := call(t, c.PostTransaction, tenantID, &ledgerv1.PostTransactionRequest{Meta: meta(), TypeCode: "DEPOSIT", Postings: []*ledgerv1.PostingInput{
+		posting(internal, ledgerv1.Direction_DIRECTION_DEBIT), posting(customer, ledgerv1.Direction_DIRECTION_CREDIT),
+	}, Metadata: map[string]string{"name": "Ada"}})
+	if post.RejectionReason != "" {
+		t.Fatalf("posting rejected: %s", post.RejectionReason)
+	}
+
+	// The same listener speaks gRPC, over HTTP/2 without TLS.
+	h2c := new(http.Protocols)
+	h2c.SetUnencryptedHTTP2(true)
+	grpc := ledgerv1connect.NewLedgerServiceClient(&http.Client{Transport: &http.Transport{Protocols: h2c}}, "http://"+a.Addr(), connect.WithGRPC())
+	if got := call(t, grpc.GetBalances, tenantID, &ledgerv1.GetBalancesRequest{AccountIds: []string{customer}}).Balances[0].Booked; got != "100" {
+		t.Fatalf("booked over gRPC is %q, want 100", got)
+	}
+
+	// Hold expiry: the hold is open until the clock passes expires_at.
+	hold := call(t, c.CreateHold, tenantID, &ledgerv1.CreateHoldRequest{
+		Meta: meta(), AccountId: customer, Kind: ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION, Amount: "40",
+		ExpiresAt: timestamppb.New(d.Clock.Now().Add(time.Minute)),
+	})
+	if hold.RejectionReason != "" || hold.Balance.Available != "60" {
+		t.Fatalf("hold: %v", hold)
+	}
+	d.Clock.Advance(2 * time.Minute)
+	eventually(t, "the hold to expire", func() bool {
+		b := call(t, c.GetBalances, tenantID, &ledgerv1.GetBalancesRequest{AccountIds: []string{customer}}).Balances[0]
+		return b.PendingDebit == "0" && b.Available == "100"
+	})
+
+	// Root cuts: a root that covers the posting is in the sink, signed with
+	// the configured key.
+	eventually(t, "a signed root with both accounts at seq 1", func() bool {
+		files, _ := filepath.Glob(filepath.Join(rootDir, tenantID.String(), "*.json"))
+		for _, file := range files {
+			var root chain.Root
+			if b, err := os.ReadFile(file); err != nil || json.Unmarshal(b, &root) != nil {
+				continue // being written
+			}
+			if len(root.Manifest) == 2 && root.Manifest[0].LastSeq == 1 && root.Manifest[1].LastSeq == 1 {
+				if err := root.Verify(signer.Public()); err != nil {
+					t.Fatalf("root %s: %v", file, err)
+				}
+				return true
+			}
+		}
+		return false
+	})
+
+	// Monitor: passes are ok until a balance is damaged, then violations.
+	// The damage is one that only the check of sampled accounts finds.
+	eventually(t, "an ok pass of the monitor", func() bool { return passes("ok") > 0 })
+	if n := passes("violation") + passes("error"); n != 0 {
+		t.Fatalf("%d passes of the monitor failed on an intact ledger", n)
+	}
+	if _, err := ledgertest.Exec(d.Owner, tenantID, "UPDATE balances SET pending_debit = pending_debit + 1 WHERE account_id = $1", customer); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a violation pass of the monitor", func() bool { return passes("violation") > 0 })
+	if n := passes("error"); n != 0 {
+		t.Fatalf("%d passes counted as error, want violation", n)
+	}
+
+	stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("Run did not return after its context ended")
+	}
+	if conn, err := net.Dial("tcp", a.Addr()); err == nil {
+		_ = conn.Close()
+		t.Error("still listening after Run returned")
+	}
+}
+
+func TestNewRefuses(t *testing.T) {
+	d := ledgertest.New(t)
+	keyFile, _ := rootKeyFile(t)
+	good := app.Config{DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", Keys: keys, RootKeyFile: keyFile, RootDir: t.TempDir()}
+	a, err := app.New(ctx, good)
+	if err != nil {
+		t.Fatalf("good configuration: %v", err)
+	}
+	a.Close()
+	for name, change := range map[string]func(*app.Config){
+		"all interfaces":   func(c *app.Config) { c.Addr = "0.0.0.0:0" },
+		"no host":          func(c *app.Config) { c.Addr = ":0" },
+		"other host":       func(c *app.Config) { c.Addr = "192.0.2.1:0" },
+		"no field keys":    func(c *app.Config) { c.Keys = nil },
+		"no root key file": func(c *app.Config) { c.RootKeyFile = "" },
+		"bad root key":     func(c *app.Config) { c.RootKeyFile = filepath.Join(t.TempDir(), "missing") },
+		"no root dir":      func(c *app.Config) { c.RootDir = "" },
+		"no database":      func(c *app.Config) { c.DSN = "" },
+	} {
+		cfg := good
+		change(&cfg)
+		if a, err := app.New(ctx, cfg); err == nil {
+			a.Close()
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

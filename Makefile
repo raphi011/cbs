@@ -1,4 +1,4 @@
-.PHONY: gen lint test test-prop up down
+.PHONY: gen lint test test-prop bench demo-ledger up down
 
 gen:
 	go tool sqlc generate
@@ -16,6 +16,14 @@ test:
 
 test-prop:
 	go test -race -run '^TestProp' ./...
+
+# B1: recorded in docs/status.md, not gated. Needs `make up`.
+bench:
+	go test -run '^$$' -bench . -benchtime 3s ./ledger/internal/api/
+
+# Needs `make up`. Starts the Ledger and walks through its API over HTTP/JSON.
+demo-ledger:
+	go run ./ledger/cmd/ledger-demo
 
 up:
 	docker compose up -d --wait

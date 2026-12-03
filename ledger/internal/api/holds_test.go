@@ -52,7 +52,7 @@ func (f *fixture) release(account, hold string) *ledgerv1.ReleaseHoldResponse {
 }
 
 // wantReason asserts the rejection reason of a response; "" is accepted.
-func wantReason(t *testing.T, what string, resp interface{ GetRejectionReason() string }, want string) {
+func wantReason(t testing.TB, what string, resp interface{ GetRejectionReason() string }, want string) {
 	t.Helper()
 	if got := resp.GetRejectionReason(); got != want {
 		t.Errorf("%s: rejection reason %q, want %q", what, got, want)

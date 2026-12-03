@@ -53,14 +53,14 @@ type env struct {
 // testKeys encrypts the personal metadata fields of the tests.
 var testKeys = fieldcrypt.Static{CurrentID: "k1", Keys: map[string][]byte{"k1": bytes.Repeat([]byte{7}, fieldcrypt.KeySize)}}
 
-func newEnv(t *testing.T) *env {
+func newEnv(t testing.TB) *env {
 	t.Helper()
 	return newEnvWith(t, testKeys)
 }
 
 // newEnvWith serves the handler with the given key provider; nil is a
 // service without field encryption.
-func newEnvWith(t *testing.T, keys fieldcrypt.KeyProvider) *env {
+func newEnvWith(t testing.TB, keys fieldcrypt.KeyProvider) *env {
 	t.Helper()
 	db := ledgertest.New(t)
 	router := &tenant.Router{Default: db.App}
@@ -304,7 +304,7 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 // fixture is a tenant with one calendar, entity and asset.
 type fixture struct {
 	*env
-	t        *testing.T
+	t        testing.TB
 	tenantID id.ID
 	c        client
 	calendar string
@@ -315,7 +315,7 @@ type fixture struct {
 
 const businessDate = "2026-01-15"
 
-func (e *env) seed(t *testing.T) *fixture {
+func (e *env) seed(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{env: e, t: t, tenantID: e.db.NewTenant(t)}
 	f.c = e.client(f.tenantID)

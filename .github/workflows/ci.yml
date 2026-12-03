@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # buf breaking compares with the base branch
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Generated code is up to date
+        run: |
+          make gen
+          git diff --exit-code
+      # go vet, golangci-lint with depguard, sqlc diff, buf lint
+      - run: make lint
+      - name: buf breaking
+        # Skipped while the base branch has no contract to compare with.
+        run: |
+          base="origin/${{ github.base_ref || 'main' }}"
+          if git cat-file -e "${base}:api/proto" 2>/dev/null; then
+            go tool buf breaking --against ".git#ref=${base}"
+          fi
+      - run: go tool govulncheck ./...
+      - run: make up
+      - run: make test
+      - run: make test-prop
+      - run: make demo-ledger
