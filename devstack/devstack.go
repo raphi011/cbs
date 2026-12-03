@@ -1,0 +1,169 @@
+// Package devstack builds the Ledger and Core and runs them as processes
+// against the Postgres from `make up`, with one bootstrapped tenant. It is
+// what `make demo-core` and `make run` have in common.
+package devstack
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Stack is a running Ledger and Core. Stop ends them.
+type Stack struct {
+	CoreAddr string
+	TenantID string // bootstrapped at both services
+
+	dir   string // binaries, the root key and the roots; removed by Stop
+	env   []string
+	stops []func()
+}
+
+func Step(what string) { fmt.Println("== " + what) }
+
+func randomHex() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b) // never fails
+	return hex.EncodeToString(b)
+}
+
+// freeAddr takes a port and gives it back, for a server started next.
+func freeAddr() (string, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = l.Close() }()
+	return l.Addr().String(), nil
+}
+
+func (s *Stack) command(name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	c.Env, c.Stderr = s.env, os.Stderr
+	return c
+}
+
+// Build compiles a main package of this module and returns the binary.
+func (s *Stack) Build(pkg string) (string, error) {
+	binary := filepath.Join(s.dir, filepath.Base(pkg))
+	return binary, s.command("go", "build", "-o", binary, pkg).Run()
+}
+
+// Serve starts a service, waits until it listens on addr, and leaves it
+// running until Stop.
+func (s *Stack) Serve(addr, binary string, args ...string) error {
+	c := s.command(binary, args...)
+	if err := c.Start(); err != nil {
+		return err
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- c.Wait() }()
+	stop := func() {
+		_ = c.Process.Signal(syscall.SIGTERM)
+		if err := <-exited; err != nil {
+			fmt.Fprintf(os.Stderr, "%s did not stop cleanly: %v\n", binary, err)
+		}
+	}
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if conn, err := net.Dial("tcp", addr); err == nil {
+			_ = conn.Close()
+			s.stops = append(s.stops, stop)
+			return nil
+		}
+		if time.Now().After(deadline) {
+			stop()
+			return fmt.Errorf("%s did not start listening", binary)
+		}
+	}
+}
+
+// Stop ends the services, the last one started first.
+func (s *Stack) Stop() {
+	for i := len(s.stops) - 1; i >= 0; i-- {
+		s.stops[i]()
+	}
+	_ = os.RemoveAll(s.dir)
+}
+
+// Start migrates both databases, creates a tenant, and serves the Ledger
+// and Core on free loopback ports.
+func Start() (s *Stack, err error) {
+	dir, err := os.MkdirTemp("", "cbs-dev")
+	if err != nil {
+		return nil, err
+	}
+	s = &Stack{dir: dir, env: os.Environ()}
+	defer func() {
+		if err != nil {
+			s.Stop()
+		}
+	}()
+	keyFile := filepath.Join(dir, "root.key")
+	if err := os.WriteFile(keyFile, []byte(randomHex()), 0o600); err != nil {
+		return nil, err
+	}
+	ledgerAddr, err := freeAddr()
+	if err != nil {
+		return nil, err
+	}
+	if s.CoreAddr, err = freeAddr(); err != nil {
+		return nil, err
+	}
+
+	// The dev roles of compose/initdb, unless the environment says otherwise.
+	for name, dsn := range map[string]string{
+		"LEDGER_OWNER_DSN": "ledger_owner@cbs_ledger", "LEDGER_APP_DSN": "ledger_app@cbs_ledger",
+		"CORE_OWNER_DSN": "core_owner@cbs_core", "CORE_APP_DSN": "core_app@cbs_core",
+	} {
+		if os.Getenv(name) == "" {
+			role, database, _ := strings.Cut(dsn, "@")
+			s.env = append(s.env, fmt.Sprintf("%s=postgres://%[2]s:%[2]s@localhost:54329/%s?sslmode=disable", name, role, database))
+		}
+	}
+	s.env = append(s.env, "LEDGER_FIELD_KEYS=demo:"+randomHex(), "CORE_LEDGER_URL=http://"+ledgerAddr)
+
+	Step("build the ledger and core binaries")
+	ledger, err := s.Build("./ledger/cmd/ledger")
+	if err != nil {
+		return nil, err
+	}
+	core, err := s.Build("./core/cmd/core")
+	if err != nil {
+		return nil, err
+	}
+	Step("ledger maintain, core maintain (migrations, as the owner roles)")
+	if err := s.command(ledger, "maintain").Run(); err != nil {
+		return nil, fmt.Errorf("ledger maintain (is the Postgres from `make up` running?): %w", err)
+	}
+	if err := s.command(core, "maintain").Run(); err != nil {
+		return nil, fmt.Errorf("core maintain (a Postgres volume from before Core existed lacks its roles: `make down && make up`): %w", err)
+	}
+	Step("ledger admin create-tenant")
+	out, err := s.command(ledger, "admin", "create-tenant").Output()
+	if err != nil {
+		return nil, err
+	}
+	s.TenantID = strings.TrimSpace(string(out))
+	fmt.Println("   tenant", s.TenantID)
+
+	Step("ledger serve on " + ledgerAddr)
+	if err := s.Serve(ledgerAddr, ledger, "serve", "-addr", ledgerAddr, "-root-key-file", keyFile, "-root-dir", filepath.Join(dir, "roots")); err != nil {
+		return nil, err
+	}
+	Step("core admin bootstrap-tenant (calendar, EUR, entity, cash clearing, product, posting rules)")
+	if err := s.command(core, "admin", "bootstrap-tenant", s.TenantID).Run(); err != nil {
+		return nil, err
+	}
+	Step("core serve on " + s.CoreAddr)
+	if err := s.Serve(s.CoreAddr, core, "serve", "-addr", s.CoreAddr); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
