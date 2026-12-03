@@ -1,0 +1,261 @@
+# 2026/12/03 11:34:45.845755 [TestPropLedgerMatchesModel] [rapid] draw business date: "2026-01-15"
+# 2026/12/03 11:34:45.850407 [TestPropLedgerMatchesModel] [rapid] draw calendar: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x77, 0x13, 0x97, 0x8e, 0x6f, 0x0, 0x6f, 0xfc, 0x67, 0x2e}
+# 2026/12/03 11:34:45.850415 [TestPropLedgerMatchesModel] [rapid] draw scale: 0
+# 2026/12/03 11:34:45.852760 [TestPropLedgerMatchesModel] [rapid] draw entity: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0x62, 0xb9, 0x8f, 0x15, 0x29, 0x19, 0xfa, 0x3d, 0xf}
+# 2026/12/03 11:34:45.852766 [TestPropLedgerMatchesModel] [rapid] draw asset: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xf6, 0xa2, 0xd, 0x13, 0x26, 0xd7, 0xe9, 0x3b, 0x46}
+# 2026/12/03 11:34:45.852769 [TestPropLedgerMatchesModel] [rapid] draw checked: false
+# 2026/12/03 11:34:45.855694 [TestPropLedgerMatchesModel] [rapid] draw entity: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0x62, 0xb9, 0x8f, 0x15, 0x29, 0x19, 0xfa, 0x3d, 0xf}
+# 2026/12/03 11:34:45.855698 [TestPropLedgerMatchesModel] [rapid] draw asset: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xf6, 0xa2, 0xd, 0x13, 0x26, 0xd7, 0xe9, 0x3b, 0x46}
+# 2026/12/03 11:34:45.855699 [TestPropLedgerMatchesModel] [rapid] draw checked: false
+# 2026/12/03 11:34:45.858570 [TestPropLedgerMatchesModel] [rapid] draw entity: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0x62, 0xb9, 0x8f, 0x15, 0x29, 0x19, 0xfa, 0x3d, 0xf}
+# 2026/12/03 11:34:45.858574 [TestPropLedgerMatchesModel] [rapid] draw asset: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xf6, 0xa2, 0xd, 0x13, 0x26, 0xd7, 0xe9, 0x3b, 0x46}
+# 2026/12/03 11:34:45.858575 [TestPropLedgerMatchesModel] [rapid] draw checked: false
+# 2026/12/03 11:34:45.870912 [TestPropLedgerMatchesModel] [rapid] draw action: "createHold 3"
+# 2026/12/03 11:34:45.870919 [TestPropLedgerMatchesModel] [rapid] draw unknown account: false
+# 2026/12/03 11:34:45.870921 [TestPropLedgerMatchesModel] [rapid] draw any account: false
+# 2026/12/03 11:34:45.870921 [TestPropLedgerMatchesModel] [rapid] draw account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xcd, 0x9a, 0xbe, 0xcd, 0xc6, 0x37, 0xe6, 0x5d, 0x14}
+# 2026/12/03 11:34:45.870943 [TestPropLedgerMatchesModel] [rapid] draw kind: "seizure"
+# 2026/12/03 11:34:45.870945 [TestPropLedgerMatchesModel] [rapid] draw amount: 0
+# 2026/12/03 11:34:45.870946 [TestPropLedgerMatchesModel] [rapid] draw with floor: false
+# 2026/12/03 11:34:45.885492 [TestPropLedgerMatchesModel] [rapid] draw action: "closeAccount"
+# 2026/12/03 11:34:45.885498 [TestPropLedgerMatchesModel] [rapid] draw close: true
+# 2026/12/03 11:34:45.885499 [TestPropLedgerMatchesModel] [rapid] draw unknown account: false
+# 2026/12/03 11:34:45.885500 [TestPropLedgerMatchesModel] [rapid] draw any account: false
+# 2026/12/03 11:34:45.885501 [TestPropLedgerMatchesModel] [rapid] draw account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x73, 0x32, 0xa8, 0x55, 0xe0, 0xa5, 0x97, 0x75, 0xf5, 0x9a}
+# 2026/12/03 11:34:45.899757 [TestPropLedgerMatchesModel] [rapid] draw action: "createHold 2"
+# 2026/12/03 11:34:45.899765 [TestPropLedgerMatchesModel] [rapid] draw unknown account: false
+# 2026/12/03 11:34:45.899766 [TestPropLedgerMatchesModel] [rapid] draw any account: false
+# 2026/12/03 11:34:45.899768 [TestPropLedgerMatchesModel] [rapid] draw account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x7c, 0xe1, 0xbc, 0x12, 0xe1, 0x5, 0x3b, 0xd4, 0x27, 0xb4}
+# 2026/12/03 11:34:45.899772 [TestPropLedgerMatchesModel] [rapid] draw kind: "earmark"
+# 2026/12/03 11:34:45.899774 [TestPropLedgerMatchesModel] [rapid] draw amount: 0
+# 2026/12/03 11:34:45.899774 [TestPropLedgerMatchesModel] [rapid] draw with floor: false
+# 2026/12/03 11:34:45.915421 [TestPropLedgerMatchesModel] [rapid] draw action: "defineField"
+# 2026/12/03 11:34:45.928717 [TestPropLedgerMatchesModel] [rapid] draw action: "post"
+# 2026/12/03 11:34:45.928724 [TestPropLedgerMatchesModel] [rapid] draw type code: "FEE"
+# 2026/12/03 11:34:45.928725 [TestPropLedgerMatchesModel] [rapid] draw with metadata: true
+# 2026/12/03 11:34:45.928728 [TestPropLedgerMatchesModel] [rapid] draw purpose: ""
+# 2026/12/03 11:34:45.928729 [TestPropLedgerMatchesModel] [rapid] draw pairs: 2
+# 2026/12/03 11:34:45.928730 [TestPropLedgerMatchesModel] [rapid] draw fault: ""
+# 2026/12/03 11:34:45.928731 [TestPropLedgerMatchesModel] [rapid] draw faulty posting: 3
+# 2026/12/03 11:34:45.928733 [TestPropLedgerMatchesModel] [rapid] draw any debit account: false
+# 2026/12/03 11:34:45.928734 [TestPropLedgerMatchesModel] [rapid] draw debit account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xcd, 0x9a, 0xbe, 0xcd, 0xc6, 0x37, 0xe6, 0x5d, 0x14}
+# 2026/12/03 11:34:45.928738 [TestPropLedgerMatchesModel] [rapid] draw amount: 88
+# 2026/12/03 11:34:45.928739 [TestPropLedgerMatchesModel] [rapid] draw with value date: true
+# 2026/12/03 11:34:45.928739 [TestPropLedgerMatchesModel] [rapid] draw with floor: false
+# 2026/12/03 11:34:45.928742 [TestPropLedgerMatchesModel] [rapid] draw credit account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x7c, 0xe1, 0xbc, 0x12, 0xe1, 0x5, 0x3b, 0xd4, 0x27, 0xb4}
+# 2026/12/03 11:34:45.928745 [TestPropLedgerMatchesModel] [rapid] draw with value date: true
+# 2026/12/03 11:34:45.928746 [TestPropLedgerMatchesModel] [rapid] draw any debit account: false
+# 2026/12/03 11:34:45.928746 [TestPropLedgerMatchesModel] [rapid] draw debit account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xcd, 0x9a, 0xbe, 0xcd, 0xc6, 0x37, 0xe6, 0x5d, 0x14}
+# 2026/12/03 11:34:45.928748 [TestPropLedgerMatchesModel] [rapid] draw amount: 2
+# 2026/12/03 11:34:45.928748 [TestPropLedgerMatchesModel] [rapid] draw with value date: false
+# 2026/12/03 11:34:45.928748 [TestPropLedgerMatchesModel] [rapid] draw with floor: true
+# 2026/12/03 11:34:45.928749 [TestPropLedgerMatchesModel] [rapid] draw min available: 5
+# 2026/12/03 11:34:45.928750 [TestPropLedgerMatchesModel] [rapid] draw credit account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x7c, 0xe1, 0xbc, 0x12, 0xe1, 0x5, 0x3b, 0xd4, 0x27, 0xb4}
+# 2026/12/03 11:34:45.928751 [TestPropLedgerMatchesModel] [rapid] draw with value date: false
+# 2026/12/03 11:34:45.946399 [TestPropLedgerMatchesModel] [rapid] draw action: "adjustHold 2"
+# 2026/12/03 11:34:45.946405 [TestPropLedgerMatchesModel] [rapid] draw any hold: false
+# 2026/12/03 11:34:45.946406 [TestPropLedgerMatchesModel] [rapid] draw hold: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x7d, 0x59, 0xb2, 0x3b, 0x6b, 0x3e, 0xe8, 0x20, 0x58, 0x8e}
+# 2026/12/03 11:34:45.946409 [TestPropLedgerMatchesModel] [rapid] draw another account: false
+# 2026/12/03 11:34:45.946410 [TestPropLedgerMatchesModel] [rapid] draw amount: 1
+# 2026/12/03 11:34:45.946411 [TestPropLedgerMatchesModel] [rapid] draw with floor: false
+# 2026/12/03 11:34:45.968558 [TestPropLedgerMatchesModel] [rapid] draw action: "reverse"
+# 2026/12/03 11:34:45.968567 [TestPropLedgerMatchesModel] [rapid] draw unknown transaction: false
+# 2026/12/03 11:34:45.968568 [TestPropLedgerMatchesModel] [rapid] draw transaction: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x7b, 0xfa, 0xbf, 0xce, 0x31, 0xf0, 0x46, 0x19, 0x2a, 0x62}
+# 2026/12/03 11:34:45.968571 [TestPropLedgerMatchesModel] [rapid] draw force: true
+# 2026/12/03 11:34:45.991094 [TestPropLedgerMatchesModel] [rapid] draw action: "createHold 3"
+# 2026/12/03 11:34:45.991102 [TestPropLedgerMatchesModel] [rapid] draw unknown account: false
+# 2026/12/03 11:34:45.991105 [TestPropLedgerMatchesModel] [rapid] draw any account: false
+# 2026/12/03 11:34:45.991105 [TestPropLedgerMatchesModel] [rapid] draw account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xcd, 0x9a, 0xbe, 0xcd, 0xc6, 0x37, 0xe6, 0x5d, 0x14}
+# 2026/12/03 11:34:45.991110 [TestPropLedgerMatchesModel] [rapid] draw kind: "authorisation"
+# 2026/12/03 11:34:45.991111 [TestPropLedgerMatchesModel] [rapid] draw amount: 1
+# 2026/12/03 11:34:45.991112 [TestPropLedgerMatchesModel] [rapid] draw with floor: false
+# 2026/12/03 11:34:45.991115 [TestPropLedgerMatchesModel] [rapid] draw expires: false
+# 2026/12/03 11:34:46.007638 [TestPropLedgerMatchesModel] [rapid] draw action: "createHold"
+# 2026/12/03 11:34:46.007644 [TestPropLedgerMatchesModel] [rapid] draw unknown account: false
+# 2026/12/03 11:34:46.007645 [TestPropLedgerMatchesModel] [rapid] draw any account: false
+# 2026/12/03 11:34:46.007646 [TestPropLedgerMatchesModel] [rapid] draw account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xcd, 0x9a, 0xbe, 0xcd, 0xc6, 0x37, 0xe6, 0x5d, 0x14}
+# 2026/12/03 11:34:46.007649 [TestPropLedgerMatchesModel] [rapid] draw kind: "authorisation"
+# 2026/12/03 11:34:46.007650 [TestPropLedgerMatchesModel] [rapid] draw amount: 5
+# 2026/12/03 11:34:46.007651 [TestPropLedgerMatchesModel] [rapid] draw with floor: false
+# 2026/12/03 11:34:46.007652 [TestPropLedgerMatchesModel] [rapid] draw expires: false
+# 2026/12/03 11:34:46.024076 [TestPropLedgerMatchesModel] [rapid] draw action: "closeAccount"
+# 2026/12/03 11:34:46.024081 [TestPropLedgerMatchesModel] [rapid] draw close: true
+# 2026/12/03 11:34:46.024082 [TestPropLedgerMatchesModel] [rapid] draw unknown account: false
+# 2026/12/03 11:34:46.024083 [TestPropLedgerMatchesModel] [rapid] draw any account: false
+# 2026/12/03 11:34:46.024084 [TestPropLedgerMatchesModel] [rapid] draw account: id.ID{0x1, 0x9b, 0xc2, 0x2a, 0x13, 0x40, 0x70, 0xcd, 0x9a, 0xbe, 0xcd, 0xc6, 0x37, 0xe6, 0x5d, 0x14}
+# 2026/12/03 11:34:46.029034 [TestPropLedgerMatchesModel] CloseAccount: rejection reason "holds_open", model says "balance_not_zero"
+# 
+v0.4.8#16112492755415881365
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0xa0a0a0a0a0a1
+0x1cb6fe4f4597dd
+0xb
+0x1d659da06554bd
+0x5
+0x34f9a0bea2bb1
+0x1
+0x1d8f445edc0af4
+0x2
+0x1b93cf31ab818c
+0x3
+0x1a8faa3eaf686b
+0x1
+0xa8375ef9aba6a
+0x2
+0x633926eee4bd3
+0x16c5e30d1198a1
+0x5
+0xe867d051757d6
+0x0
+0x1fab34fea664c3
+0xffffffffffffffff
+0x178e9ecad563d2
+0x3
+0xc04d90b785711
+0x1
+0x108b9155b837c2
+0x1605515817134c
+0xa
+0xac47efc5ef83e
+0x6
+0x113133a15e3271
+0x3
+0x1ed6da5aede17
+0x0
+0xa7d2f9558e7b5
+0x2
+0x14d457f8818136
+0x0
+0xb359737db6ab6
+0x2
+0x1fa3c514fa7546
+0xd3094847e6ace
+0xc
+0x107f21b5379167
+0xc4041b8dad850
+0xf
+0x57d22fb1288b9
+0x1
+0x1
+0x3f7a4fcba0673
+0x1d88e3cf8f2115
+0x3
+0x8c6592c3d5991
+0x5
+0x1e9a1fbbeb8078
+0x1dbd9f83111f5b
+0x3
+0x5ef0a930666e7
+0x3
+0x1a4fe7ec2feb01
+0x1
+0x1d7bd82a6304e3
+0x17701018879651
+0x57
+0x1
+0x1
+0x1
+0x0
+0x0
+0x1
+0x0
+0x1
+0x2
+0x1
+0xb20884782484e
+0x2
+0x1
+0x0
+0x1
+0x0
+0x2
+0x0
+0x19738c9b5d3132
+0x0
+0x0
+0x165036d7d9b13b
+0x232ade3e05c69
+0x1
+0x5ee13ac7327e8
+0x1
+0x10f3fef2f79029
+0x1
+0x1afe7b58440333
+0x5
+0x19971b2b36e2b6
+0x1
+0x1a671750e1c462
+0x1
+0x1227a3bb1ba88e
+0x1d0d318b74ff1e
+0x15
+0x14e54bcf8ec9be
+0x9
+0x195dcff0955292
+0x0
+0x1238928baab50a
+0x0
+0x1c302cb0c3c519
+0x19a581d1e66fec
+0xb
+0xaea6cbbbce082
+0x9
+0xff5273ee4be52
+0x7
+0x3720348a6cb4e
+0x1
+0x3c87fa8430b6b
+0x0
+0x94572069efab2
+0x2
+0x1712adcb6a3a46
+0x1
+0x0
+0x618377efa7f25
+0xece84d4c8aa6d
+0x9
+0x12e3ade6cddc1b
+0x4
+0x4541c4ba57723
+0x2
+0x18ffc7c8e7c6d8
+0x1
+0x13e18d8940c53
+0x1
+0x86a29c6a217f3
+0x3
+0x1
+0x1
+0x0
+0x836781c6cbafe
+0x7f529c6998720
+0x5
+0x9c535d5c1d335
+0x0
+0x1dc6d38c67821b
+0x7
+0x24ab21e394e8a
+0x1
+0x1e1f700174b3c1
+0x1

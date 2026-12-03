@@ -1,0 +1,7 @@
+version: "2"
+linters:
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*database/sql.DB).Close
+        - (*github.com/jackc/pgx/v5.Conn).Close

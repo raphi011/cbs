@@ -1,0 +1,445 @@
+syntax = "proto3";
+
+// The Ledger's commands and queries. Internal contract: Core is the only caller.
+//
+// Ids are UUIDs in the lower-case 8-4-4-4-12 form. Amounts are integers in the
+// asset's smallest unit, as decimal strings without leading zeros. Dates are
+// YYYY-MM-DD. The tenant comes from the caller's credential, never the payload.
+package cbs.ledger.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service LedgerService {
+  rpc CreateCalendar(CreateCalendarRequest) returns (CreateCalendarResponse);
+  rpc CreateAsset(CreateAssetRequest) returns (CreateAssetResponse);
+  rpc SetAssetStatus(SetAssetStatusRequest) returns (SetAssetStatusResponse);
+  rpc CreateEntity(CreateEntityRequest) returns (CreateEntityResponse);
+  rpc DefineMetadataField(DefineMetadataFieldRequest) returns (DefineMetadataFieldResponse);
+  rpc OpenAccount(OpenAccountRequest) returns (OpenAccountResponse);
+  rpc SetAccountConstraints(SetAccountConstraintsRequest) returns (SetAccountConstraintsResponse);
+  rpc CloseAccount(CloseAccountRequest) returns (CloseAccountResponse);
+  rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse);
+  rpc ReverseTransaction(ReverseTransactionRequest) returns (ReverseTransactionResponse);
+  rpc CreateHold(CreateHoldRequest) returns (CreateHoldResponse);
+  rpc AdjustHold(AdjustHoldRequest) returns (AdjustHoldResponse);
+  rpc CaptureHold(CaptureHoldRequest) returns (CaptureHoldResponse);
+  rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
+
+  rpc GetBalances(GetBalancesRequest) returns (GetBalancesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListPostings(ListPostingsRequest) returns (ListPostingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListHolds(ListHoldsRequest) returns (ListHoldsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetTransaction(GetTransactionRequest) returns (GetTransactionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetCommand(GetCommandRequest) returns (GetCommandResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// CommandMeta is carried by every command. A command sent again with the same
+// idempotency key and the same payload returns the first response; with
+// another payload it is an error. The meta fields are not part of the payload.
+message CommandMeta {
+  string idempotency_key = 1;
+  string actor = 2;
+  string correlation_id = 3; // optional
+  string causation_id = 4; // optional
+}
+
+enum AssetClass {
+  ASSET_CLASS_UNSPECIFIED = 0;
+  ASSET_CLASS_FIAT = 1;
+  ASSET_CLASS_CRYPTO = 2;
+  ASSET_CLASS_SECURITY = 3;
+  ASSET_CLASS_POINTS = 4;
+}
+
+enum Rounding {
+  ROUNDING_UNSPECIFIED = 0;
+  ROUNDING_HALF_EVEN = 1;
+  ROUNDING_HALF_UP = 2;
+  ROUNDING_DOWN = 3;
+  ROUNDING_UP = 4;
+}
+
+enum AssetStatus {
+  ASSET_STATUS_UNSPECIFIED = 0;
+  ASSET_STATUS_ACTIVE = 1;
+  ASSET_STATUS_DELISTED = 2;
+}
+
+enum MetadataType {
+  METADATA_TYPE_UNSPECIFIED = 0;
+  METADATA_TYPE_STRING = 1;
+  METADATA_TYPE_INTEGER = 2;
+  METADATA_TYPE_DECIMAL = 3;
+  METADATA_TYPE_BOOLEAN = 4; // true or false
+  METADATA_TYPE_DATE = 5; // YYYY-MM-DD
+  METADATA_TYPE_TIMESTAMP = 6; // RFC 3339 in UTC, no trailing zeros in the fraction
+}
+
+enum Classification {
+  CLASSIFICATION_UNSPECIFIED = 0;
+  CLASSIFICATION_PERSONAL = 1;
+  CLASSIFICATION_NON_PERSONAL = 2;
+}
+
+enum Direction {
+  DIRECTION_UNSPECIFIED = 0;
+  DIRECTION_DEBIT = 1;
+  DIRECTION_CREDIT = 2;
+}
+
+enum CommandOutcome {
+  COMMAND_OUTCOME_UNSPECIFIED = 0;
+  COMMAND_OUTCOME_ACCEPTED = 1;
+  COMMAND_OUTCOME_REJECTED = 2;
+}
+
+enum HoldKind {
+  HOLD_KIND_UNSPECIFIED = 0;
+  HOLD_KIND_AUTHORISATION = 1; // counts in pending_debit; may expire
+  HOLD_KIND_EARMARK = 2; // these three count in reserved
+  HOLD_KIND_SEIZURE = 3;
+  HOLD_KIND_COLLATERAL = 4;
+}
+
+// What a reversal does when it would overdraw a checked account.
+enum Overdraw {
+  OVERDRAW_UNSPECIFIED = 0;
+  OVERDRAW_REJECT = 1; // rejected with insufficient_funds
+  OVERDRAW_FORCE = 2; // booked without the funds check
+}
+
+// What a capture does with the part of the hold it does not capture.
+enum Remainder {
+  REMAINDER_UNSPECIFIED = 0;
+  REMAINDER_RELEASE = 1; // the hold ends
+  REMAINDER_KEEP = 2; // the hold stays open with the remainder, also when that is 0
+}
+
+message CreateCalendarRequest {
+  CommandMeta meta = 1;
+  string current_business_date = 2;
+}
+
+message CreateCalendarResponse {
+  string calendar_id = 1;
+}
+
+message CreateAssetRequest {
+  CommandMeta meta = 1;
+  string code = 2; // unique per tenant
+  AssetClass class = 3;
+  int32 scale = 4; // decimal places of the smallest unit, 0 to 38
+  Rounding rounding = 5;
+  string min_unit = 6; // smallest tradable amount, greater than 0
+  string calendar_id = 7;
+}
+
+message CreateAssetResponse {
+  string asset_id = 1;
+}
+
+message SetAssetStatusRequest {
+  CommandMeta meta = 1;
+  string asset_id = 2;
+  AssetStatus status = 3;
+}
+
+message SetAssetStatusResponse {}
+
+message CreateEntityRequest {
+  CommandMeta meta = 1;
+  string code = 2; // unique per tenant
+}
+
+message CreateEntityResponse {
+  string entity_id = 1;
+}
+
+// A metadata field cannot be changed once defined: its type and
+// classification decide the stored and the hashed form.
+message DefineMetadataFieldRequest {
+  CommandMeta meta = 1;
+  string field = 2;
+  MetadataType type = 3;
+  Classification classification = 4;
+}
+
+message DefineMetadataFieldResponse {}
+
+message OpenAccountRequest {
+  CommandMeta meta = 1;
+  string entity_id = 2;
+  string asset_id = 3;
+  // A checked account rejects a debit that would make available negative.
+  bool checked = 4;
+}
+
+message OpenAccountResponse {
+  string account_id = 1;
+}
+
+message TypeCodeAllowlist {
+  repeated string type_codes = 1;
+}
+
+// Replaces all constraints of an open account. A command that depends on the
+// state of an account or a hold answers a refusal with rejection_reason set;
+// the rejection is recorded under the idempotency key like a success.
+message SetAccountConstraintsRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  bool block_debits = 3; // rejects debit postings, new holds, raises and captures
+  bool block_credits = 4;
+  TypeCodeAllowlist type_code_allowlist = 5; // absent: every type code is allowed
+  string credit_limit = 6; // not negative
+  // Optional: an open hold of this account, not an authorisation. A net
+  // credit to the account raises it by the credit in the same transaction.
+  // The flag ends with the hold.
+  string sweep_hold_id = 7;
+}
+
+message SetAccountConstraintsResponse {
+  string rejection_reason = 1;
+  Balance balance = 2;
+}
+
+// Needs zero in booked, pending_debit and reserved and no open hold. A closed
+// account is read-only and never reopens.
+message CloseAccountRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+}
+
+message CloseAccountResponse {
+  string rejection_reason = 1;
+  Balance balance = 2;
+}
+
+message PostingInput {
+  string account_id = 1;
+  string entity_id = 2; // must equal the account's
+  string asset_id = 3; // must equal the account's
+  Direction direction = 4;
+  string amount = 5; // greater than 0
+  string value_date = 6; // optional; the business date if empty
+  // Optional, debits only: on a checked account the transaction is rejected
+  // when it would leave available below this floor. 0 if empty.
+  string min_available = 7;
+}
+
+message PostTransactionRequest {
+  CommandMeta meta = 1;
+  string type_code = 2;
+  // Debits must equal credits per entity and asset.
+  repeated PostingInput postings = 3;
+  // Values of defined metadata fields, in the form of the field's type.
+  map<string, string> metadata = 4;
+}
+
+message PostTransactionResponse {
+  // Set when the transaction was rejected by a business rule. The rejection
+  // is recorded under the idempotency key and nothing else is set.
+  string rejection_reason = 1;
+  string transaction_id = 2;
+  google.protobuf.Timestamp booked_at = 3;
+  repeated Posting postings = 4; // in request order
+  repeated Balance balances = 5; // of every account posted to, by account id
+}
+
+// Books a transaction with the postings of the original mirrored: same
+// accounts, amounts and value dates, opposite directions, the original's type
+// code. A transaction is reversed at most once.
+message ReverseTransactionRequest {
+  CommandMeta meta = 1;
+  string transaction_id = 2;
+  Overdraw overdraw = 3;
+}
+
+message ReverseTransactionResponse {
+  string rejection_reason = 1;
+  string transaction_id = 2;
+  google.protobuf.Timestamp booked_at = 3;
+  repeated Posting postings = 4; // by account id, then seq of the original
+  repeated Balance balances = 5; // of every account posted to, by account id
+}
+
+message Hold {
+  string hold_id = 1;
+  string account_id = 2;
+  HoldKind kind = 3;
+  string amount = 4;
+  google.protobuf.Timestamp expires_at = 5; // authorisation only; absent: never
+  optional int32 rank = 6;
+  string reason = 7;
+  string external_ref = 8;
+  bool open = 9; // false once released, expired or captured with REMAINDER_RELEASE
+}
+
+// A new or raised hold on a checked account is rejected when it would make
+// available negative, or lower than min_available.
+message CreateHoldRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  HoldKind kind = 3;
+  string amount = 4; // not negative
+  string min_available = 5; // optional floor for available; 0 if empty
+  google.protobuf.Timestamp expires_at = 6; // optional, authorisation only; microseconds
+  optional int32 rank = 7;
+  string reason = 8; // optional
+  string external_ref = 9; // optional
+}
+
+message CreateHoldResponse {
+  string rejection_reason = 1;
+  Hold hold = 2;
+  Balance balance = 3;
+}
+
+// Sets the amount of an open hold. Lowering is always allowed.
+message AdjustHoldRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string hold_id = 3;
+  string amount = 4; // the new amount, not negative
+  string min_available = 5; // optional floor for a raise; 0 if empty
+}
+
+message AdjustHoldResponse {
+  string rejection_reason = 1;
+  Hold hold = 2;
+  Balance balance = 3;
+}
+
+// Lowers the hold by amount and books the postings in one transaction. The
+// debit postings on account_id must add up to amount.
+message CaptureHoldRequest {
+  CommandMeta meta = 1;
+  string account_id = 2; // the held account
+  string hold_id = 3;
+  string amount = 4; // greater than 0, at most the hold
+  Remainder remainder = 5;
+  string type_code = 6;
+  repeated PostingInput postings = 7;
+  map<string, string> metadata = 8;
+}
+
+message CaptureHoldResponse {
+  string rejection_reason = 1;
+  string transaction_id = 2;
+  google.protobuf.Timestamp booked_at = 3;
+  repeated Posting postings = 4; // in request order
+  repeated Balance balances = 5; // of every account posted to, by account id
+  Hold hold = 6;
+}
+
+// Always allowed on an open hold.
+message ReleaseHoldRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string hold_id = 3;
+}
+
+message ReleaseHoldResponse {
+  string rejection_reason = 1;
+  Hold hold = 2;
+  Balance balance = 3;
+}
+
+// A balance is credits minus debits, signed.
+// available = booked - pending_debit - reserved + credit_limit.
+message Balance {
+  string account_id = 1;
+  string booked = 2;
+  string pending_debit = 3;
+  string reserved = 4;
+  string credit_limit = 5;
+  string available = 6;
+  int64 last_seq = 7;
+}
+
+message Posting {
+  string account_id = 1;
+  int64 seq = 2; // per account, from 1, without gaps
+  string transaction_id = 3;
+  string entity_id = 4;
+  string asset_id = 5;
+  Direction direction = 6;
+  string amount = 7;
+  google.protobuf.Timestamp booked_at = 8;
+  string business_date = 9;
+  string value_date = 10;
+  string balance_after = 11;
+  int32 hash_version = 12;
+  bytes hash = 13;
+}
+
+message GetBalancesRequest {
+  repeated string account_ids = 1;
+}
+
+message GetBalancesResponse {
+  repeated Balance balances = 1; // by account id
+}
+
+message ListPostingsRequest {
+  string account_id = 1;
+  int64 before_seq = 2; // only postings with a lower seq; 0 starts at the newest
+  int32 page_size = 3; // 100 if 0; at most 1000
+}
+
+message ListPostingsResponse {
+  repeated Posting postings = 1; // newest first
+}
+
+message ListHoldsRequest {
+  string account_id = 1;
+}
+
+message ListHoldsResponse {
+  repeated Hold holds = 1; // the open holds of the account, by hold id
+}
+
+message GetTransactionRequest {
+  string transaction_id = 1;
+}
+
+message GetTransactionResponse {
+  string transaction_id = 1;
+  string idempotency_key = 2;
+  string type_code = 3;
+  google.protobuf.Timestamp booked_at = 4;
+  map<string, string> metadata = 5; // non-personal fields
+  string actor = 6;
+  string correlation_id = 7;
+  string causation_id = 8;
+  int32 hash_version = 9;
+  bytes metadata_hash = 10;
+  bytes header_hash = 11;
+  repeated Posting postings = 12; // by account id, then seq
+  string reverses_transaction_id = 13; // set on a reversal
+  string hold_id = 14; // set on a capture
+}
+
+message GetCommandRequest {
+  string idempotency_key = 1;
+}
+
+message GetCommandResponse {
+  string command_type = 1;
+  CommandOutcome outcome = 2;
+  string transaction_id = 3; // empty if the command booked none
+  string rejection_reason = 4;
+  bytes response = 5; // the stored response message of the command, serialised
+  string actor = 6;
+  google.protobuf.Timestamp received_at = 7;
+  string hold_id = 8; // empty if the command was not on a hold
+}

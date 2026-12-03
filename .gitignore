@@ -2,3 +2,8 @@
 book/out/
 book/manuscript/figures/
 .DS_Store
+
+# Go
+/bin/
+*.test
+*.out

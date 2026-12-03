@@ -1,0 +1,52 @@
+package main
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/raphi011/cbs/ledger/db"
+	"github.com/raphi011/cbs/ledger/internal/ledgertest"
+	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/testdb"
+)
+
+func TestMaintain(t *testing.T) {
+	ctx := context.Background()
+	name := testdb.New(t, testdb.Template{Name: "ledger_empty", Owner: "ledger_owner"})
+	dsn := ledgertest.DSN(name, "ledger_owner")
+	c := clock.NewTest(time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC))
+
+	partitions := func() int {
+		t.Helper()
+		var n int
+		if err := testdb.Pool(t, dsn).QueryRow(ctx, "SELECT count(*) FROM pg_class WHERE relispartition AND relkind = 'r'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	perRun := len(db.PartitionedTables)
+
+	// On an empty database: migrates, then November 2026 to May 2027.
+	if err := maintain(ctx, dsn, c); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := partitions(), perRun*(db.MonthsAhead+1); got != want {
+		t.Fatalf("%d partitions, want %d", got, want)
+	}
+	// The same day again: nothing new. The next month: one more per table.
+	if err := maintain(ctx, dsn, c); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(2 * time.Hour)
+	if err := maintain(ctx, dsn, c); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := partitions(), perRun*(db.MonthsAhead+2); got != want {
+		t.Fatalf("%d partitions after the month changed, want %d", got, want)
+	}
+	var last bool
+	if err := testdb.Pool(t, dsn).QueryRow(ctx, "SELECT to_regclass('postings_y2027m06') IS NOT NULL").Scan(&last); err != nil || !last {
+		t.Fatalf("postings_y2027m06 missing, %v", err)
+	}
+}

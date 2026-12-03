@@ -1,0 +1,198 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"strings"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/ledger/internal/posting"
+	"github.com/raphi011/cbs/ledger/internal/store"
+	"github.com/raphi011/cbs/platform/id"
+)
+
+const (
+	defaultPageSize = 100
+	maxPageSize     = 1000
+)
+
+func notFound(what string) error {
+	return connect.NewError(connect.CodeNotFound, errors.New(what+" not found"))
+}
+
+func (s *service) GetBalances(ctx context.Context, req *connect.Request[ledgerv1.GetBalancesRequest]) (*connect.Response[ledgerv1.GetBalancesResponse], error) {
+	if len(req.Msg.GetAccountIds()) > maxPageSize {
+		return nil, invalid("account_ids: at most %d", maxPageSize)
+	}
+	accountIDs, err := parseIDs("account_ids", req.Msg.GetAccountIds())
+	if err != nil {
+		return nil, err
+	}
+	distinct := map[id.ID]bool{}
+	for _, accountID := range accountIDs {
+		distinct[accountID] = true
+	}
+	resp := &ledgerv1.GetBalancesResponse{}
+	err = s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
+		balances, err := q.GetBalances(ctx, accountIDs)
+		if err != nil {
+			return err
+		}
+		if len(balances) != len(distinct) {
+			return notFound("account")
+		}
+		resp.Balances = toBalances(balances)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *service) ListPostings(ctx context.Context, req *connect.Request[ledgerv1.ListPostingsRequest]) (*connect.Response[ledgerv1.ListPostingsResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	if m.GetBeforeSeq() < 0 || m.GetPageSize() < 0 || m.GetPageSize() > maxPageSize {
+		return nil, invalid("before_seq and page_size: not negative, page_size at most %d", maxPageSize)
+	}
+	beforeSeq, pageSize := m.GetBeforeSeq(), m.GetPageSize()
+	if beforeSeq == 0 {
+		beforeSeq = math.MaxInt64
+	}
+	if pageSize == 0 {
+		pageSize = defaultPageSize
+	}
+	resp := &ledgerv1.ListPostingsResponse{}
+	err = s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
+		postings, err := q.ListPostings(ctx, store.ListPostingsParams{AccountID: accountID, BeforeSeq: beforeSeq, Limit: pageSize})
+		resp.Postings = toPostings(postings)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *service) GetTransaction(ctx context.Context, req *connect.Request[ledgerv1.GetTransactionRequest]) (*connect.Response[ledgerv1.GetTransactionResponse], error) {
+	transactionID, err := parseID("transaction_id", req.Msg.GetTransactionId())
+	if err != nil {
+		return nil, err
+	}
+	// The id carries the millisecond of booked_at, which selects the partition.
+	bookedFrom := pgtype.Timestamptz{Time: transactionID.Time(), Valid: true}
+	resp := &ledgerv1.GetTransactionResponse{}
+	err = s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
+		t, err := q.GetTransaction(ctx, store.GetTransactionParams{TransactionID: transactionID, BookedFrom: bookedFrom})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return notFound("transaction")
+		}
+		if err != nil {
+			return err
+		}
+		postings, err := q.ListTransactionPostings(ctx, store.ListTransactionPostingsParams{TransactionID: transactionID, BookedFrom: bookedFrom})
+		if err != nil {
+			return err
+		}
+		var stored map[string]posting.StoredField
+		if err := json.Unmarshal(t.Metadata, &stored); err != nil {
+			return err
+		}
+		metadata := map[string]string{}
+		for field, v := range stored {
+			metadata[field] = v.Value
+		}
+		resp = &ledgerv1.GetTransactionResponse{
+			TransactionId:  t.TransactionID.String(),
+			IdempotencyKey: t.IdempotencyKey,
+			TypeCode:       t.TypeCode,
+			BookedAt:       timestamppb.New(t.BookedAt.Time),
+			Metadata:       metadata,
+			Actor:          t.Actor,
+			CorrelationId:  deref(t.CorrelationID),
+			CausationId:    deref(t.CausationID),
+			HashVersion:    int32(t.HashVersion),
+			MetadataHash:   t.MetadataHash,
+			HeaderHash:     t.HeaderHash,
+			Postings:       toPostings(postings),
+		}
+		if t.ReversesTransactionID != nil {
+			resp.ReversesTransactionId = t.ReversesTransactionID.String()
+		}
+		if t.HoldID != nil {
+			resp.HoldId = t.HoldID.String()
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *service) GetCommand(ctx context.Context, req *connect.Request[ledgerv1.GetCommandRequest]) (*connect.Response[ledgerv1.GetCommandResponse], error) {
+	key := req.Msg.GetIdempotencyKey()
+	if key == "" {
+		return nil, invalid("idempotency_key: must be set")
+	}
+	resp := &ledgerv1.GetCommandResponse{}
+	err := s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
+		c, err := q.GetCommand(ctx, key)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return notFound("command")
+		}
+		if err != nil {
+			return err
+		}
+		resp = &ledgerv1.GetCommandResponse{
+			CommandType:     c.CommandType,
+			Outcome:         ledgerv1.CommandOutcome(ledgerv1.CommandOutcome_value["COMMAND_OUTCOME_"+strings.ToUpper(c.Outcome)]),
+			RejectionReason: deref(c.RejectionReason),
+			Response:        c.Response,
+			Actor:           c.Actor,
+			ReceivedAt:      timestamppb.New(c.ReceivedAt.Time),
+		}
+		if c.TransactionID != nil {
+			resp.TransactionId = c.TransactionID.String()
+		}
+		if c.HoldID != nil {
+			resp.HoldId = c.HoldID.String()
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *service) ListHolds(ctx context.Context, req *connect.Request[ledgerv1.ListHoldsRequest]) (*connect.Response[ledgerv1.ListHoldsResponse], error) {
+	accountID, err := parseID("account_id", req.Msg.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &ledgerv1.ListHoldsResponse{}
+	// open_holds is small per account, so the list has no pages.
+	err = s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
+		holds, err := q.ListOpenHolds(ctx, accountID)
+		for _, h := range holds {
+			resp.Holds = append(resp.Holds, toHold(h, true))
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}

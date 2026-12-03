@@ -1,0 +1,19 @@
+name: cbs
+services:
+  postgres:
+    image: postgres:18
+    # The image's pg_hba.conf has no host entry for the "replication" keyword,
+    # so no role can open a physical replication connection from outside.
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - ./compose/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h forces TCP: the init phase listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
