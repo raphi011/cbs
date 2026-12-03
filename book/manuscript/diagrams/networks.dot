@@ -1,0 +1,15 @@
+// One asset, several networks.
+digraph networks {
+  graph [rankdir=TB, nodesep=0.35, ranksep=0.45, fontname="Helvetica", bgcolor="white", margin=0.05];
+  node  [shape=box, style="filled", fillcolor="white", color="black", penwidth=1.5, fontname="Helvetica", fontsize=11, margin="0.14,0.08"];
+  edge  [color="black", penwidth=1.3, arrowsize=0.8, fontname="Helvetica", fontsize=9];
+  customer [label="Customer account\nUSDC, no network", fillcolor="#d9d9d9", penwidth=2.2];
+  eth      [label="Custody mirror\nUSDC on Ethereum"];
+  sol      [label="Custody mirror\nUSDC on Solana"];
+  transit  [label="In-transit\naccount"];
+  customer -> eth [dir=both, label=" deposits,\n withdrawals"];
+  customer -> sol [dir=both, label=" deposits,\n withdrawals"];
+  eth -> transit  [style=dashed, label=" rebalance"];
+  transit -> sol  [style=dashed];
+  { rank=same; eth; sol; }
+}

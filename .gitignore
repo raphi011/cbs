@@ -1,19 +1,4 @@
-# macOS folder metadata
+# Regenerated on every build
+book/out/
+book/manuscript/figures/
 .DS_Store
-
-# Visual brainstorming companion mockups
-.superpowers/
-
-# Compiled backend binary (make build / make run)
-/bin/
-
-# `go build` with no -o drops a 17 MB binary here under the module's name.
-/server
-
-# The ISO 20022 message schemas the golden-file check validates against.
-# Redistributed under ISO's terms; not this repository's to vendor.
-iso20022/testdata/xsd/
-
-# Per-machine design-hook state: absolute paths and a session id, rewritten on
-# every edit. The critique snapshots beside it are checked in; this is not.
-.impeccable/hook.cache.json
