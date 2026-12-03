@@ -140,13 +140,22 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/outbox/store
               desc: only core/internal/outbox imports its store
+        gateway-store-webhooks:
+          files:
+            - "!**/gateway/internal/webhooks/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/gateway/internal/webhooks/store
+              desc: only gateway/internal/webhooks imports its store
         # Test databases are for tests.
         test-helpers:
           files:
             - "!$test"
             - "!**/ledger/ledgertest/**"
             - "!**/core/coretest/**"
+            - "!**/gateway/gatewaytest/**"
           deny:
+            - pkg: github.com/raphi011/cbs/gateway/gatewaytest
+              desc: gatewaytest is imported by tests only
             - pkg: github.com/raphi011/cbs/ledger/ledgertest
               desc: ledgertest is imported by tests only
             - pkg: github.com/raphi011/cbs/core/coretest

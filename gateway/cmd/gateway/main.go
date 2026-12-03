@@ -4,6 +4,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,8 +15,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/raphi011/cbs/gateway/db"
 	"github.com/raphi011/cbs/gateway/internal/relay"
+	"github.com/raphi011/cbs/gateway/internal/webhooks"
+	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
+	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/signing"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
 
@@ -43,6 +51,41 @@ const usage = `usage: gateway <command>
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
              gateway.relay.lag, in seconds per source, is the alert signal:
              alert above a threshold, and when there is no value.
+
+  webhooks   send each tenant's events from its topics to the endpoints it
+             registered, as signed JSON; the endpoints and what they are
+             owed are in the Gateway's database. An event that fails every
+             attempt is parked and holds back the later events of its
+             account for that endpoint, until "admin replay". Flags, each
+             with an environment variable as its default:
+               -brokers           GATEWAY_BROKERS           Kafka seed brokers, comma-separated (localhost:19092)
+               -signing-key-file  GATEWAY_SIGNING_KEY_FILE  file with the hex seed of the Ed25519 key
+                                                            that signs deliveries
+               -workers           GATEWAY_WORKERS           attempts at a time (20)
+               -allow-private-endpoints                     send to http and to private addresses
+                                                            as well: dev only
+             Secrets come from the environment only:
+               GATEWAY_APP_DSN  connection string for gateway_app
+             gateway.webhooks.attempts counts attempts by outcome; alert on
+             outcome "parked".
+
+  maintain   apply the migrations of the Gateway's database, as
+             GATEWAY_OWNER_DSN.
+
+  admin      staff commands on a tenant's endpoints, as GATEWAY_APP_DSN:
+               add-endpoint [-restricted] [-allow-private-endpoints] <tenant id> <url>
+                    prints the endpoint's id. It gets the events read from
+                    now on; a restricted one gets the personal fields too.
+               list-endpoints <tenant id>
+               disable-endpoint <tenant id> <endpoint id>
+                    for good; what it was still owed is dropped
+               parked <tenant id>
+                    the streams that wait for a replay, with the last error
+               replay <tenant id> <endpoint id> <stream key>
+                    send a parked stream again from the event that failed
+               public-key
+                    the id and the public key, in base64, of
+                    GATEWAY_SIGNING_KEY_FILE: what a receiver verifies with
 `
 
 func main() {
@@ -56,10 +99,178 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) == 0 || args[0] != "relay" {
+	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, usage)
-		return errors.New("unknown command")
+		return errors.New("no command")
 	}
+	switch args[0] {
+	case "relay":
+		return runRelay(ctx, args[1:])
+	case "webhooks":
+		return runWebhooks(ctx, args[1:])
+	case "maintain":
+		dsn, err := env("GATEWAY_OWNER_DSN")
+		if err != nil {
+			return err
+		}
+		return db.Migrate(ctx, dsn)
+	case "admin":
+		return runAdmin(ctx, args[1:])
+	}
+	fmt.Fprint(os.Stderr, usage)
+	return fmt.Errorf("unknown command %q", args[0])
+}
+
+func env(name string) (string, error) {
+	if v := os.Getenv(name); v != "" {
+		return v, nil
+	}
+	return "", fmt.Errorf("%s is not set", name)
+}
+
+func runWebhooks(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("gateway webhooks", flag.ContinueOnError)
+	brokers := flags.String("brokers", cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092"), "Kafka seed brokers, comma-separated")
+	keyFile := flags.String("signing-key-file", os.Getenv("GATEWAY_SIGNING_KEY_FILE"), "file with the hex seed of the signing key")
+	workers := flags.Int("workers", envInt("GATEWAY_WORKERS", webhooks.DefaultWorkers), "attempts at a time")
+	allowPrivate := flags.Bool("allow-private-endpoints", false, "send to http and to private addresses as well: dev only")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("webhooks: unexpected argument %q", flags.Arg(0))
+	}
+	if *workers < 1 || *keyFile == "" {
+		return errors.New("webhooks: -workers must be at least 1 and -signing-key-file is required")
+	}
+	signer, err := signing.LoadKeySigner(*keyFile)
+	if err != nil {
+		return err
+	}
+	dsn, err := env("GATEWAY_APP_DSN")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	shutdown, err := telemetry.Setup(ctx, "gateway", os.Stderr)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "sending webhooks", "brokers", *brokers, "key_id", signer.KeyID(), "allow_private_endpoints", *allowPrivate)
+	err = webhooks.Run(ctx, pool, webhooks.Config{
+		Brokers: strings.Split(*brokers, ","), Signer: signer, Clock: clock.System{}, Workers: *workers, AllowPrivate: *allowPrivate,
+	})
+	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return errors.Join(err, shutdown(flush))
+}
+
+func runAdmin(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		fmt.Fprint(os.Stderr, usage)
+		return errors.New("admin: no command")
+	}
+	flags := flag.NewFlagSet("gateway admin "+args[0], flag.ContinueOnError)
+	restricted, allowPrivate := new(bool), new(bool)
+	want := map[string]int{"add-endpoint": 2, "list-endpoints": 1, "disable-endpoint": 2, "parked": 1, "replay": 3, "public-key": 0}
+	n, ok := want[args[0]]
+	if !ok {
+		fmt.Fprint(os.Stderr, usage)
+		return fmt.Errorf("admin: unknown command %q", args[0])
+	}
+	if args[0] == "add-endpoint" {
+		restricted = flags.Bool("restricted", false, "the endpoint gets the personal fields")
+		allowPrivate = flags.Bool("allow-private-endpoints", false, "take http and a private address as well: dev only")
+	}
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() != n {
+		return fmt.Errorf("admin %s: %d arguments, want %d", args[0], flags.NArg(), n)
+	}
+	if args[0] == "public-key" {
+		file, err := env("GATEWAY_SIGNING_KEY_FILE")
+		if err != nil {
+			return err
+		}
+		signer, err := signing.LoadKeySigner(file)
+		if err != nil {
+			return err
+		}
+		fmt.Println(signer.KeyID(), base64.StdEncoding.EncodeToString(signer.Public()))
+		return nil
+	}
+	tenantID, err := id.Parse(flags.Arg(0))
+	if err != nil {
+		return fmt.Errorf("admin %s: tenant id: %w", args[0], err)
+	}
+	dsn, err := env("GATEWAY_APP_DSN")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	// Staff commands print results, not River's log.
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	queue, err := webhooks.Open(pool)
+	if err != nil {
+		return err
+	}
+	endpoint := func() (id.ID, error) {
+		endpointID, err := id.Parse(flags.Arg(1))
+		if err != nil {
+			return endpointID, fmt.Errorf("admin %s: endpoint id: %w", args[0], err)
+		}
+		return endpointID, nil
+	}
+	switch args[0] {
+	case "add-endpoint":
+		endpointID, err := queue.AddEndpoint(ctx, clock.System{}, tenantID, flags.Arg(1), *restricted, *allowPrivate)
+		if err != nil {
+			return err
+		}
+		fmt.Println(endpointID)
+	case "list-endpoints":
+		endpoints, err := queue.Endpoints(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		for _, e := range endpoints {
+			fmt.Printf("%s restricted=%t disabled=%t %s\n", e.ID, e.Restricted, e.Disabled, e.URL)
+		}
+	case "disable-endpoint":
+		endpointID, err := endpoint()
+		if err != nil {
+			return err
+		}
+		return queue.DisableEndpoint(ctx, tenantID, endpointID)
+	case "parked":
+		parked, err := queue.Parked(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		for _, p := range parked {
+			fmt.Printf("endpoint=%s stream=%s event=%s type=%s attempts=%d waiting=%d received=%s error=%q\n",
+				p.EndpointID, p.StreamKey, p.EventID, p.EventType, p.Attempts, p.Waiting, p.ReceivedAt.UTC().Format(time.RFC3339), p.LastError)
+		}
+	case "replay":
+		endpointID, err := endpoint()
+		if err != nil {
+			return err
+		}
+		return queue.Replay(ctx, tenantID, endpointID, flags.Arg(2))
+	}
+	return nil
+}
+
+func runRelay(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("gateway relay", flag.ContinueOnError)
 	brokers := flags.String("brokers", cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092"), "Kafka seed brokers, comma-separated")
 	partitions := flags.Int("partitions", envInt("GATEWAY_PARTITIONS", relay.DefaultPartitions), "partitions of a new topic")
@@ -69,7 +280,7 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("GATEWAY_STATUS_INTERVAL: %w", err)
 	}
 	statusInterval := flags.Duration("status-interval", interval, "how often the position is confirmed to Postgres")
-	if err := flags.Parse(args[1:]); err != nil {
+	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
