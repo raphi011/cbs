@@ -17,15 +17,78 @@ linters:
             - "!**/ledger/cmd/**"
             - "!**/ledger/app/**"
             - "!**/sim/**"
+            - "!**/e2e/**"
           deny:
             - pkg: github.com/raphi011/cbs/ledger/app
-              desc: ledger/app is imported by ledger/cmd and sim only
+              desc: ledger/app is imported by ledger/cmd, sim and e2e only
+        core-app:
+          files:
+            - "!**/core/cmd/**"
+            - "!**/core/app/**"
+            - "!**/sim/**"
+            - "!**/e2e/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/app
+              desc: core/app is imported by core/cmd, sim and e2e only
+        # Inside Core a module owns its tables: only the module imports its
+        # store package. The others go through the module's functions.
+        core-store-tenants:
+          files:
+            - "!**/core/internal/tenants/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/tenants/store
+              desc: only core/internal/tenants imports its store
+        core-store-products:
+          files:
+            - "!**/core/internal/products/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/products/store
+              desc: only core/internal/products imports its store
+        core-store-accounts:
+          files:
+            - "!**/core/internal/accounts/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/accounts/store
+              desc: only core/internal/accounts imports its store
+        core-store-postingrules:
+          files:
+            - "!**/core/internal/postingrules/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/postingrules/store
+              desc: only core/internal/postingrules imports its store
+        core-store-intents:
+          files:
+            - "!**/core/internal/intents/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/intents/store
+              desc: only core/internal/intents imports its store
+        core-store-commandlog:
+          files:
+            - "!**/core/internal/commandlog/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/commandlog/store
+              desc: only core/internal/commandlog imports its store
+        # Test databases are for tests.
+        test-helpers:
+          files:
+            - "!$test"
+            - "!**/ledger/ledgertest/**"
+            - "!**/core/coretest/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/ledger/ledgertest
+              desc: ledgertest is imported by tests only
+            - pkg: github.com/raphi011/cbs/core/coretest
+              desc: coretest is imported by tests only
+            - pkg: github.com/raphi011/cbs/platform/testdb
+              desc: testdb is imported by tests only
         # platform is shared by every service and knows none of them.
         platform:
           files:
             - "**/platform/**"
           deny:
             - pkg: github.com/raphi011/cbs/ledger
+              desc: platform packages do not import a service
+            - pkg: github.com/raphi011/cbs/core
               desc: platform packages do not import a service
             - pkg: github.com/raphi011/cbs/api
               desc: platform packages do not import a service's contract

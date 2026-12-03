@@ -1,0 +1,141 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/core/internal/ledgerclient"
+	"github.com/raphi011/cbs/core/internal/postingrules"
+	"github.com/raphi011/cbs/core/internal/products"
+	"github.com/raphi011/cbs/core/internal/tenants"
+	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/tenant"
+)
+
+// The template a tenant starts from. The tenant owns the data afterwards.
+const (
+	ProductCurrentAccount = "current_account"
+	TypeDeposit           = "DEPOSIT"    // cash in: debit cash clearing, credit the customer
+	TypeWithdrawal        = "WITHDRAWAL" // cash out: the reverse
+	cashClearing          = "cash_clearing"
+	glCash, glDeposits    = "1000", "2000"
+)
+
+type Bootstrap struct {
+	OwnerDSN   string // core_owner: registers the tenant
+	AppDSN     string // core_app: writes the reference data
+	LedgerURL  string
+	LedgerHTTP connect.HTTPClient // nil: a client with a timeout
+	Clock      clock.Clock        // nil: the system clock
+	TenantID   id.ID              // a tenant the Ledger knows
+}
+
+// BootstrapTenant gives a tenant of the Ledger what Core needs to open and
+// post to a current account: in the Ledger a calendar at today's date, the
+// asset EUR, the entity MAIN and a cash clearing account; in Core the tenant,
+// the product and the posting rules of deposits and withdrawals. A tenant
+// that has the product is left as it is. A run that stopped half way can be
+// repeated on the same day; later the Ledger refuses the other calendar date.
+func BootstrapTenant(ctx context.Context, b Bootstrap) error {
+	b.Clock = cmp.Or[clock.Clock](b.Clock, clock.System{})
+	ledger := ledgerclient.New(cmp.Or[connect.HTTPClient](b.LedgerHTTP, &http.Client{Timeout: 30 * time.Second}), b.LedgerURL)
+	ctx = tenant.With(ctx, b.TenantID)
+
+	owner, err := pgx.Connect(ctx, b.OwnerDSN)
+	if err != nil {
+		return err
+	}
+	err = tenants.Create(ctx, owner, b.TenantID)
+	_ = owner.Close(ctx)
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, b.AppDSN)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	router := &tenant.Router{Default: pool}
+	var done bool
+	err = router.InTx(ctx, func(tx pgx.Tx) error {
+		_, err := products.Latest(ctx, tx, ProductCurrentAccount)
+		done = err == nil
+		if errors.Is(err, products.ErrNotFound) {
+			return nil
+		}
+		return err
+	})
+	if err != nil || done {
+		return err
+	}
+
+	// Fixed keys: a repeated run gets the ids of the first one.
+	meta := func(step string) *ledgerv1.CommandMeta {
+		return &ledgerv1.CommandMeta{IdempotencyKey: "core-bootstrap:" + step, Actor: "core:bootstrap"}
+	}
+	calendar, err := ledger.CreateCalendar(ctx, connect.NewRequest(&ledgerv1.CreateCalendarRequest{
+		Meta: meta("calendar"), CurrentBusinessDate: b.Clock.Now().Format(time.DateOnly),
+	}))
+	if err != nil {
+		return fmt.Errorf("ledger: calendar: %w", err)
+	}
+	asset, err := ledger.CreateAsset(ctx, connect.NewRequest(&ledgerv1.CreateAssetRequest{
+		Meta: meta("asset"), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
+		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar.Msg.GetCalendarId(),
+	}))
+	if err != nil {
+		return fmt.Errorf("ledger: asset: %w", err)
+	}
+	entity, err := ledger.CreateEntity(ctx, connect.NewRequest(&ledgerv1.CreateEntityRequest{Meta: meta("entity"), Code: "MAIN"}))
+	if err != nil {
+		return fmt.Errorf("ledger: entity: %w", err)
+	}
+	// Unchecked: an internal account has no balance constraint.
+	clearing, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
+		Meta: meta(cashClearing), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
+	}))
+	if err != nil {
+		return fmt.Errorf("ledger: %s: %w", cashClearing, err)
+	}
+	var assetID, entityID, clearingID id.ID
+	for text, to := range map[string]*id.ID{
+		asset.Msg.GetAssetId(): &assetID, entity.Msg.GetEntityId(): &entityID, clearing.Msg.GetAccountId(): &clearingID,
+	} {
+		if *to, err = id.Parse(text); err != nil {
+			return err
+		}
+	}
+
+	return router.InTx(ctx, func(tx pgx.Tx) error {
+		err := products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, b.Clock.Now())
+		if err != nil {
+			return err
+		}
+		err = postingrules.CreateInternalAccount(ctx, tx, postingrules.InternalAccount{
+			TenantID: b.TenantID, Code: cashClearing, AssetID: assetID, EntityID: entityID, LedgerAccountID: clearingID,
+		})
+		if err != nil {
+			return err
+		}
+		for _, rule := range []postingrules.NewRule{
+			{TypeCode: TypeDeposit, CustomerDirection: postingrules.Credit, GlDebit: glCash, GlCredit: glDeposits},
+			{TypeCode: TypeWithdrawal, CustomerDirection: postingrules.Debit, GlDebit: glDeposits, GlCredit: glCash},
+		} {
+			rule.TenantID, rule.InternalAccountCode = b.TenantID, cashClearing
+			if err := postingrules.CreateRule(ctx, tx, rule); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

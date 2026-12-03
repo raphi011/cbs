@@ -1,4 +1,4 @@
-.PHONY: gen lint test test-prop bench demo-ledger up down
+.PHONY: gen lint test test-prop bench demo-ledger demo-core up down
 
 gen:
 	go tool sqlc generate
@@ -24,6 +24,11 @@ bench:
 # Needs `make up`. Starts the Ledger and walks through its API over HTTP/JSON.
 demo-ledger:
 	go run ./ledger/cmd/ledger-demo
+
+# Needs `make up`. Starts the Ledger and Core, opens a current account and
+# posts to it through Core's API over HTTP/JSON.
+demo-core:
+	go run ./core/cmd/core-demo
 
 up:
 	docker compose up -d --wait

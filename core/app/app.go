@@ -1,0 +1,153 @@
+// Package app wires Core up from configuration. It is the one package of
+// Core that code outside it may import: its cmd, the simulator and the
+// end-to-end tests.
+package app
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/raphi011/cbs/core/internal/api"
+	"github.com/raphi011/cbs/core/internal/ledgerclient"
+	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/tenant"
+)
+
+type Config struct {
+	DSN       string // connection string of core_app
+	Addr      string // listen address; loopback only until callers authenticate
+	LedgerURL string // base URL of the Ledger
+
+	// LedgerHTTP sends the calls to the Ledger; nil is a client with a
+	// timeout. The simulator and the tests put faults here.
+	LedgerHTTP connect.HTTPClient
+	Clock      clock.Clock // nil: the system clock
+
+	// Zero values take the defaults below.
+	RecoveryInterval time.Duration // between passes of the intent recovery
+	RecoveryAge      time.Duration // how long an intent is pending before recovery takes it
+}
+
+const (
+	DefaultRecoveryInterval = 30 * time.Second
+	DefaultRecoveryAge      = time.Minute
+)
+
+// App is Core, listening but not yet serving.
+type App struct {
+	cfg      Config
+	pool     *pgxpool.Pool
+	service  *api.Service
+	listener net.Listener
+	server   *http.Server
+}
+
+// New checks the configuration, connects to the database and opens the
+// listener. Run serves; Close gives up an App that never ran.
+func New(ctx context.Context, cfg Config) (*App, error) {
+	if cfg.DSN == "" || cfg.LedgerURL == "" {
+		return nil, errors.New("core: database and Ledger URL must both be configured")
+	}
+	// Until callers authenticate (chunk 4) the tenant header and the actor
+	// are trusted, so the listener must not be reachable from another host.
+	host, _, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return nil, fmt.Errorf("core: listen address: %w", err)
+	}
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return nil, fmt.Errorf("core: listen address %q is not a loopback address", cfg.Addr)
+	}
+	cfg.Clock = cmp.Or[clock.Clock](cfg.Clock, clock.System{})
+	cfg.LedgerHTTP = cmp.Or[connect.HTTPClient](cfg.LedgerHTTP, &http.Client{Timeout: 30 * time.Second})
+	cfg.RecoveryInterval = cmp.Or(cfg.RecoveryInterval, DefaultRecoveryInterval)
+	cfg.RecoveryAge = cmp.Or(cfg.RecoveryAge, DefaultRecoveryAge)
+
+	pool, err := pgxpool.New(ctx, cfg.DSN)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("core: database: %w", err)
+	}
+	listener, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL))
+	mux := http.NewServeMux()
+	mux.Handle(service.Handler(tenant.HeaderResolver{}))
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true) // gRPC without TLS
+	return &App{
+		cfg: cfg, pool: pool, service: service, listener: listener,
+		server: &http.Server{Handler: mux, Protocols: protocols, ReadHeaderTimeout: 10 * time.Second},
+	}, nil
+}
+
+// Addr is the address the App listens on.
+func (a *App) Addr() string { return a.listener.Addr().String() }
+
+// Close releases the listener and the pool of an App that is not running.
+func (a *App) Close() {
+	_ = a.listener.Close()
+	a.pool.Close()
+}
+
+// Recover is one pass of the intent recovery over intents pending for at
+// least minAge. Run does it on a schedule.
+func (a *App) Recover(ctx context.Context, minAge time.Duration) (completed int, err error) {
+	return a.service.Recover(ctx, minAge)
+}
+
+// Run serves the API and recovers pending intents until ctx is done.
+func (a *App) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var jobs sync.WaitGroup
+	jobs.Go(func() {
+		// shortcut: a ticker in every Core process, River takes the job over in chunk 6.
+		ticker := time.NewTicker(a.cfg.RecoveryInterval)
+		defer ticker.Stop()
+		for {
+			if n, err := a.Recover(ctx, a.cfg.RecoveryAge); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "intent recovery", "completed", n, "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	})
+	jobs.Go(func() {
+		<-ctx.Done()
+		// Requests in flight get this long; a command that is cut off left
+		// an intent, which the next start recovers.
+		grace, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer stop()
+		if err := a.server.Shutdown(grace); err != nil {
+			_ = a.server.Close()
+		}
+	})
+	err := a.server.Serve(a.listener)
+	cancel()
+	jobs.Wait()
+	a.pool.Close()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}

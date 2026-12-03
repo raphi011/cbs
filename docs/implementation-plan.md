@@ -2,7 +2,7 @@
 
 Source of truth for the design: `book/manuscript/01-overview.md` to `11-roadmap.md`. This plan turns the build order in chapter 11 into milestones. Chapter references are written as (ch. N).
 
-Status: plan only. No code exists. Tool and design decisions below were confirmed by the user on 2026-12-03. Items marked **proposal** are this plan's own design detail and were not individually confirmed.
+Status: see `docs/status.md` for what is built. Tool and design decisions below were confirmed by the user on 2026-12-03. Items marked **proposal** are this plan's own design detail and were not individually confirmed.
 
 ## 1. Decisions
 

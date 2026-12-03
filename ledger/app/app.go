@@ -186,7 +186,7 @@ func (a *App) cutRoots(ctx context.Context) {
 
 // monitor is one pass of the invariant monitor, counted by its result.
 func (a *App) monitor(ctx context.Context) {
-	err := monitor.Run(ctx, a.router, a.cfg.Clock, a.cfg.Keys, monitor.Options{Sample: a.cfg.MonitorSample, Window: a.cfg.MonitorWindow})
+	err := a.CheckInvariants(ctx)
 	if ctx.Err() != nil {
 		return // cut off by the shutdown, not a result
 	}
@@ -200,6 +200,13 @@ func (a *App) monitor(ctx context.Context) {
 		slog.ErrorContext(ctx, "invariant monitor", "error", err)
 	}
 	a.passes.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
+}
+
+// CheckInvariants is one pass of the invariant monitor. An error that wraps
+// nothing of the database is a broken invariant. End-to-end tests of other
+// services end with it.
+func (a *App) CheckInvariants(ctx context.Context) error {
+	return monitor.Run(ctx, a.router, a.cfg.Clock, a.cfg.Keys, monitor.Options{Sample: a.cfg.MonitorSample, Window: a.cfg.MonitorWindow})
 }
 
 // CreateTenant registers a new active tenant and returns its id. It needs

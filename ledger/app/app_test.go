@@ -21,7 +21,7 @@ import (
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
 	"github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/internal/chain"
-	"github.com/raphi011/cbs/ledger/internal/ledgertest"
+	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/tenant"

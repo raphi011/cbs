@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
-	"github.com/raphi011/cbs/ledger/internal/ledgertest"
+	"github.com/raphi011/cbs/ledger/ledgertest"
 )
 
 // change is one decoded row: the relation it was published under and its

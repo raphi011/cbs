@@ -16,9 +16,9 @@ Chunks 2 to 5 are a proposed split, not confirmed by the user.
 
 ## Step 2. Core: account lifecycle and a current account
 
-Split confirmed by the user on 2026-12-03. Nothing built.
+Split confirmed by the user on 2026-12-03. Chunk 1 is built on branch `core-chunk-1`, off `ledger-chunks-1-3`; not committed, not pushed.
 
-- [ ] **Chunk 1. Core spine.** `cbs_core` roles and migrations (`accounts`, `account_ledger_accounts`, `account_state_history`, `products`, `product_versions` with one hand-written version, `intents`, `command_log`, `internal_accounts`, `posting_rules`). `api/proto/cbs/core/v1`: `OpenAccount`, `PostTransaction` by type code, `GetAccount`, `GetBalances`, `ListTransactions`. Intent, Ledger call, outcome; `intents.Recover` as a plain function. `ledgerclient`, `core/app`, `core serve` (loopback only, no authentication yet), `core admin bootstrap-tenant`. The `depguard` rule for Core's `store` packages (D20). Tests: a crash between intent and outcome converges with the same key; every end-to-end test ends with the Ledger monitor. `make demo-core`.
+- [x] **Chunk 1. Core spine.** `compose/initdb/02-core.sql` (`core_owner`, `core_app`, `cbs_core`). `core/db`: migrations 00001 and 00002 (`tenants`, `products`, `product_versions`, `accounts`, `account_ledger_accounts`, `account_state_history`, `internal_accounts`, `posting_rules`, `intents`, `command_log`; forced RLS, grants). One module per group of tables under `core/internal`, each with its own sqlc `store`: `tenants`, `products`, `accounts`, `postingrules`, `intents`, `commandlog`; plus `ledgerclient` and `api`. `api/proto/cbs/core/v1`: `OpenAccount`, `PostTransaction`, `GetAccount`, `GetBalance`, `ListTransactions`. `core/app` (`New`, `Run`, `Recover`, `BootstrapTenant`), `core serve`, `core maintain`, `core admin bootstrap-tenant`. `e2e/`: Core against a real Ledger, each on its own database, with a faulty link between them. `make demo-core` (`core/cmd/core-demo`), in CI. `depguard`: `core/app`, one rule per module's `store` (D20), test helpers in tests only. Tests: `TestOpenAndPost` (the full posting set at the Ledger, replay, same key with another payload or command), `TestRejectionsAndErrors` (also another tenant and an unknown one), `TestCrashBetweenIntentAndOutcome` (request lost or response lost, each completed by recovery and by a replay, for opening and posting), `TestConcurrentSameKey` (20 clients, one booking), `TestSecurity` of the schema, `TestNewRefuses`. Every e2e test ends with `ledger/app.CheckInvariants`. 5 mutations of `core/internal/api` were run: 4 caught at once, 1 survived (the outcome applied twice) and got `TestConcurrentSameKey`. Not reviewed by a second agent.
 - [ ] **Chunk 2. Thin console.** `console/cmd/console` with templ and htmx: find an account by id, open, post, balance and posting list. The actor is a selector (maker or checker) sent as a header; chunk 4 replaces it. `make run` starts Ledger, Core and console. Handler tests against a real Core and Ledger.
 - [ ] **Chunk 3. Service transport.** An interceptor option on `api.NewHandler` (D21): mTLS with an allow-list of caller and operation, and spans. `app.New` accepts a non-loopback address only with mTLS (C38, G9). Error mapping (G10). A DSN setting for the monitor, defaulting to the primary (C39). A dev CA from a Go command. Tests: no certificate, a wrong one, and an operation off the list are each refused.
 - [ ] **Chunk 4. Staff identity.** Dex in Compose with static maker and checker users, console sign-in, Core verifies the token, tenant from the credential, `authz`, actor in `command_log`, `readaudit`. Test: the authorisation matrix for every command and role.
@@ -26,7 +26,7 @@ Split confirmed by the user on 2026-12-03. Nothing built.
 - [ ] **Chunk 6. Scheduler.** River through goose, the recovery job, the stuck-intent and failed-job queues with repair in the console, `calendars`, `calendar_days`, the close-day driver, day-close status. Test: a stuck intent appears in its queue and is resolved there.
 - [ ] **Chunk 7. Fees.** The monthly fee run, `fee_charges`, the four insufficient-funds options, pro rata at closure. Fee golden files across month ends. The step's "Done when" as a demo in CI.
 
-Questions for step 2, each with a proposal the user has not confirmed. The number in brackets is the chunk it blocks.
+Q14 and Q15 were confirmed by the user on 2026-12-03 and are built as proposed. The other questions each have a proposal the user has not confirmed. The number in brackets is the chunk it blocks.
 
 - Q14 (1) Contract tests need Core's tests to start a Ledger, but `ledger/app` may be imported from `ledger/cmd` and `sim` only. Proposal: a top-level `e2e/` package with the same `depguard` exception as `sim`.
 - Q15 (1) Who creates the Ledger's reference data. Proposal: `core admin bootstrap-tenant` creates calendar, asset, entity, internal accounts and posting rules on both sides.
@@ -62,7 +62,7 @@ Review findings of 2026-12-03, proposed and not decided by the user:
 - C34: one key for all tenants with random nonces limits a key to about 2^32 fields. The stored form stays; per-tenant keys and rotation are a step 10 item.
 - Chunks 2 to 5 have had no review by a second agent.
 
-Then step 2, chunk 1. Things step 2 inherits from here: the tenant header is trusted and the listener is loopback only (C38, G9, chunk 3); `api.NewHandler` takes no interceptor, so requests have no spans (D21, chunk 3); an unmapped error returns the database error text (G10, chunk 3); the monitor runs inside `ledger serve` on the primary, the plan moves it to a replica (C39, chunk 3 adds a DSN setting, dev has no replica); the `depguard` rule for Core's `store` packages is not written (D20, chunk 1).
+Then step 2, chunk 2 (the thin console). It needs the amounts' scale for display, which Core's API does not carry (C50). Things step 2 inherits from step 1: the tenant header is trusted and the listener is loopback only (C38, G9, chunk 3); `api.NewHandler` takes no interceptor, so requests have no spans (D21, chunk 3); an unmapped error returns the database error text (G10, chunk 3); the monitor runs inside `ledger serve` on the primary, the plan moves it to a replica (C39, chunk 3 adds a DSN setting, dev has no replica); the `depguard` rule for Core's `store` packages was written in chunk 1 (D20).
 
 ## Deviations from the plan
 
@@ -93,6 +93,14 @@ Then step 2, chunk 1. Things step 2 inherits from here: the tenant header is tru
 - D21 Telemetry is the setup and one counter. No `otel-lgtm` container in `compose.yaml` yet (the plan lists it under "later"), and no spans or request metrics: `api.NewHandler` takes no interceptor. `traceparent` is stored as before.
 - D22 `buf breaking` in CI compares with the base branch and is skipped while that branch has no `api/proto`, which is the case for `main` today. `govulncheck` is a CI step and not part of `make lint`, because it fetches the vulnerability database.
 - D23 `ledger maintain` stays in `cmd`; `app` has the service and `CreateTenant`. `admin create-tenant` inserts through a sqlc query, `store.CreateTenant`.
+
+- D24 `ledger/internal/ledgertest` moved to `ledger/ledgertest`, and Core has `core/coretest`: the end-to-end tests need a migrated database of each service and cannot import an `internal` package. `depguard` allows both, and `platform/testdb`, in test files only.
+- D25 `e2e/` is a top-level package of test files (Q14). It may import `ledger/app` and `core/app`, like `sim`. The contract tests between Core and Ledger are here; Core has no test that fakes the Ledger.
+- D26 `ledger/app.App` gained `CheckInvariants`, one monitor pass, which the scheduled pass now calls. The monitor is internal to the Ledger and every end-to-end test has to end with it.
+- D27 Core has two roles, `core_owner` and `core_app`. The plan's four per database: `core_relay` and `core_redaction` arrive with the outbox and the first personal data.
+- D28 The intent, the Ledger call and the outcome are orchestrated in `core/internal/api` (`Service.run`, `Service.complete`), not in `intents`, for the reason of D5: response forms are API forms. `intents` holds the table and `Recover`, which calls back into the API to complete.
+- D29 No `products/currentaccount` package yet: the product is a row (`products.kind = current_account`) until chunk 7 gives it behaviour. No `outbox`, `scheduler`, `authz`, `approvals`, `readaudit` or `calendar` yet; each has its chunk.
+- D30 The recovery job is a ticker in `core/app.Run` (every 30 s, intents pending for a minute), marked `shortcut:`. River takes it over in chunk 6.
 
 ## Decisions the plan left open
 
@@ -148,6 +156,17 @@ Made during the build, not confirmed by the user.
 - C44 P9 reads a temporary slot with `pgoutput` protocol version 1 as `ledger_relay`. It asserts, per decoded transaction: commit positions rise; only the five parent table names occur (postings are booked in two months); exactly one `commands` row with a new key; at most one `transactions` row, never seen before; its postings equal `GetTransaction`; its `balances` rows equal the balances of the command's response; `seq` per account arrives as 1 to n, which orders 8 racing transactions. All transactions of the database are in the stream, and the ones sent one after another arrive in that order.
 - C45 B1 posts two-posting transfers through the handler over HTTP, with a pool of 32 connections, in four shapes: one writer; 16 writers with accounts of their own on one calendar; the same with a calendar and asset per writer (the difference is the cost of the shared calendar lock); 16 writers debiting one unchecked account.
 - C46 CI is one job on pushes to `main` and on pull requests: generated code without diff, `make lint`, `buf breaking`, `govulncheck`, `make up`, `make test`, `make test-prop`, `make demo-ledger`. Actions are pinned by major version, not by commit.
+
+- C47 Core's command path. Transaction 1: the idempotency lock (`':command:'` namespace, as in the Ledger), a lookup in `command_log`, a lookup in `intents`, then the command's own checks. A refusal that needs no Ledger call is written to `command_log` at once. Anything else becomes an intent holding the serialised Ledger request, whose key is `core:<intent id>` and whose causation id is Core's idempotency key. The Ledger is called after the commit. Transaction 2: the lock again, the outcome in Core's tables, the `command_log` row and the intent as done. A replay returns the stored response; a replay of a command whose intent is pending completes it; the same key with another command or payload is `already_exists`.
+- C48 A failed or unanswered Ledger call is Connect code `unavailable` to Core's caller, without the Ledger's error text; the intent stays pending. An error of Core's own database is `internal` without its text and is logged (the form G10 asks of the Ledger).
+- C49 Rejections of Core, stored like the Ledger's (C20): `product_not_found`, `account_not_found`, `account_not_active`, `type_code_unknown`. A rejection of the Ledger, such as `insufficient_funds`, is passed on as the command's outcome. An unknown account is `not_found` for a query.
+- C50 Amounts in Core's API are integer strings in the smallest unit, as in the Ledger. Core does not know an asset's scale; the plan's "decimal strings" wait for Core's asset commands (step 3) or for the console to need them (chunk 2).
+- C51 Core's request hash is written by hand like the Ledger's (`commandlog.Hash`): tag, command type, payload fields in `.proto` order, length-prefixed. Core cannot import the Ledger's encoder.
+- C52 An account is `opening` between the intent and the Ledger's answer, then `active`. `accounts.Get` does not find it while `opening`. `account_state_history` has both rows. The status set in the CHECK also has `pending`, `closing` and `closed` for chunk 5.
+- C53 A posting rule (`posting_rules`) has one customer side and one internal account by code; the internal account is found for the account's asset and entity. `PostTransaction` posts two postings. Transfers between customers and rules with more postings are not built.
+- C54 The bootstrap template (Q15): calendar at today's date, asset `EUR` (scale 2, half even), entity `MAIN`, an unchecked `cash_clearing` account, product `current_account` version 1, rules `DEPOSIT` and `WITHDRAWAL` with GL codes `1000` and `2000`. Ledger keys are fixed (`core-bootstrap:<step>`), so a run that stopped half way can be repeated on the same day; a tenant that has the product is left alone.
+- C55 `core serve`: flags `-addr` (`CORE_ADDR`, default `127.0.0.1:8081`) and `-ledger-url` (`CORE_LEDGER_URL`, default `http://127.0.0.1:8080`); `CORE_APP_DSN` and `CORE_OWNER_DSN` from the environment. `app.New` refuses a listen address that is not loopback: the tenant header and the actor are trusted until chunk 4.
+- C56 `GetBalance` takes one account (the proposal said `GetBalances`). `ListTransactions` returns the account's postings from the Ledger, newest first, without type code or counterparty.
 
 ## B1 results
 
@@ -218,6 +237,16 @@ Open:
 - G31 The monitor's window is a fixed hour. If no pass runs for longer, transactions booked in the gap are never checked by `Balanced`; the balances are.
 - G32 `README.md` still says no code exists.
 
+- G33 An intent whose Ledger call fails for good (a Connect error that a retry cannot cure) stays pending and is retried on every recovery pass, forever. Giving up and the stuck-intent queue are chunk 6.
+- G34 `OpenAccount` at the Ledger has no rejection, so a delisted asset is such a permanent failure (G33), and the account stays `opening`.
+- G35 `account_not_active` cannot be reached yet: no command leaves an account in another status that `accounts.Get` finds.
+- G36 Two Core processes both run the recovery ticker. Harmless (the Ledger and the command log deduplicate), untested.
+- G37 `BootstrapTenant` repeated on a later day fails at the Ledger, which refuses the fixed calendar key with another date.
+- G38 A Postgres volume created before Core existed has no Core roles: `compose/initdb` runs once. `make down && make up` recreates it; or run `compose/initdb/02-core.sql` as the superuser.
+- G39 Dev databases filled before the hash form changed hold transactions that no longer verify; `ledger serve` logs them as violations on every monitor pass. `make down` clears them.
+- G40 `core serve` and the demo are run by `make demo-core` only; no Go test starts the binary.
+- G41 Core's queries do not check that the tenant is active; row-level security returns nothing for an unknown one (as C16).
+
 ## Tool facts
 
 - Checked: `sqlc` under `go tool` builds and generates with `CGO_ENABLED=0`.
@@ -241,6 +270,9 @@ Open:
 - Checked: `go tool govulncheck ./...` reported no vulnerabilities on 2026-12-03.
 - Changed: new direct dependencies `github.com/jackc/pglogrepl` (tests only) and `go.opentelemetry.io/otel` with `sdk`, `sdk/metric`, `otlptracehttp`, `otlpmetrichttp` at v1.47.0; tool `golang.org/x/vuln/cmd/govulncheck`. `go get` raised `golang.org/x/net`, `x/term`, `x/tools` and `x/telemetry`.
 - Open: River's migration SQL export, and whether its scheduling follows the injected clock.
+- Checked: sqlc generates one package per `sql` entry from a shared schema directory; with `omit_unused_structs` each package has only the models its queries use.
+- Checked: with forced row-level security and no tenant set, `UPDATE` and `DELETE` fail on the policy's `current_setting` before the permission check. A grant test has to set a tenant.
+- Checked: `depguard` knows `$test` in `files`, and a method expression on a generated Connect client interface (`LedgerServiceClient.OpenAccount`) works as a function value.
 
 ## Local setup
 
@@ -249,3 +281,5 @@ Open:
 - `make demo-ledger` uses the database `cbs_ledger` from `compose/initdb`; `LEDGER_OWNER_DSN` and `LEDGER_APP_DSN` override its connection strings. `make bench` runs B1. `ledger` without arguments prints the configuration of `serve`.
 - `newEnv(t)` in `ledger/internal/api/harness_test.go` serves the handler on a test server over such a database; `seed` gives a tenant with a calendar, an entity and an asset. The fixture has `constrain`, `limit`, `hold`, `wantBalance`, `wantEvents` and `wantPostings`; `holds_test.go` adds `capture`, `adjust` and `release`; `integrity_test.go` adds `closeDay`, `defineField`, `history` (postings in two months with metadata, a capture and a reversal) and `asOwner` (damage and repair a row). `newEnv` serves with `testKeys`; `newEnvWith(t, nil)` is a service without field encryption.
 - `ledgertest.New(t)` gives a migrated database per test with pools for the owner, app and redaction roles and a test clock at 2026-01-15. Partitions exist from January 2026 to January 2027.
+- `make demo-core` uses `cbs_ledger` and `cbs_core`; `CORE_OWNER_DSN` and `CORE_APP_DSN` override Core's connection strings. `core` without arguments prints the configuration of `serve`.
+- `newEnv(t)` in `e2e/e2e_test.go` starts a Ledger and a Core on fresh databases with one bootstrapped tenant, at the test clock of `ledgertest`. `e.link.fault` loses the request or the response of Core's Ledger calls; `e.recover(n)` runs one recovery pass and expects n completions; `e.ledger` is a client straight to the Ledger. `coretest.New(t)` gives a migrated Core database.

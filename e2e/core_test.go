@@ -1,0 +1,226 @@
+package e2e
+
+import (
+	"testing"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	coreapp "github.com/raphi011/cbs/core/app"
+	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/id"
+)
+
+func TestOpenAndPost(t *testing.T) {
+	e := newEnv(t)
+	account := e.open()
+	if got := call(t, e.c.GetAccount, &corev1.GetAccountRequest{AccountId: account}).Account; got.Status != "active" ||
+		got.ProductCode != coreapp.ProductCurrentAccount || got.ProductVersion != 1 {
+		t.Errorf("account: %v", got)
+	}
+	e.wantBooked(account, "0")
+
+	deposit := e.post(coreapp.TypeDeposit, account, "1000")
+	first := call(t, e.c.PostTransaction, deposit)
+	if first.RejectionReason != "" || first.TransactionId == "" || first.Balance.GetBooked() != "1000" {
+		t.Fatalf("deposit: %v", first)
+	}
+	withdrawal := call(t, e.c.PostTransaction, e.post(coreapp.TypeWithdrawal, account, "300"))
+	if withdrawal.RejectionReason != "" || withdrawal.Balance.GetAvailable() != "700" {
+		t.Fatalf("withdrawal: %v", withdrawal)
+	}
+
+	// What Core booked at the Ledger: the full posting set of the deposit.
+	txn := call(t, e.ledger.GetTransaction, &ledgerv1.GetTransactionRequest{TransactionId: first.TransactionId})
+	if txn.TypeCode != coreapp.TypeDeposit || txn.Actor != "test" || txn.CorrelationId != "corr" ||
+		txn.CausationId != deposit.Meta.IdempotencyKey || len(txn.Postings) != 2 {
+		t.Fatalf("ledger transaction: %v", txn)
+	}
+	var debit, credit *ledgerv1.Posting
+	for _, p := range txn.Postings {
+		if p.Direction == ledgerv1.Direction_DIRECTION_DEBIT {
+			debit = p
+		} else {
+			credit = p
+		}
+	}
+	// The customer is credited; cash clearing, debit-normal, reads negative.
+	if debit == nil || credit == nil || debit.Amount != "1000" || credit.Amount != "1000" ||
+		credit.BalanceAfter != "1000" || debit.BalanceAfter != "-1000" || debit.AccountId == credit.AccountId {
+		t.Errorf("postings of the deposit: %v", txn.Postings)
+	}
+
+	entries := e.entries(account)
+	if len(entries) != 2 || entries[0].Seq != 2 || entries[0].Direction != corev1.Direction_DIRECTION_DEBIT ||
+		entries[0].Amount != "300" || entries[0].BalanceAfter != "700" || entries[1].TransactionId != first.TransactionId ||
+		entries[1].Direction != corev1.Direction_DIRECTION_CREDIT || entries[1].BusinessDate != "2026-01-15" {
+		t.Errorf("entries: %v", entries)
+	}
+
+	// A rejection of the Ledger is the command's stored outcome.
+	overdraw := e.post(coreapp.TypeWithdrawal, account, "701")
+	for range 2 {
+		if resp := call(t, e.c.PostTransaction, overdraw); resp.RejectionReason != "insufficient_funds" || resp.TransactionId != "" {
+			t.Errorf("overdraw: %v", resp)
+		}
+	}
+	// A replay returns the first response and books nothing.
+	if again := call(t, e.c.PostTransaction, deposit); !proto.Equal(again, first) {
+		t.Errorf("replay: %v, first: %v", again, first)
+	}
+	e.wantBooked(account, "700")
+	if n := len(e.entries(account)); n != 2 {
+		t.Errorf("%d entries after replays, want 2", n)
+	}
+	// The same key with another payload or another command is refused.
+	other := proto.Clone(deposit).(*corev1.PostTransactionRequest)
+	other.Amount = "1001"
+	if code := codeOf(e.c.PostTransaction, other); code != connect.CodeAlreadyExists {
+		t.Errorf("same key, other amount: %v", code)
+	}
+	if code := codeOf(e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: deposit.Meta, ProductCode: coreapp.ProductCurrentAccount}); code != connect.CodeAlreadyExists {
+		t.Errorf("same key, other command: %v", code)
+	}
+}
+
+func TestRejectionsAndErrors(t *testing.T) {
+	e := newEnv(t)
+	account := e.open()
+	unknown := id.New(clock.System{}).String()
+
+	for want, req := range map[string]*corev1.PostTransactionRequest{
+		"account_not_found": e.post(coreapp.TypeDeposit, unknown, "1"),
+		"type_code_unknown": e.post("NOPE", account, "1"),
+	} {
+		// Twice: a rejection made before any Ledger call is stored as well.
+		for range 2 {
+			if resp := call(t, e.c.PostTransaction, req); resp.RejectionReason != want {
+				t.Errorf("want %s, got %v", want, resp)
+			}
+		}
+	}
+	if resp := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: "nope"}); resp.RejectionReason != "product_not_found" {
+		t.Errorf("unknown product: %v", resp)
+	}
+
+	for name, req := range map[string]*corev1.PostTransactionRequest{
+		"amount 0":        e.post(coreapp.TypeDeposit, account, "0"),
+		"negative amount": e.post(coreapp.TypeDeposit, account, "-1"),
+		"decimal amount":  e.post(coreapp.TypeDeposit, account, "1.00"),
+		"no type code":    e.post("", account, "1"),
+		"bad account id":  e.post(coreapp.TypeDeposit, "x", "1"),
+		"no key":          {Meta: &corev1.CommandMeta{Actor: "test"}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
+		"no actor":        {Meta: &corev1.CommandMeta{IdempotencyKey: "k"}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
+		"bad value date":  {Meta: e.meta(), TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1", ValueDate: "15.01.2026"},
+	} {
+		if code := codeOf(e.c.PostTransaction, req); code != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v", name, code)
+		}
+	}
+	if code := codeOf(e.c.GetAccount, &corev1.GetAccountRequest{AccountId: unknown}); code != connect.CodeNotFound {
+		t.Errorf("unknown account: %v", code)
+	}
+	e.wantBooked(account, "0")
+
+	// Another tenant sees nothing of this one, and one Core does not know
+	// cannot send commands.
+	mine := e.tenant
+	e.tenant = id.New(clock.System{})
+	if code := codeOf(e.c.GetAccount, &corev1.GetAccountRequest{AccountId: account}); code != connect.CodeNotFound {
+		t.Errorf("another tenant reading the account: %v", code)
+	}
+	if code := codeOf(e.c.PostTransaction, e.post(coreapp.TypeDeposit, account, "1")); code != connect.CodePermissionDenied {
+		t.Errorf("unknown tenant posting: %v", code)
+	}
+	e.tenant = mine
+}
+
+// Core stops between intent and outcome. Whether or not the Ledger got the
+// request, the recovery job or a replay ends in one booking under one key.
+func TestCrashBetweenIntentAndOutcome(t *testing.T) {
+	for _, fault := range []string{loseRequest, loseResponse} {
+		for _, by := range []string{"recovery", "replay"} {
+			t.Run(fault+", completed by "+by, func(t *testing.T) {
+				e := newEnv(t)
+
+				// Opening an account.
+				open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount}
+				e.link.fault.Store(fault)
+				if code := codeOf(e.c.OpenAccount, open); code != connect.CodeUnavailable {
+					t.Fatalf("open with the fault: %v", code)
+				}
+				e.link.fault.Store("")
+				if by == "recovery" {
+					e.recover(1)
+				}
+				account := call(t, e.c.OpenAccount, open).AccountId
+				e.recover(0)
+				e.wantBooked(account, "0")
+
+				// Posting.
+				deposit := e.post(coreapp.TypeDeposit, account, "1000")
+				e.link.fault.Store(fault)
+				if code := codeOf(e.c.PostTransaction, deposit); code != connect.CodeUnavailable {
+					t.Fatalf("deposit with the fault: %v", code)
+				}
+				e.link.fault.Store("")
+				// The Ledger decided; Core has not converged yet.
+				if fault == loseResponse {
+					e.wantBooked(account, "1000")
+				} else {
+					e.wantBooked(account, "0")
+				}
+				if by == "recovery" {
+					e.recover(1)
+				}
+				first := call(t, e.c.PostTransaction, deposit)
+				if first.RejectionReason != "" || first.Balance.GetBooked() != "1000" {
+					t.Errorf("deposit after the fault: %v", first)
+				}
+				if again := call(t, e.c.PostTransaction, deposit); !proto.Equal(again, first) {
+					t.Errorf("replay: %v, first: %v", again, first)
+				}
+				e.recover(0)
+				e.wantBooked(account, "1000")
+				entries := e.entries(account)
+				if len(entries) != 1 || entries[0].TransactionId != first.TransactionId {
+					t.Errorf("entries: %v", entries)
+				}
+			})
+		}
+	}
+}
+
+// Many clients send one command at once: the Ledger books it once, and every
+// client gets the same response, whoever completed the intent.
+func TestConcurrentSameKey(t *testing.T) {
+	e := newEnv(t)
+	account := e.open()
+	deposit := e.post(coreapp.TypeDeposit, account, "1000")
+	const clients = 20
+	responses := make(chan *corev1.PostTransactionResponse, clients)
+	for range clients {
+		go func() {
+			resp, err := e.c.PostTransaction(ctx, connect.NewRequest(proto.Clone(deposit).(*corev1.PostTransactionRequest)))
+			if err != nil {
+				t.Errorf("concurrent deposit: %v", err)
+				responses <- nil
+				return
+			}
+			responses <- resp.Msg
+		}()
+	}
+	first := <-responses
+	for range clients - 1 {
+		if resp := <-responses; !proto.Equal(resp, first) {
+			t.Errorf("responses differ: %v, %v", resp, first)
+		}
+	}
+	e.recover(0)
+	e.wantBooked(account, "1000")
+	if n := len(e.entries(account)); n != 1 {
+		t.Errorf("%d entries, want 1", n)
+	}
+}

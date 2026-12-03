@@ -1,0 +1,24 @@
+-- name: InsertAccount :exec
+INSERT INTO accounts (tenant_id, account_id, product_id, product_version, status, opened_at)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertLedgerAccount :exec
+INSERT INTO account_ledger_accounts (tenant_id, account_id, role, ledger_account_id, asset_id, entity_id)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertState :exec
+INSERT INTO account_state_history (tenant_id, account_id, seq, status, actor, idempotency_key, changed_at)
+SELECT sqlc.arg(tenant_id), sqlc.arg(account_id), coalesce(max(h.seq), 0) + 1,
+       sqlc.arg(status), sqlc.arg(actor), sqlc.arg(idempotency_key), sqlc.arg(changed_at)
+FROM account_state_history h
+WHERE h.account_id = sqlc.arg(account_id);
+
+-- name: GetAccount :one
+SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
+       l.ledger_account_id, l.asset_id, l.entity_id
+FROM accounts a
+JOIN account_ledger_accounts l USING (tenant_id, account_id)
+WHERE a.account_id = $1 AND l.role = 'main';
+
+-- name: SetStatus :exec
+UPDATE accounts SET status = $2 WHERE account_id = $1;

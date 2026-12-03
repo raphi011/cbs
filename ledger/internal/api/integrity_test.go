@@ -18,9 +18,9 @@ import (
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/ledger/internal/chain"
-	"github.com/raphi011/cbs/ledger/internal/ledgertest"
 	"github.com/raphi011/cbs/ledger/internal/monitor"
 	"github.com/raphi011/cbs/ledger/internal/store"
+	"github.com/raphi011/cbs/ledger/ledgertest"
 )
 
 func (f *fixture) closeDay(date, next string) *ledgerv1.CloseDayResponse {

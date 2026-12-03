@@ -14,7 +14,7 @@ import (
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/ledger/internal/api"
-	"github.com/raphi011/cbs/ledger/internal/ledgertest"
+	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 

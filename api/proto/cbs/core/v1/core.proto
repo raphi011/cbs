@@ -1,0 +1,119 @@
+syntax = "proto3";
+
+package cbs.core.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The command and query API of Core. Step 2, chunk 1: open a current account
+// and post to it. Amounts are integer strings in the asset's smallest unit.
+//
+// A command is executed once per idempotency key. A refusal that depends on
+// the state of an account is a normal response with rejection_reason set; it
+// is stored and replayed like any other. A malformed request is an error.
+service CoreService {
+  rpc OpenAccount(OpenAccountRequest) returns (OpenAccountResponse);
+  rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse);
+
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetBalance(GetBalanceRequest) returns (GetBalanceResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message CommandMeta {
+  string idempotency_key = 1; // 1 to 255 bytes
+  string actor = 2;
+  string correlation_id = 3; // optional
+}
+
+enum Direction {
+  DIRECTION_UNSPECIFIED = 0;
+  DIRECTION_DEBIT = 1;
+  DIRECTION_CREDIT = 2;
+}
+
+message OpenAccountRequest {
+  CommandMeta meta = 1;
+  string product_code = 2;
+}
+
+message OpenAccountResponse {
+  string rejection_reason = 1; // product_not_found
+  string account_id = 2;
+}
+
+message PostTransactionRequest {
+  CommandMeta meta = 1;
+  string type_code = 2; // names the posting rule
+  string account_id = 3;
+  string amount = 4; // greater than 0
+  string value_date = 5; // optional; the business date if empty
+}
+
+message PostTransactionResponse {
+  // account_not_found, account_not_active, type_code_unknown, or a reason of
+  // the Ledger such as insufficient_funds.
+  string rejection_reason = 1;
+  string transaction_id = 2;
+  google.protobuf.Timestamp booked_at = 3;
+  Balance balance = 4; // of the account after the transaction
+}
+
+message Balance {
+  string booked = 1;
+  string pending_debit = 2;
+  string reserved = 3;
+  string credit_limit = 4;
+  string available = 5;
+}
+
+message Account {
+  string account_id = 1;
+  string product_code = 2;
+  int32 product_version = 3;
+  string status = 4;
+  string asset_id = 5;
+  google.protobuf.Timestamp opened_at = 6;
+}
+
+message GetAccountRequest {
+  string account_id = 1;
+}
+
+message GetAccountResponse {
+  Account account = 1;
+}
+
+message GetBalanceRequest {
+  string account_id = 1;
+}
+
+message GetBalanceResponse {
+  Balance balance = 1;
+}
+
+message ListTransactionsRequest {
+  string account_id = 1;
+  int64 before_seq = 2; // only entries with a lower seq; 0 starts at the newest
+  int32 page_size = 3; // 100 if 0; at most 1000
+}
+
+message Entry {
+  int64 seq = 1; // per account, from 1, without gaps
+  string transaction_id = 2;
+  Direction direction = 3;
+  string amount = 4;
+  google.protobuf.Timestamp booked_at = 5;
+  string business_date = 6;
+  string value_date = 7;
+  string balance_after = 8;
+}
+
+message ListTransactionsResponse {
+  repeated Entry entries = 1; // newest first
+}

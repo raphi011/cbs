@@ -1,0 +1,291 @@
+// Package api serves cbs.core.v1.CoreService. A command records an intent,
+// calls the Ledger with the intent's key, and records the outcome; the
+// command log makes it idempotent.
+package api
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"google.golang.org/protobuf/proto"
+
+	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
+	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
+	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/tenants"
+	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/tenant"
+)
+
+type Service struct {
+	router *tenant.Router
+	clock  clock.Clock
+	ledger ledgerv1connect.LedgerServiceClient
+}
+
+func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServiceClient) *Service {
+	return &Service{router: router, clock: c, ledger: ledger}
+}
+
+// Handler returns the path and the HTTP handler of the CoreService. The
+// tenant of every request comes from the resolver.
+func (s *Service) Handler(resolver tenant.Resolver) (string, http.Handler) {
+	path, h := corev1connect.NewCoreServiceHandler(s)
+	errs := connect.NewErrorWriter()
+	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tenantID, err := resolver.Resolve(r)
+		if err != nil {
+			_ = errs.Write(w, r, connect.NewError(connect.CodeUnauthenticated, err))
+			return
+		}
+		h.ServeHTTP(w, r.WithContext(tenant.With(r.Context(), tenantID)))
+	})
+}
+
+// Recover completes the intents that have been pending for at least minAge:
+// a command whose caller never saw the outcome, because Core or the Ledger
+// went away in between.
+func (s *Service) Recover(ctx context.Context, minAge time.Duration) (completed int, err error) {
+	return intents.Recover(ctx, s.router, s.clock, minAge, func(ctx context.Context, in intents.Intent) error {
+		_, err := s.complete(ctx, in)
+		return err
+	})
+}
+
+// inTx runs fn in one transaction of the request's tenant. An error that is
+// not a Connect error is logged and answered without its text.
+func (s *Service) inTx(ctx context.Context, fn func(tx pgx.Tx, tenantID id.ID) error) error {
+	tenantID, _ := tenant.From(ctx)
+	err := s.router.InTx(ctx, func(tx pgx.Tx) error { return fn(tx, tenantID) })
+	var connectErr *connect.Error
+	switch {
+	case err == nil || errors.As(err, &connectErr):
+		return err
+	case errors.Is(err, tenant.ErrNoTenant):
+		return connect.NewError(connect.CodeUnauthenticated, err)
+	}
+	slog.ErrorContext(ctx, "core: request failed", "error", err)
+	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
+}
+
+func invalid(format string, args ...any) error {
+	return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(format, args...))
+}
+
+func parseID(field, s string) (id.ID, error) {
+	v, err := id.Parse(s)
+	if err != nil || v.IsZero() {
+		return id.ID{}, invalid("%s: not an id", field)
+	}
+	return v, nil
+}
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+const maxKeyLen = 255
+
+// kind is what Core does with the Ledger's answer to one type of command.
+// Both steps work from the stored intent alone, so the recovery job can run
+// them without the original request.
+type kind struct {
+	// send repeats the stored Ledger request.
+	send func(ctx context.Context, ledger ledgerv1connect.LedgerServiceClient, request []byte) (proto.Message, error)
+	// apply records the answer in Core's tables and builds the response of
+	// the command. It runs in the transaction that writes the command log.
+	apply func(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (resp proto.Message, rejection string, err error)
+}
+
+func send[Req, Resp any](method func(ledgerv1connect.LedgerServiceClient, context.Context, *connect.Request[Req]) (*connect.Response[Resp], error)) func(context.Context, ledgerv1connect.LedgerServiceClient, []byte) (proto.Message, error) {
+	return func(ctx context.Context, ledger ledgerv1connect.LedgerServiceClient, request []byte) (proto.Message, error) {
+		req := new(Req)
+		if err := proto.Unmarshal(request, any(req).(proto.Message)); err != nil {
+			return nil, err
+		}
+		resp, err := method(ledger, ctx, connect.NewRequest(req))
+		if err != nil {
+			return nil, err
+		}
+		return any(resp.Msg).(proto.Message), nil
+	}
+}
+
+var kinds = map[string]kind{
+	"OpenAccount":     {send(ledgerv1connect.LedgerServiceClient.OpenAccount), applyOpenAccount},
+	"PostTransaction": {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyPostTransaction},
+}
+
+// prepared is what a command decided before any Ledger call.
+type prepared struct {
+	accountID *id.ID
+	// rejection, if set, ends the command here; the handler has filled the
+	// response. Otherwise ledgerRequest is sent.
+	rejection     string
+	ledgerRequest proto.Message
+}
+
+// run executes a command once per idempotency key. In one transaction it
+// looks the key up and, if it is new, lets prepare decide: a rejection is
+// logged at once, anything else becomes an intent. The intent is then
+// completed outside that transaction. A replay returns the stored response;
+// a replay of a command whose intent is still pending completes it.
+func (s *Service) run(
+	ctx context.Context, header http.Header, meta *corev1.CommandMeta, commandType string, hash []byte, resp proto.Message,
+	prepare func(tx pgx.Tx, tenantID id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error),
+) error {
+	key := meta.GetIdempotencyKey()
+	if key == "" || len(key) > maxKeyLen {
+		return invalid("meta.idempotency_key: must have 1 to %d bytes", maxKeyLen)
+	}
+	if meta.GetActor() == "" {
+		return invalid("meta.actor: must be set")
+	}
+	var response []byte
+	var pending *intents.Intent
+	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
+		if active, err := tenants.Active(ctx, tx, tenantID); err != nil {
+			return err
+		} else if !active {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("tenant is unknown or not active"))
+		}
+		if err := commandlog.Lock(ctx, tx, tenantID, key); err != nil {
+			return err
+		}
+		used := connect.NewError(connect.CodeAlreadyExists, errors.New("idempotency key was used before with another command or payload"))
+		if entry, found, err := commandlog.Get(ctx, tx, key); err != nil {
+			return err
+		} else if found {
+			if entry.CommandType != commandType || !bytes.Equal(entry.RequestHash, hash) {
+				return used
+			}
+			response = entry.Response
+			return nil
+		}
+		if in, found, err := intents.ByKey(ctx, tx, key); err != nil {
+			return err
+		} else if found {
+			if in.CommandType != commandType || !bytes.Equal(in.RequestHash, hash) {
+				return used
+			}
+			pending = &in
+			return nil
+		}
+
+		now := pgtype.Timestamptz{Time: s.clock.Now(), Valid: true}
+		intentID := id.New(s.clock)
+		p, err := prepare(tx, tenantID, &ledgerv1.CommandMeta{
+			IdempotencyKey: intents.LedgerKey(intentID), Actor: meta.GetActor(),
+			CorrelationId: meta.GetCorrelationId(), CausationId: key,
+		})
+		if err != nil {
+			return err
+		}
+		if p.rejection != "" {
+			if response, err = proto.Marshal(resp); err != nil {
+				return err
+			}
+			return commandlog.Insert(ctx, tx, commandlog.New{
+				TenantID: tenantID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
+				Outcome: "rejected", RejectionReason: &p.rejection, Response: response, AccountID: p.accountID,
+				Actor: meta.GetActor(), CorrelationID: optional(meta.GetCorrelationId()),
+				Traceparent: optional(header.Get("Traceparent")), ReceivedAt: now,
+			})
+		}
+		request, err := proto.Marshal(p.ledgerRequest)
+		if err != nil {
+			return err
+		}
+		in := intents.Intent{
+			TenantID: tenantID, IntentID: intentID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
+			AccountID: p.accountID, LedgerRequest: request, Status: intents.StatusPending, Actor: meta.GetActor(),
+			CorrelationID: optional(meta.GetCorrelationId()), Traceparent: optional(header.Get("Traceparent")), CreatedAt: now,
+		}
+		pending = &in
+		return intents.Insert(ctx, tx, intents.New{
+			TenantID: in.TenantID, IntentID: in.IntentID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType,
+			RequestHash: in.RequestHash, AccountID: in.AccountID, LedgerRequest: in.LedgerRequest, Actor: in.Actor,
+			CorrelationID: in.CorrelationID, Traceparent: in.Traceparent, CreatedAt: in.CreatedAt,
+		})
+	})
+	if err != nil {
+		return err
+	}
+	if pending != nil {
+		if response, err = s.complete(ctx, *pending); err != nil {
+			slog.ErrorContext(ctx, "core: intent not completed", "intent_id", pending.IntentID, "error", err)
+			return connect.NewError(connect.CodeUnavailable,
+				errors.New("the command is recorded but its outcome is not known yet; repeat it with the same idempotency key"))
+		}
+	}
+	return proto.Unmarshal(response, resp)
+}
+
+// complete sends the intent's Ledger request, which the Ledger executes once
+// however often it arrives, and records the outcome: the command log row and
+// the intent as done, in one transaction. It returns the stored response.
+func (s *Service) complete(ctx context.Context, in intents.Intent) (response []byte, err error) {
+	k, ok := kinds[in.CommandType]
+	if !ok {
+		return nil, fmt.Errorf("intent %s: unknown command type %q", in.IntentID, in.CommandType)
+	}
+	answer, err := k.send(ctx, s.ledger, in.LedgerRequest)
+	if err != nil {
+		return nil, fmt.Errorf("intent %s: ledger: %w", in.IntentID, err)
+	}
+	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
+		if err := commandlog.Lock(ctx, tx, in.TenantID, in.IdempotencyKey); err != nil {
+			return err
+		}
+		// Someone else completed it in the meantime: a replay, or the
+		// recovery job.
+		if entry, found, err := commandlog.Get(ctx, tx, in.IdempotencyKey); err != nil || found {
+			response = entry.Response
+			return err
+		}
+		resp, rejection, err := k.apply(ctx, s, tx, in, answer)
+		if err != nil {
+			return err
+		}
+		if response, err = proto.Marshal(resp); err != nil {
+			return err
+		}
+		outcome := "accepted"
+		if rejection != "" {
+			outcome = "rejected"
+		}
+		err = commandlog.Insert(ctx, tx, commandlog.New{
+			TenantID: in.TenantID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType, RequestHash: in.RequestHash,
+			Outcome: outcome, RejectionReason: optional(rejection), Response: response, AccountID: in.AccountID,
+			IntentID: &in.IntentID, Actor: in.Actor, CorrelationID: in.CorrelationID, Traceparent: in.Traceparent,
+			ReceivedAt: in.CreatedAt,
+		})
+		if err != nil {
+			return err
+		}
+		return intents.Done(ctx, tx, in.IntentID, s.clock.Now())
+	})
+	return response, err
+}
+
+// ledgerUnavailable answers a query the Ledger did not answer, without the
+// Ledger's error text.
+func ledgerUnavailable(ctx context.Context, err error) error {
+	slog.ErrorContext(ctx, "core: ledger query failed", "error", err)
+	return connect.NewError(connect.CodeUnavailable, errors.New("the ledger did not answer"))
+}

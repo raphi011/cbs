@@ -1,0 +1,10 @@
+-- name: Lock :exec
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(tenant_id)::uuid::text || ':command:' || sqlc.arg(idempotency_key)::text, 0));
+
+-- name: Get :one
+SELECT * FROM command_log WHERE idempotency_key = $1;
+
+-- name: Insert :exec
+INSERT INTO command_log (tenant_id, idempotency_key, command_type, request_hash, outcome, rejection_reason, response,
+    account_id, intent_id, actor, correlation_id, traceparent, received_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);

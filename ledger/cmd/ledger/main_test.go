@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/raphi011/cbs/ledger/db"
-	"github.com/raphi011/cbs/ledger/internal/ledgertest"
+	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/testdb"
 )
