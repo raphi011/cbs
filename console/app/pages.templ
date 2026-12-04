@@ -52,7 +52,7 @@ templ layout(title, user string) {
 			<title>{ title } · CBS console</title>
 			<script src="/static/htmx.min.js"></script>
 			<style>
-				body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 60rem; padding: 0 1rem 3rem; }
+				body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 80rem; padding: 0 1rem 3rem; }
 				header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; border-bottom: 1px solid #ccc; }
 				form { margin: 0; }
 				section form { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; }
@@ -91,11 +91,47 @@ templ layout(title, user string) {
 	</html>
 }
 
-templ home(user, key, outcome string, failed bool) {
+templ home(user, key, outcome string, failed bool, accounts []*corev1.Account) {
 	@layout("Accounts", user) {
 		if outcome != "" {
 			<p role="status" class={ templ.KV("failed", failed) }>{ outcome }</p>
 		}
+		<datalist id="parties">
+			for _, id := range partyIDs(accounts) {
+				<option value={ id }></option>
+			}
+		</datalist>
+		<section>
+			<h2>Accounts</h2>
+			if len(accounts) == 0 {
+				<p>None yet. Open one below; it appears once a checker approves.</p>
+			} else {
+				<p>The newest 100.</p>
+				<table>
+					<tr>
+						<th>Account</th>
+						<th>IBAN</th>
+						<th>Parties</th>
+						<th>Status</th>
+						<th>Opened</th>
+					</tr>
+					for _, a := range accounts {
+						<tr>
+							<td class="id"><a href={ templ.URL("/accounts/" + a.AccountId) }>{ a.AccountId }</a></td>
+							<td class="id">{ iban(a) }</td>
+							<td>
+								for _, p := range a.Parties {
+									<span class="id">{ p.PartyId }</span> { role(p.Role) }, { status(p.Status) }
+									<br/>
+								}
+							</td>
+							<td>{ a.Status }</td>
+							<td>{ timestamp(a.OpenedAt) }</td>
+						</tr>
+					}
+				</table>
+			}
+		</section>
 		<section>
 			<h2>Find an account</h2>
 			<form method="get" action="/accounts">
@@ -113,7 +149,7 @@ templ home(user, key, outcome string, failed bool) {
 				<input type="hidden" name="key" value={ key }/>
 				<label>
 					Owner, party id
-					<input name="party_id" class="id" maxlength="255" required/>
+					<input name="party_id" class="id" list="parties" maxlength="255" required/>
 				</label>
 				<button>Request a current account</button>
 			</form>
@@ -124,7 +160,7 @@ templ home(user, key, outcome string, failed bool) {
 				<input type="hidden" name="key" value={ newKey() }/>
 				<label>
 					Party id
-					<input name="party_id" class="id" maxlength="255" required/>
+					<input name="party_id" class="id" list="parties" maxlength="255" required/>
 				</label>
 				<label>
 					Status

@@ -92,6 +92,9 @@ const (
 	CoreServiceSetAssetStatusProcedure = "/cbs.core.v1.CoreService/SetAssetStatus"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
+	// CoreServiceListAccountsProcedure is the fully-qualified name of the CoreService's ListAccounts
+	// RPC.
+	CoreServiceListAccountsProcedure = "/cbs.core.v1.CoreService/ListAccounts"
 	// CoreServiceGetBalanceProcedure is the fully-qualified name of the CoreService's GetBalance RPC.
 	CoreServiceGetBalanceProcedure = "/cbs.core.v1.CoreService/GetBalance"
 	// CoreServiceListTransactionsProcedure is the fully-qualified name of the CoreService's
@@ -141,6 +144,7 @@ type CoreServiceClient interface {
 	AddAsset(context.Context, *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error)
 	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
 	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
@@ -295,6 +299,13 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listAccounts: connect.NewClient[v1.ListAccountsRequest, v1.ListAccountsResponse](
+			httpClient,
+			baseURL+CoreServiceListAccountsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListAccounts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getBalance: connect.NewClient[v1.GetBalanceRequest, v1.GetBalanceResponse](
 			httpClient,
 			baseURL+CoreServiceGetBalanceProcedure,
@@ -378,6 +389,7 @@ type coreServiceClient struct {
 	addAsset              *connect.Client[v1.AddAssetRequest, v1.AddAssetResponse]
 	setAssetStatus        *connect.Client[v1.SetAssetStatusRequest, v1.SetAssetStatusResponse]
 	getAccount            *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
+	listAccounts          *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
 	getBalance            *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
 	listTransactions      *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
 	listApprovals         *connect.Client[v1.ListApprovalsRequest, v1.ListApprovalsResponse]
@@ -498,6 +510,11 @@ func (c *coreServiceClient) GetAccount(ctx context.Context, req *connect.Request
 	return c.getAccount.CallUnary(ctx, req)
 }
 
+// ListAccounts calls cbs.core.v1.CoreService.ListAccounts.
+func (c *coreServiceClient) ListAccounts(ctx context.Context, req *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return c.listAccounts.CallUnary(ctx, req)
+}
+
 // GetBalance calls cbs.core.v1.CoreService.GetBalance.
 func (c *coreServiceClient) GetBalance(ctx context.Context, req *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error) {
 	return c.getBalance.CallUnary(ctx, req)
@@ -562,6 +579,7 @@ type CoreServiceHandler interface {
 	AddAsset(context.Context, *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error)
 	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
 	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
@@ -712,6 +730,13 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceListAccountsHandler := connect.NewUnaryHandler(
+		CoreServiceListAccountsProcedure,
+		svc.ListAccounts,
+		connect.WithSchema(coreServiceMethods.ByName("ListAccounts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceGetBalanceHandler := connect.NewUnaryHandler(
 		CoreServiceGetBalanceProcedure,
 		svc.GetBalance,
@@ -814,6 +839,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceSetAssetStatusHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
+		case CoreServiceListAccountsProcedure:
+			coreServiceListAccountsHandler.ServeHTTP(w, r)
 		case CoreServiceGetBalanceProcedure:
 			coreServiceGetBalanceHandler.ServeHTTP(w, r)
 		case CoreServiceListTransactionsProcedure:
@@ -925,6 +952,10 @@ func (UnimplementedCoreServiceHandler) SetAssetStatus(context.Context, *connect.
 
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.GetAccount is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListAccounts is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error) {

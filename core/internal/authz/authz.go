@@ -54,6 +54,7 @@ var may = map[string][]Role{
 	"Approve":               {Checker},
 	"Reject":                {Checker},
 	"GetAccount":            {Maker, Checker},
+	"ListAccounts":          {Maker, Checker},
 	"GetBalance":            {Maker, Checker},
 	"ListTransactions":      {Maker, Checker},
 	"ListApprovals":         {Maker, Checker},

@@ -84,6 +84,7 @@ func TestAuthorisation(t *testing.T) {
 		"Approve":               {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[0] + `"}`, false, true},
 		"Reject":                {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[1] + `"}`, false, true},
 		"GetAccount":            {`{"accountId": "` + account + `"}`, true, true},
+		"ListAccounts":          {`{}`, true, true},
 		"GetBalance":            {`{"accountId": "` + account + `"}`, true, true},
 		"ListTransactions":      {`{"accountId": "` + account + `"}`, true, true},
 		"ListApprovals":         {`{}`, true, true},
@@ -195,6 +196,11 @@ func TestReadAudit(t *testing.T) {
 	// The list of approvals shows the account of a request.
 	e.limit(account, "5")
 	call(t, asChecker.ListApprovals, &corev1.ListApprovalsRequest{})
+	// So does the list of accounts, with what GetAccount shows of each.
+	listed := call(t, asChecker.ListAccounts, &corev1.ListAccountsRequest{}).Accounts
+	if len(listed) != 1 || listed[0].AccountId != account || len(listed[0].Parties) != 1 || len(listed[0].Identifiers) != 1 {
+		t.Errorf("accounts: %v", listed)
+	}
 	if code := codeOf(e.c.GetAccount, &corev1.GetAccountRequest{AccountId: e.tenant.String()}); code == 0 {
 		t.Error("an account that does not exist was found")
 	}
@@ -204,7 +210,7 @@ func TestReadAudit(t *testing.T) {
 
 	type read struct{ Subject, Operation, Account string }
 	got := query[read](e, "SELECT subject, operation, account_id::text FROM read_audit ORDER BY operation")
-	want := []read{{maker, "GetAccount", account}, {checker, "GetBalance", account}, {checker, "ListApprovals", account}, {checker, "ListTransactions", account}}
+	want := []read{{maker, "GetAccount", account}, {checker, "GetBalance", account}, {checker, "ListAccounts", account}, {checker, "ListApprovals", account}, {checker, "ListTransactions", account}}
 	if len(got) != len(want) {
 		t.Fatalf("read audit: %v, want %v", got, want)
 	}

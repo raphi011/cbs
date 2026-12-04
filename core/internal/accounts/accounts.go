@@ -37,6 +37,16 @@ func Get(ctx context.Context, db store.DBTX, accountID id.ID) (Account, error) {
 	return a, err
 }
 
+// ListNewest returns up to limit accounts, the newest first.
+func ListNewest(ctx context.Context, db store.DBTX, limit int32) ([]Account, error) {
+	rows, err := store.New(db).ListNewest(ctx, limit)
+	out := make([]Account, len(rows))
+	for i, r := range rows {
+		out[i] = Account(r)
+	}
+	return out, err
+}
+
 // Lock is Get with the account's row locked until the transaction ends.
 func Lock(ctx context.Context, db store.DBTX, accountID id.ID) (Account, error) {
 	a, err := store.New(db).LockAccount(ctx, accountID)

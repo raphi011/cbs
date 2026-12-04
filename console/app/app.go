@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -306,7 +307,22 @@ func formKey(r *http.Request, status int) string {
 }
 
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
-	render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), "", false))
+	a.showHome(w, r, http.StatusOK, newKey(), "", false)
+}
+
+// showHome renders the start page, which is also where a page that could
+// not be shown ends up: key is the opening form's, outcome what to say.
+func (a *App) showHome(w http.ResponseWriter, r *http.Request, status int, key, outcome string, failed bool) {
+	var accounts []*corev1.Account
+	list, err := a.core.ListAccounts(r.Context(), connect.NewRequest(&corev1.ListAccountsRequest{}))
+	switch {
+	case err == nil:
+		accounts = list.Msg.Accounts
+	case outcome == "":
+		_, outcome = problem(r.Context(), err)
+		failed = true
+	}
+	render(w, r, status, home(signedIn(r.Context()).email, key, outcome, failed, accounts))
 }
 
 func (a *App) find(w http.ResponseWriter, r *http.Request) {
@@ -342,9 +358,9 @@ func (a *App) open(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		status, text := problem(r.Context(), err)
-		render(w, r, status, home(signedIn(r.Context()).email, formKey(r, status), text, true))
+		a.showHome(w, r, status, formKey(r, status), text, true)
 	case rejection != "":
-		render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), "Not opened: "+rejection, true))
+		a.showHome(w, r, http.StatusOK, newKey(), "Not opened: "+rejection, true)
 	default:
 		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
 	}
@@ -359,14 +375,14 @@ func (a *App) partyStatus(w http.ResponseWriter, r *http.Request) {
 	resp, err := a.core.SetPartyStatus(r.Context(), connect.NewRequest(&corev1.SetPartyStatusRequest{Meta: meta(r), PartyId: partyID, Status: status}))
 	if err != nil {
 		status, text := problem(r.Context(), err)
-		render(w, r, status, home(signedIn(r.Context()).email, newKey(), text, true))
+		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
 	text := "Party " + partyID + " is " + r.PostFormValue("status") + "."
 	if n := len(resp.Msg.ActivatedAccountIds); n > 0 {
 		text += " Activated: " + strings.Join(resp.Msg.ActivatedAccountIds, ", ") + "."
 	}
-	render(w, r, http.StatusOK, home(signedIn(r.Context()).email, newKey(), text, false))
+	a.showHome(w, r, http.StatusOK, newKey(), text, false)
 }
 
 // postForm is the state of the forms on the account page.
@@ -469,7 +485,7 @@ func (a *App) showAccount(w http.ResponseWriter, r *http.Request, status int, fo
 	}
 	if err != nil {
 		status, text := problem(ctx, err)
-		render(w, r, status, home(signedIn(r.Context()).email, newKey(), text, true))
+		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
 	render(w, r, status, accountPage(signedIn(r.Context()).email, account.Msg.Account, balance.Msg.Balance, list.Msg.Entries, form))
@@ -520,7 +536,7 @@ func (a *App) showApprovals(w http.ResponseWriter, r *http.Request, status int, 
 	list, err := a.core.ListApprovals(r.Context(), connect.NewRequest(&corev1.ListApprovalsRequest{}))
 	if err != nil {
 		status, text := problem(r.Context(), err)
-		render(w, r, status, home(signedIn(r.Context()).email, newKey(), text, true))
+		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
 	render(w, r, status, approvalsPage(signedIn(r.Context()).email, list.Msg.Approvals, d))
@@ -595,10 +611,33 @@ func (a *App) showOperations(w http.ResponseWriter, r *http.Request, status int,
 	}
 	if err != nil {
 		status, text := problem(ctx, err)
-		render(w, r, status, home(signedIn(ctx).email, newKey(), text, true))
+		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
 	render(w, r, status, operationsPage(signedIn(ctx).email, calendars.Msg.Calendars, stuck.Msg.Intents, failed.Msg.Jobs, p))
+}
+
+// iban is the account's first IBAN that is not retired.
+func iban(a *corev1.Account) string {
+	for _, i := range a.Identifiers {
+		if i.Type == "iban" && i.Status != "retired" {
+			return i.Value
+		}
+	}
+	return ""
+}
+
+// partyIDs are the parties of the accounts, each once: what the forms that
+// ask for a party suggest.
+func partyIDs(accounts []*corev1.Account) []string {
+	var ids []string
+	for _, a := range accounts {
+		for _, p := range a.Parties {
+			ids = append(ids, p.PartyId)
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 // details says in a line what a pending command asks for.

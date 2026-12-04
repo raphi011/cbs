@@ -54,6 +54,9 @@ service CoreService {
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
   rpc GetBalance(GetBalanceRequest) returns (GetBalanceResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -531,6 +534,12 @@ message GetAccountRequest {
 
 message GetAccountResponse {
   Account account = 1;
+}
+
+message ListAccountsRequest {}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1; // the newest 100, each as GetAccount returns it
 }
 
 message GetBalanceRequest {

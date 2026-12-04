@@ -183,6 +183,7 @@ Chunk 5, decided on 2026-12-04. C138, C139, C140 and C144 are the user's answers
 - C144 Asset commands (the user's answer: no checker). `AddAsset` sends the Ledger's `CreateAsset`; `SetAssetStatus` its `SetAssetStatus`, to `active` or `delisted`. Core's contract has the Ledger's three enums with the same numbers. Core keeps `assets (code, asset_id, status)`: `AddAsset` takes the code as `adding` before the Ledger is called, so a second one is `asset_code_exists` and not a failed Ledger call; a calendar Core does not have is `calendar_not_found`; `SetAssetStatus` on an asset Core does not know is `asset_not_found`, and on the status it has changes nothing and has no event. `asset.added` and `asset.status_changed` have the asset as their aggregate.
 - C145 Core refuses `OpenAccount` for a product whose asset it knows as delisted, at the request and again at the approval: `asset_delisted`. The Ledger would refuse it without a rejection (G34). Postings to the accounts of a delisted asset go on (C15).
 - C146 Locks: whoever locks an account and an identifier takes the account first, then the identifier, then the sequence of a stream. `RetireIdentifier` reads the identifier, locks its account, locks the identifier and answers `aborted` if it was moved in between.
+- C147 `ListAccounts`, asked for by the user: the newest 100 accounts, each as `GetAccount` returns it, for maker and checker, with a read record per account. No pages, no search. The console's start page lists them and suggests their parties to its two party forms.
 
 ## Next
 

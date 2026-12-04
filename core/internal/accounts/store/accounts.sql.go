@@ -172,6 +172,64 @@ func (q *Queries) ListClosing(ctx context.Context) ([]id.ID, error) {
 	return items, nil
 }
 
+const listNewest = `-- name: ListNewest :many
+SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
+       a.block_debits, a.block_credits, a.credit_limit,
+       l.ledger_account_id, l.asset_id, l.entity_id
+FROM accounts a
+JOIN account_ledger_accounts l USING (tenant_id, account_id)
+WHERE l.role = 'main'
+ORDER BY a.opened_at DESC, a.account_id DESC
+LIMIT $1
+`
+
+type ListNewestRow struct {
+	AccountID       id.ID
+	ProductID       id.ID
+	ProductVersion  int32
+	Status          string
+	OpenedAt        pgtype.Timestamptz
+	BlockDebits     bool
+	BlockCredits    bool
+	CreditLimit     money.Amount
+	LedgerAccountID id.ID
+	AssetID         id.ID
+	EntityID        id.ID
+}
+
+// An account that is still opening has no main ledger account and is left out.
+func (q *Queries) ListNewest(ctx context.Context, limit int32) ([]ListNewestRow, error) {
+	rows, err := q.db.Query(ctx, listNewest, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNewestRow
+	for rows.Next() {
+		var i ListNewestRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.ProductID,
+			&i.ProductVersion,
+			&i.Status,
+			&i.OpenedAt,
+			&i.BlockDebits,
+			&i.BlockCredits,
+			&i.CreditLimit,
+			&i.LedgerAccountID,
+			&i.AssetID,
+			&i.EntityID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAccount = `-- name: LockAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
        a.block_debits, a.block_credits, a.credit_limit,

@@ -21,6 +21,17 @@ FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
 WHERE a.account_id = $1 AND l.role = 'main';
 
+-- An account that is still opening has no main ledger account and is left out.
+-- name: ListNewest :many
+SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
+       a.block_debits, a.block_credits, a.credit_limit,
+       l.ledger_account_id, l.asset_id, l.entity_id
+FROM accounts a
+JOIN account_ledger_accounts l USING (tenant_id, account_id)
+WHERE l.role = 'main'
+ORDER BY a.opened_at DESC, a.account_id DESC
+LIMIT $1;
+
 -- name: LockAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
        a.block_debits, a.block_credits, a.credit_limit,

@@ -192,6 +192,10 @@ func TestConsole(t *testing.T) {
 	if _, _, list := c.send("/approvals", nil); !strings.Contains(list, "Nothing waits") {
 		t.Errorf("approvals after the approval:\n%s", list)
 	}
+	// The start page lists it and suggests its owner to the forms.
+	if _, _, start := c.send("/", nil); !strings.Contains(start, `href="`+at+`"`) || !strings.Contains(start, `<option value="`+party+`">`) {
+		t.Errorf("the start page:\n%s", start)
+	}
 	if _, found, _ := c.send("/accounts?id=+"+account, nil); found != at {
 		t.Errorf("find: at %s, want %s", found, at)
 	}

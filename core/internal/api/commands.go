@@ -126,7 +126,7 @@ func toBalance(b *ledgerv1.Balance) *corev1.Balance {
 // account reads an account for a query, and records that the caller was
 // shown it; an unknown one is not_found. The record commits before the
 // answer, so a read that then fails at the Ledger is recorded too.
-func (s *Service) account(ctx context.Context, operation, text string, also ...func(pgx.Tx) error) (account accounts.Account, productCode string, err error) {
+func (s *Service) account(ctx context.Context, operation, text string, also ...func(pgx.Tx, accounts.Account, string) error) (account accounts.Account, productCode string, err error) {
 	accountID, err := parseID("account_id", text)
 	if err != nil {
 		return account, "", err
@@ -141,7 +141,7 @@ func (s *Service) account(ctx context.Context, operation, text string, also ...f
 			return err
 		}
 		for _, read := range also {
-			if err := read(tx); err != nil {
+			if err := read(tx, account, productCode); err != nil {
 				return err
 			}
 		}
@@ -151,20 +151,61 @@ func (s *Service) account(ctx context.Context, operation, text string, also ...f
 }
 
 func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.GetAccountRequest]) (*connect.Response[corev1.GetAccountResponse], error) {
-	accountID, _ := id.Parse(req.Msg.GetAccountId())
-	var roles []parties.Role
-	var charges []fees.Charge
-	var named []identifiers.Identifier
-	a, productCode, err := s.account(ctx, "GetAccount", req.Msg.GetAccountId(), func(tx pgx.Tx) (err error) {
-		if roles, err = parties.Roles(ctx, tx, accountID); err != nil {
-			return err
-		}
-		if charges, err = fees.List(ctx, tx, accountID); err != nil {
-			return err
-		}
-		named, err = identifiers.List(ctx, tx, accountID)
+	var account *corev1.Account
+	_, _, err := s.account(ctx, "GetAccount", req.Msg.GetAccountId(), func(tx pgx.Tx, a accounts.Account, productCode string) (err error) {
+		account, err = describeAccount(ctx, tx, a, productCode)
 		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&corev1.GetAccountResponse{Account: account}), nil
+}
+
+// ListAccounts shows the newest accounts; each one is a read of that account.
+func (s *Service) ListAccounts(ctx context.Context, _ *connect.Request[corev1.ListAccountsRequest]) (*connect.Response[corev1.ListAccountsResponse], error) {
+	out := &corev1.ListAccountsResponse{}
+	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
+		// shortcut: a few queries per account and no pages; join and page
+		// when staff need more than the newest 100.
+		list, err := accounts.ListNewest(ctx, tx, 100)
+		if err != nil {
+			return err
+		}
+		for _, a := range list {
+			productCode, err := products.Code(ctx, tx, a.ProductID)
+			if err != nil {
+				return err
+			}
+			account, err := describeAccount(ctx, tx, a, productCode)
+			if err != nil {
+				return err
+			}
+			if err := s.read(ctx, tx, tenantID, "ListAccounts", a.AccountID); err != nil {
+				return err
+			}
+			out.Accounts = append(out.Accounts, account)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(out), nil
+}
+
+// describeAccount is an account as the queries show it: with its parties,
+// fees and identifiers.
+func describeAccount(ctx context.Context, tx pgx.Tx, a accounts.Account, productCode string) (*corev1.Account, error) {
+	roles, err := parties.Roles(ctx, tx, a.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	charges, err := fees.List(ctx, tx, a.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	named, err := identifiers.List(ctx, tx, a.AccountID)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +232,7 @@ func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.Ge
 	for _, i := range named {
 		account.Identifiers = append(account.Identifiers, toIdentifier(i))
 	}
-	return connect.NewResponse(&corev1.GetAccountResponse{Account: account}), nil
+	return account, nil
 }
 
 // Core stores no balance: both queries below read the Ledger.
