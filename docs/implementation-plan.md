@@ -52,6 +52,33 @@ No extra tool needed, standard library or Postgres feature used instead:
 
 Still open and not blocking steps 1 to 3: D3, D4, D8, D9, D10, D12, D15. See section 6.
 
+### 1.3 Several legal entities in one tenant
+
+A banking group with several licences (a French and a German bank) may run as one tenant. The Ledger needs no change: it has entities, and balances per transaction, entity and asset since step 1. The work is in Core, the Gateway and the console, in the chunks M1 to M6 under steps 4, 6, 7 and 10. Decided with the user on 2026-12-04:
+
+| # | Decision | Effect on the build |
+| --- | --- | --- |
+| E1 | Staff access per entity is checked by Core, not by row-level security | A subject has a set of entities. Core checks the account's entity on every command, query and approval. The database separates tenants only |
+| E2 | A party is one id per tenant; its verification status is per entity | `parties` is keyed by party and entity. `SetPartyStatus` names the entity and activates that entity's pending accounts only. One check for the whole group is the caller setting each entity |
+| E3 | A transfer across entities is one Ledger transaction | Four postings: each entity balances through its intercompany account with the other. Settling the intercompany balance is a separate treasury transaction |
+| E4 | One calendar and one business date per asset, shared by the entities | No Ledger change. Holidays that differ per country go on the product's calendar and move value dates and fees only |
+| E5 | A product belongs to one entity | `entity_id` moves from the version to the product; the code is unique per tenant and entity. Posting rules stay per tenant, internal accounts per entity |
+| E6 | `entity_id` on the event envelope; topics stay per tenant | A Gateway credential and a webhook endpoint may be limited to entities, and the Gateway filters. Both sides see a cross-entity transaction in full |
+| E7 | A branch is an attribute of Core's account | A registry per entity and a nullable branch on the account, with history. It is on account events and a column of the GL feed. The Ledger does not know it. A branch that is its own book is an entity |
+| E8 | Intercompany accounts are a pair per ordered entity pair and asset | `ic_receivable` and `ic_payable`, each naming its counterparty, so the daily reconciliation compares mirror pairs as ch. 8 asks |
+
+Per tenant: assets, calendars and cut-offs, posting rules and type codes, party ids, topics, the idempotency window. Per entity: internal accounts, number range, products and with them fees and limits, party status, period lock, GL feed and functional currency, staff scope, branches.
+
+Two tenants, not one, when any of these holds:
+
+- Staff or systems of one bank must be unable to read the other's customer data, and a check in Core is not accepted as the control (E1 is not database-enforced, and E6 shows a cross-entity transaction to both sides).
+- The banks need different business dates or cut-offs for the same asset (E4).
+- Data of one bank must stay in a country, a database or under an encryption key of its own. Field keys, the hash chain, backups and the replication slot are per tenant or per database.
+- One bank must be separable on its own: resolution planning, a sale, an exit from the outsourcing. Offboarding export, release rings and quotas (step 10) are per tenant.
+- The banks need different retention or erasure rules, or different software versions.
+
+Two tenants share nothing: no shared party, no intercompany accounts, and a transfer between them is a payment over a rail. Splitting one tenant into two later is a migration through the command API (step 10), not a setting.
+
 ## 2. Repository layout
 
 One Go module. Each service keeps its code under its own `internal/`, so the Go compiler stops one service importing another's packages. Each service exports one package, `app`, that wires it up; the simulator needs it to run Core and Ledger in one process. `depguard` adds the rules the compiler cannot express: `app` is imported only by that service's `cmd` and by `sim/`, and inside Core a module's `store` package is imported only by that module.
@@ -259,7 +286,11 @@ A test that moves money asserts the full posting set, not only balances (ch. 9).
 
 **Tables.** `cbs_core`: `identifiers`, `identifier_history`, `number_ranges`, `suspense_items`, `hook_policies`, `hook_decisions`. `cbs_gateway`: `webhook_endpoints`, `webhook_deliveries`, `credentials`, `simrail_payments`, River's tables.
 
-**Tests.** Kill and restart the relay at random points: every event is published at least once and in order per account. A rail file delivered twice posts once. Unknown and closed accounts go to suspense, and the suspense balance equals the open items. A retired identifier is never reissued. A stalled hook follows its fail policy, and a veto reaches no Ledger call. The rail simulator misbehaves on purpose: duplicates, late returns, reordered callbacks.
+**Multi-entity chunk** (section 1.3). Before suspense and the simulated rail, whose internal accounts are per entity.
+
+- M1 Entity registry. `cbs_core`: `entities` (`entity_id`, `code`, `name`, `country`, `functional_currency`, `status`); `products.entity_id` with the code unique per tenant and entity (E5). `CreateEntity` (maker-checker) is one resumable process with keys `core-entity:<code>:<step>`: the Ledger's entity, an internal account for every code the posting rules name and every asset, the number range. `BootstrapTenant` calls it for `MAIN` and keeps its keys `core-bootstrap:<step>`. `AddAsset` opens the internal accounts of the new asset in every entity. `CreateNumberRange` (closes G147). `CopyProduct` to another entity. `ListEntities`. `OpenAccount` names entity and product code. Migration: an `entities` row per distinct `product_versions.entity_id`, code `MAIN`, the other columns empty and required before a second entity is created.
+
+**Tests.** A second entity is created half way, the process is killed and repeated, and ends with the same ids; an account opened in it has an IBAN of its own range, and a tenant from before M1 behaves as before. Kill and restart the relay at random points: every event is published at least once and in order per account. A rail file delivered twice posts once. Unknown and closed accounts go to suspense, and the suspense balance equals the open items. A retired identifier is never reissued. A stalled hook follows its fail policy, and a veto reaches no Ledger call. The rail simulator misbehaves on purpose: duplicates, late returns, reordered callbacks.
 
 **Done when.** An inbound payment on the simulated rail resolves an account number, posts, and arrives on a webhook with a valid signature; the synthetic-tenant check (ch. 9) runs every minute in Compose.
 
@@ -269,9 +300,14 @@ A test that moves money asserts the full posting set, not only balances (ch. 9).
 
 **Tables.** `cbs_ledger`: `account_day_snapshots`, `control_snapshots`. `cbs_core`: `reconciliation_breaks`, `gl_feed`, `period_locks`. `cbs_warehouse`: `raw_events`, views.
 
-**Tests.** Drop or duplicate an event on purpose: the next day's comparison reports a break. Replay from the broker rebuilds the warehouse to the same totals.
+**Multi-entity chunks** (section 1.3). Before the feed, so the feed, the period lock and the control totals are tested with two entities. M1 is in step 3.
 
-**Done when.** A day close in Compose produces a signed snapshot and a passing comparison, and an injected fault produces a break that is closed through the console.
+- M2 Staff and parties per entity. `staff_entities (subject, entity_id)`; a subject without the account's entity is refused, and lists are filtered (E1). `approvals.entity_id`: the checker needs the entity too. Tenant-wide commands (`CreateEntity`, `AddAsset`, `SetCalendarDay`, queues without an account) need every entity of the tenant. `parties` keyed by party and entity (E2). Console: an entities page, the entity on every account and approval, a filter. Migration: existing staff get the tenant's entity, existing parties and approvals too.
+- M3 Entity on events, branches. `Event.entity_id` (E6): the account's, the product's or empty for a tenant-wide event; a consumer reads empty on an old event as the only entity. `cbs_gateway`: `credentials.entities` and `webhook_endpoints.entities`, NULL for all; the Gateway drops what the endpoint may not see, and a transaction that posts to two entities goes to both. `cbs_core`: `branches (entity_id, code)`, `accounts.branch_code` with history, `account.branch_changed` (E7). The GL feed gains the branch column and names the entity's functional currency; amounts stay in the asset. The feed of an entity and date is complete when every calendar of an asset the entity has accounts in has closed.
+
+**Tests.** Drop or duplicate an event on purpose: the next day's comparison reports a break. Replay from the broker rebuilds the warehouse to the same totals. The authorisation matrix of step 2 runs per entity: staff of one entity cannot read, enter or approve for the other. A tenant migrated from before M1 behaves as before. An endpoint limited to one entity receives nothing of the other. The feed and the control totals of two entities each balance on their own.
+
+**Done when.** A day close in Compose produces a signed snapshot and a passing comparison, and an injected fault produces a break that is closed through the console. The day's feed has both entities.
 
 ### Step 5. Savings account with interest, clock, simulation
 
@@ -289,6 +325,8 @@ A test that moves money asserts the full posting set, not only balances (ch. 9).
 
 **Scope.** Extract the block interface (on open, before posting, after posting, on schedule, on close) from the two products. Blocks: interest, fees, limits including velocity counters, overdraft, dormancy with the unclaimed-funds transfer, statement cycle, and seizure with the protected-account reserve (`seizure.*` events, console screens, maker-checker). Product retirement and bulk migration as a resumable per-account job with a dry run. Product definitions as versioned, effective-dated documents; block parameters as Protobuf messages, so validation and the JSON form come from the existing IDL. Account overrides within bounds. Maker-checker and history on configuration. Block versions pinned per account. Statement period cut.
 
+**Multi-entity.** A product definition names its entity (E5); fees, limits and the product calendar follow the product and so the entity. Limits across a party's accounts stop at the entity unless the definition says group. `CopyProduct` of M1 copies a definition.
+
 **Tests.** Both products, re-expressed as definitions, pass their step 2 and step 5 golden files unchanged. A new block version does not change a past or in-flight period.
 
 **Done when.** A third product variant is created through the admin API without a deploy, simulated, approved and opened. D3 is then decided.
@@ -297,7 +335,14 @@ A test that moves money asserts the full posting set, not only balances (ch. 9).
 
 **Scope.** Multi-currency container. Asset delisting. Conversion as one transaction with four postings through position accounts. Rate provider port with a conformance kit. `conversion.executed`. Revaluation posting on command.
 
-**Done when.** A conversion posts atomically with rate and source recorded, both assets balance on their own, and a second rate provider passes the kit and replaces the first by configuration.
+**Multi-entity chunks** (section 1.3). Here because the conversion needs the same thing: a posting rule with more than two postings (C53).
+
+- M4 Transfers and intercompany legs. `posting_rule_legs` replaces the one internal account of a rule. `Transfer` between two customer accounts: two postings in one entity; across entities Core adds the intercompany legs (E3): debit the payer, credit `ic_payable` to B in A, debit `ic_receivable` from A in B, credit the payee. `internal_accounts.counterparty_entity_id` (E8); `CreateEntity` opens the pairs with every existing entity and asset, with a type-code allow-list at the Ledger. The maker needs the debited account's entity only; the payee is named by identifier. `INTERCOMPANY_SETTLEMENT` reduces both sides of a pair. A conversion across entities is not built: convert in one entity, then transfer.
+- M5 Intercompany reconciliation. After the day close, per pair and asset: the receivable in A equals the payable in B, from the snapshots of step 4. A difference is a row in `reconciliation_breaks` and `intercompany.break_detected`, repaired through the console queue of step 4.
+
+**Tests.** A cross-entity transfer asserts all four postings and that each entity and asset nets to zero; without the intercompany legs the Ledger answers `unbalanced`. Its reversal brings both pairs back. A direct posting to one side of a pair is refused by the allow-list; one forced in by adjustment is a break the next day.
+
+**Done when.** A conversion posts atomically with rate and source recorded, both assets balance on their own, and a second rate provider passes the kit and replaces the first by configuration. A transfer from a customer of one entity to a customer of the other posts atomically, and the intercompany reconciliation passes and detects an injected difference.
 
 ### Step 8. First crypto asset through a custody port
 
@@ -316,6 +361,8 @@ A test that moves money asserts the full posting set, not only balances (ch. 9).
 ### Step 10. Production readiness for the first tenant
 
 **Scope.** Load and soak test on year-three data with accrual and day close running. Partition lifecycle, archive tier and executed retention. Hot-account aggregation if B1 and the load test require it. Restore and failover drills with verification. Threat model and external penetration test. Two migration rehearsals through the command API. Runbooks exercised. Tenant operations: quotas, release rings, sandbox, offboarding export. Mixed-version upgrade tests. Break-glass access with `access.break_glass_used`.
+
+**Multi-entity.** M6: one migration rehearsal adds a second entity to a tenant with year-three data; the load test runs cross-entity transfers; the offboarding export can be cut per entity. One tenant or two (section 1.3) is recorded per group at onboarding, after the legal review of L1 to L8.
 
 **Decided here, each with the user first:** orchestrator and deploy tooling, production broker, telemetry backend, KMS or HSM, write-once and archive storage, secrets manager, load-test tool.
 
@@ -346,5 +393,16 @@ Unverified facts about tools, to check when first used: River's migration SQL ex
 Design gaps the book has not written yet: party-level limits across accounts, time zones of a business day, build versus buy.
 
 Open decisions from the book: D3 (after step 6), D4, D8, D9, D10, D12, D15.
+
+Several entities in one tenant (section 1.3) need legal confirmation before M2 and M4 are built:
+
+- L1 Bank secrecy and data protection: may staff and systems of one group bank see the other's customer data at all, and is a check in Core (E1) an accepted control, or is separation by database required?
+- L2 KYC reliance inside a group: may one bank rely on the other's identity check, and what must the relying bank hold itself (E2)?
+- L3 A book transfer between two licensed banks without a payment system (E3): allowed, and how is it reported (payment statistics, cross-border reporting, payer information)?
+- L4 Intercompany balances: large-exposure and intragroup limits, whether they may stay open overnight, and how they are settled.
+- L5 One shared business date and cut-off for two banks (E4): accepted by both supervisors and both sets of customer terms?
+- L6 Outsourcing and resolution: must each bank be able to leave or be separated on its own, with its own data export, keys and audit trail?
+- L7 Data location and retention: per bank and country, and whether one database and one event topic for both is allowed (E6).
+- L8 When local law makes a branch its own book (E7), and whether a foreign branch's number range comes from the host country.
 
 Legal statements in the book (seizure rules, allocation order, unclaimed funds, outsourcing regimes) are from general knowledge and need review before the code that depends on them: steps 6 and 9 for product rules, step 10 for the rest.
