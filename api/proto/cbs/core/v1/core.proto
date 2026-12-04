@@ -102,6 +102,12 @@ service CoreService {
   rpc ListSuspenseItems(ListSuspenseItemsRequest) returns (ListSuspenseItemsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  rpc ListHookPolicies(ListHookPoliciesRequest) returns (ListHookPoliciesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListHookDecisions(ListHookDecisionsRequest) returns (ListHookDecisionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // The actor of a command is the caller: the subject of its token.
@@ -943,4 +949,42 @@ message SetHookPolicyRequest {
 message SetHookPolicyResponse {
   string rejection_reason = 1; // type_code_reserved
   string approval_id = 2;
+}
+
+// The policy of a type code as it applies now: its newest version.
+message HookPolicy {
+  string type_code = 1;
+  int32 version = 2;
+  HookMode mode = 3;
+  int32 timeout_ms = 4;
+  string approval_id = 5; // the approval the change needed
+  google.protobuf.Timestamp set_at = 6;
+}
+
+message ListHookPoliciesRequest {}
+
+message ListHookPoliciesResponse {
+  repeated HookPolicy policies = 1; // every type code that was ever set, off included, by type code
+}
+
+// What the hook said about a command, or that it said nothing.
+message HookDecision {
+  string intent_id = 1;
+  string idempotency_key = 2; // of the command
+  string command_type = 3; // PostTransaction or CreateHold
+  string account_id = 4;
+  string type_code = 5;
+  int32 policy_version = 6; // the policy the command was asked under
+  string outcome = 7; // allowed, vetoed, failed_open, failed_closed
+  string reason = 8; // the hook's, or why there is no answer
+  string reference = 9; // the hook's own, such as its case
+  google.protobuf.Timestamp decided_at = 10;
+}
+
+message ListHookDecisionsRequest {
+  string account_id = 1; // every account if empty
+}
+
+message ListHookDecisionsResponse {
+  repeated HookDecision decisions = 1; // the newest 100
 }

@@ -677,3 +677,40 @@ func TestConsoleSuspense(t *testing.T) {
 		t.Errorf("the queue after both were cleared:\n%s", page)
 	}
 }
+
+// The hooks page: staff ask for a type code's hook, a checker approves it,
+// and the page shows the policy and what the hook decided.
+func TestConsoleHooks(t *testing.T) {
+	h := &hook{answer: veto}
+	c := newConsole(t, withHook(t, h))
+	account := c.open()
+	if _, _, page := c.send("/hooks", nil); !strings.Contains(page, "No type code has a hook.") || !strings.Contains(page, "The hook was not asked yet.") {
+		t.Fatalf("the hooks page without hooks:\n%s", page)
+	}
+	policy := func(mode, timeout string) (int, string, string) {
+		return c.send("/hooks", url.Values{"key": {c.meta().IdempotencyKey}, "type_code": {" " + coreapp.TypeDeposit + " "}, "mode": {mode}, "timeout_ms": {timeout}})
+	}
+	if status, _, page := policy("off", "2000"); status != http.StatusUnprocessableEntity || !strings.Contains(page, "timeout_ms") {
+		t.Errorf("off with a timeout: status %d:\n%s", status, page)
+	}
+	if status, _, page := policy("no-such-mode", "2000"); status != http.StatusUnprocessableEntity || !strings.Contains(page, "mode") {
+		t.Errorf("a mode the form does not offer: status %d:\n%s", status, page)
+	}
+	status, at, page := policy("fail_closed", "2000")
+	if status != http.StatusOK || at != "/approvals" || !strings.Contains(page, "pre-commit hook for DEPOSIT: fail-closed after 2000 ms") {
+		t.Fatalf("the request: status %d at %s:\n%s", status, at, page)
+	}
+	c.browser(devstack.Checker).approveNext()
+	if status, _, page := c.send("/accounts/"+account, posting(c.meta().IdempotencyKey, coreapp.TypeDeposit, "10")); status != http.StatusOK || !strings.Contains(page, "screening_vetoed") {
+		t.Errorf("a vetoed deposit: status %d:\n%s", status, page)
+	}
+	_, _, page = c.send("/hooks", nil)
+	for _, want := range []string{
+		"<td>DEPOSIT</td><td>fail-closed</td>", `<td class="num">2000</td>`,
+		"<td>vetoed</td><td>sanctions_match</td><td>CASE-1</td><td>PostTransaction</td>", `href="/accounts/` + account + `"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the hooks page lacks %q:\n%s", want, page)
+		}
+	}
+}

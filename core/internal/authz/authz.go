@@ -71,6 +71,8 @@ var may = map[string][]Role{
 	"ListIdentifierHistory": {Maker, Checker},
 	"ListEntities":          {Maker, Checker},
 	"ListSuspenseItems":     {Maker, Checker},
+	"ListHookPolicies":      {Maker, Checker},
+	"ListHookDecisions":     {Maker, Checker},
 }
 
 // Allowed reports whether the role may call the operation.

@@ -147,6 +147,12 @@ const (
 	// CoreServiceListSuspenseItemsProcedure is the fully-qualified name of the CoreService's
 	// ListSuspenseItems RPC.
 	CoreServiceListSuspenseItemsProcedure = "/cbs.core.v1.CoreService/ListSuspenseItems"
+	// CoreServiceListHookPoliciesProcedure is the fully-qualified name of the CoreService's
+	// ListHookPolicies RPC.
+	CoreServiceListHookPoliciesProcedure = "/cbs.core.v1.CoreService/ListHookPolicies"
+	// CoreServiceListHookDecisionsProcedure is the fully-qualified name of the CoreService's
+	// ListHookDecisions RPC.
+	CoreServiceListHookDecisionsProcedure = "/cbs.core.v1.CoreService/ListHookDecisions"
 )
 
 // CoreServiceClient is a client for the cbs.core.v1.CoreService service.
@@ -193,6 +199,8 @@ type CoreServiceClient interface {
 	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 	ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error)
+	ListHookPolicies(context.Context, *connect.Request[v1.ListHookPoliciesRequest]) (*connect.Response[v1.ListHookPoliciesResponse], error)
+	ListHookDecisions(context.Context, *connect.Request[v1.ListHookDecisionsRequest]) (*connect.Response[v1.ListHookDecisionsResponse], error)
 }
 
 // NewCoreServiceClient constructs a client for the cbs.core.v1.CoreService service. By default, it
@@ -470,6 +478,20 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listHookPolicies: connect.NewClient[v1.ListHookPoliciesRequest, v1.ListHookPoliciesResponse](
+			httpClient,
+			baseURL+CoreServiceListHookPoliciesProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListHookPolicies")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listHookDecisions: connect.NewClient[v1.ListHookDecisionsRequest, v1.ListHookDecisionsResponse](
+			httpClient,
+			baseURL+CoreServiceListHookDecisionsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListHookDecisions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -517,6 +539,8 @@ type coreServiceClient struct {
 	listEntities            *connect.Client[v1.ListEntitiesRequest, v1.ListEntitiesResponse]
 	listIdentifierHistory   *connect.Client[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse]
 	listSuspenseItems       *connect.Client[v1.ListSuspenseItemsRequest, v1.ListSuspenseItemsResponse]
+	listHookPolicies        *connect.Client[v1.ListHookPoliciesRequest, v1.ListHookPoliciesResponse]
+	listHookDecisions       *connect.Client[v1.ListHookDecisionsRequest, v1.ListHookDecisionsResponse]
 }
 
 // OpenAccount calls cbs.core.v1.CoreService.OpenAccount.
@@ -729,6 +753,16 @@ func (c *coreServiceClient) ListSuspenseItems(ctx context.Context, req *connect.
 	return c.listSuspenseItems.CallUnary(ctx, req)
 }
 
+// ListHookPolicies calls cbs.core.v1.CoreService.ListHookPolicies.
+func (c *coreServiceClient) ListHookPolicies(ctx context.Context, req *connect.Request[v1.ListHookPoliciesRequest]) (*connect.Response[v1.ListHookPoliciesResponse], error) {
+	return c.listHookPolicies.CallUnary(ctx, req)
+}
+
+// ListHookDecisions calls cbs.core.v1.CoreService.ListHookDecisions.
+func (c *coreServiceClient) ListHookDecisions(ctx context.Context, req *connect.Request[v1.ListHookDecisionsRequest]) (*connect.Response[v1.ListHookDecisionsResponse], error) {
+	return c.listHookDecisions.CallUnary(ctx, req)
+}
+
 // CoreServiceHandler is an implementation of the cbs.core.v1.CoreService service.
 type CoreServiceHandler interface {
 	OpenAccount(context.Context, *connect.Request[v1.OpenAccountRequest]) (*connect.Response[v1.OpenAccountResponse], error)
@@ -773,6 +807,8 @@ type CoreServiceHandler interface {
 	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 	ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error)
+	ListHookPolicies(context.Context, *connect.Request[v1.ListHookPoliciesRequest]) (*connect.Response[v1.ListHookPoliciesResponse], error)
+	ListHookDecisions(context.Context, *connect.Request[v1.ListHookDecisionsRequest]) (*connect.Response[v1.ListHookDecisionsResponse], error)
 }
 
 // NewCoreServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1046,6 +1082,20 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceListHookPoliciesHandler := connect.NewUnaryHandler(
+		CoreServiceListHookPoliciesProcedure,
+		svc.ListHookPolicies,
+		connect.WithSchema(coreServiceMethods.ByName("ListHookPolicies")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceListHookDecisionsHandler := connect.NewUnaryHandler(
+		CoreServiceListHookDecisionsProcedure,
+		svc.ListHookDecisions,
+		connect.WithSchema(coreServiceMethods.ByName("ListHookDecisions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/cbs.core.v1.CoreService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CoreServiceOpenAccountProcedure:
@@ -1132,6 +1182,10 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceListIdentifierHistoryHandler.ServeHTTP(w, r)
 		case CoreServiceListSuspenseItemsProcedure:
 			coreServiceListSuspenseItemsHandler.ServeHTTP(w, r)
+		case CoreServiceListHookPoliciesProcedure:
+			coreServiceListHookPoliciesHandler.ServeHTTP(w, r)
+		case CoreServiceListHookDecisionsProcedure:
+			coreServiceListHookDecisionsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1307,4 +1361,12 @@ func (UnimplementedCoreServiceHandler) ListIdentifierHistory(context.Context, *c
 
 func (UnimplementedCoreServiceHandler) ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListSuspenseItems is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListHookPolicies(context.Context, *connect.Request[v1.ListHookPoliciesRequest]) (*connect.Response[v1.ListHookPoliciesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListHookPolicies is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListHookDecisions(context.Context, *connect.Request[v1.ListHookDecisionsRequest]) (*connect.Response[v1.ListHookDecisionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListHookDecisions is not implemented"))
 }

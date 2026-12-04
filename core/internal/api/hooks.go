@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
@@ -18,6 +19,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/hooks"
 	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/platform/id"
 )
 
 // Pre-commit hooks (ch. 4). A command whose type code has a policy carries
@@ -68,6 +70,77 @@ func (s *Service) SetHookPolicy(ctx context.Context, req *connect.Request[corev1
 		return nil, err
 	}
 	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) ListHookPolicies(ctx context.Context, _ *connect.Request[corev1.ListHookPoliciesRequest]) (*connect.Response[corev1.ListHookPoliciesResponse], error) {
+	out := &corev1.ListHookPoliciesResponse{}
+	err := s.inTx(ctx, func(tx pgx.Tx, _ id.ID) error {
+		policies, err := hooks.Policies(ctx, tx)
+		for _, p := range policies {
+			out.Policies = append(out.Policies, &corev1.HookPolicy{
+				TypeCode: p.TypeCode, Version: p.Version, Mode: hookModeOf(p.Mode), TimeoutMs: p.TimeoutMs,
+				ApprovalId: p.ApprovalID.String(), SetAt: timestamppb.New(p.SetAt.Time),
+			})
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(out), nil
+}
+
+func hookModeOf(mode string) corev1.HookMode {
+	for m, name := range hookModes {
+		if name == mode {
+			return m
+		}
+	}
+	return corev1.HookMode_HOOK_MODE_UNSPECIFIED
+}
+
+// ListHookDecisions shows the accounts of the decisions, and records that
+// the caller saw them.
+func (s *Service) ListHookDecisions(ctx context.Context, req *connect.Request[corev1.ListHookDecisionsRequest]) (*connect.Response[corev1.ListHookDecisionsResponse], error) {
+	var accountID *id.ID
+	if a := req.Msg.GetAccountId(); a != "" {
+		parsed, err := parseID("account_id", a)
+		if err != nil {
+			return nil, err
+		}
+		accountID = &parsed
+	}
+	out := &corev1.ListHookDecisionsResponse{}
+	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
+		decisions, err := hooks.Decisions(ctx, tx, accountID)
+		if err != nil {
+			return err
+		}
+		read := map[id.ID]bool{}
+		for _, d := range decisions {
+			item := &corev1.HookDecision{
+				IntentId: d.IntentID.String(), IdempotencyKey: d.IdempotencyKey, CommandType: d.CommandType, TypeCode: d.TypeCode,
+				PolicyVersion: d.PolicyVersion, Outcome: d.Outcome, Reason: d.Reason, Reference: d.Reference,
+				DecidedAt: timestamppb.New(d.DecidedAt.Time),
+			}
+			// A hooked command is on an account.
+			if d.AccountID != nil {
+				item.AccountId = d.AccountID.String()
+				if !read[*d.AccountID] {
+					read[*d.AccountID] = true
+					if err := s.read(ctx, tx, tenantID, "ListHookDecisions", *d.AccountID); err != nil {
+						return err
+					}
+				}
+			}
+			out.Decisions = append(out.Decisions, item)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(out), nil
 }
 
 // hooked gives a prepared command the hook of its type code, if the type

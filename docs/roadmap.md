@@ -6,7 +6,7 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 
 ## Now
 
-- Next chunk: M2, then M3. Then the rest of step 4, cut provisionally below.
+- Next chunk: S1 and S2 of the sandbox, then M2 and M3. Then the rest of step 4, cut provisionally below.
 - Before M2: the legal questions L1, L2, L5 and L7 (`decisions.md`), answered or an assumption recorded as the user's.
 - Chunk 8 has not been through CI: `compose/initdb` with the stack's databases and the image build on Linux ran nowhere yet.
 - Not reviewed by the user: the canonical hash form (R1) and the decisions not marked "(user)". Of step 3, only chunks 1 and 5 had a second agent's review.
@@ -52,6 +52,14 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 - [x] 6 Suspense and the simulated rail: Core's listener for services, `gateway simrail`.
 - [x] 7 Pre-commit hooks: `SetHookPolicy`, `gateway hooks` with simulated screening.
 - [x] 8 `make demo-gateway`, the synthetic-tenant check, images per binary, the services in Compose (`make stack`).
+
+## Sandbox (between steps 3 and 4)
+
+The scenarios of step 3 clicked in a browser instead of run in a terminal. The console stays a client of Core with staff powers only; what the outside world does (the scheme, the tenant's webhook receiver, a hook host that is down) is a dev-only page that `make run` serves and Compose never runs.
+
+- [ ] S1 `make run` starts the hook host (Core with `-hook-url`), `gateway webhooks` and `gateway edge`. The sandbox page: payments in and out on the simulated rail with the scheme's answers, settle, a payment's status; the hook host and the Ledger stopped and started; a synthetic round.
+- [ ] S2 The tenant's side in the sandbox: an endpoint registered through the edge with a machine credential, a receiver that shows each delivery with its signature checked, the receiver down to force retries and parking, parked streams and replay.
+- [x] S3 `ListHookPolicies`, `ListHookDecisions`; the console's hooks page: the policies, a policy asked for and approved, the newest decisions.
 
 ## Step 4. Warehouse feed and daily control snapshot (next)
 

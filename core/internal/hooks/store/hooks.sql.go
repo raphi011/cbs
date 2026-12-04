@@ -52,6 +52,61 @@ func (q *Queries) Decided(ctx context.Context, intentID id.ID) (HookDecision, er
 	return i, err
 }
 
+const decisions = `-- name: Decisions :many
+SELECT d.tenant_id, d.intent_id, d.idempotency_key, d.type_code, d.policy_version, d.outcome, d.reason, d.reference, d.decided_at, i.command_type, i.account_id
+FROM hook_decisions d JOIN intents i USING (tenant_id, intent_id)
+WHERE $1::uuid IS NULL OR i.account_id = $1
+ORDER BY d.decided_at DESC, d.intent_id DESC LIMIT 100
+`
+
+type DecisionsRow struct {
+	TenantID       id.ID
+	IntentID       id.ID
+	IdempotencyKey string
+	TypeCode       string
+	PolicyVersion  int32
+	Outcome        string
+	Reason         string
+	Reference      string
+	DecidedAt      pgtype.Timestamptz
+	CommandType    string
+	AccountID      *id.ID
+}
+
+// The newest decisions, of one account if account_id is set. The intent
+// says which command and account the decision is about.
+func (q *Queries) Decisions(ctx context.Context, accountID *id.ID) ([]DecisionsRow, error) {
+	rows, err := q.db.Query(ctx, decisions, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DecisionsRow
+	for rows.Next() {
+		var i DecisionsRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.IntentID,
+			&i.IdempotencyKey,
+			&i.TypeCode,
+			&i.PolicyVersion,
+			&i.Outcome,
+			&i.Reason,
+			&i.Reference,
+			&i.DecidedAt,
+			&i.CommandType,
+			&i.AccountID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const get = `-- name: Get :one
 SELECT tenant_id, type_code, version, mode, timeout_ms, approval_id, set_at FROM hook_policies WHERE type_code = $1 AND version = $2
 `
@@ -74,6 +129,39 @@ func (q *Queries) Get(ctx context.Context, arg GetParams) (HookPolicy, error) {
 		&i.SetAt,
 	)
 	return i, err
+}
+
+const policies = `-- name: Policies :many
+SELECT DISTINCT ON (type_code) tenant_id, type_code, version, mode, timeout_ms, approval_id, set_at FROM hook_policies ORDER BY type_code, version DESC
+`
+
+// The policy of every type code that has one, off included.
+func (q *Queries) Policies(ctx context.Context) ([]HookPolicy, error) {
+	rows, err := q.db.Query(ctx, policies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HookPolicy
+	for rows.Next() {
+		var i HookPolicy
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.TypeCode,
+			&i.Version,
+			&i.Mode,
+			&i.TimeoutMs,
+			&i.ApprovalID,
+			&i.SetAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const record = `-- name: Record :exec

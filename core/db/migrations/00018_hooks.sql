@@ -36,6 +36,9 @@ CREATE TABLE hook_decisions (
     FOREIGN KEY (tenant_id, type_code, policy_version) REFERENCES hook_policies
 );
 
+-- The console lists the newest decisions.
+CREATE INDEX hook_decisions_newest ON hook_decisions (tenant_id, decided_at DESC);
+
 -- An intent whose command has a hook carries what the hook is asked, and
 -- the policy version that was the newest when the command came in.
 ALTER TABLE intents

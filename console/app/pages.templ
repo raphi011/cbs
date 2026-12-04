@@ -5,6 +5,7 @@ import (
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -75,6 +76,7 @@ templ layout(title, user string) {
 					if user != "" {
 						· <a href="/approvals">Approvals</a>
 						· <a href="/suspense">Suspense</a>
+						· <a href="/hooks">Hooks</a>
 						· <a href="/entities">Entities</a>
 						· <a href="/operations">Operations</a>
 					}
@@ -321,6 +323,98 @@ templ suspensePage(user, outcome string, failed bool, items []*corev1.SuspenseIt
 				}
 			</table>
 		}
+	}
+}
+
+templ hooksPage(user, outcome string, failed bool, policies []*corev1.HookPolicy, decisions []*corev1.HookDecision) {
+	@layout("Hooks", user) {
+		if outcome != "" {
+			<p role="status" class={ templ.KV("failed", failed) }>{ outcome }</p>
+		}
+		<section>
+			<h2>Pre-commit hooks</h2>
+			<p>A payment or hold of a type code with a hook is asked about before it is booked. When the hook does not answer in time, fail-closed rejects it and fail-open lets it on.</p>
+			if len(policies) == 0 {
+				<p>No type code has a hook.</p>
+			} else {
+				<table>
+					<tr>
+						<th>Type code</th>
+						<th>Mode</th>
+						<th class="num">Waits, ms</th>
+						<th class="num">Version</th>
+						<th>Set at</th>
+						<th>Approval</th>
+					</tr>
+					for _, p := range policies {
+						<tr>
+							<td>{ p.TypeCode }</td>
+							<td>{ hookMode(p.Mode) }</td>
+							<td class="num">{ strconv.Itoa(int(p.TimeoutMs)) }</td>
+							<td class="num">{ strconv.Itoa(int(p.Version)) }</td>
+							<td>{ timestamp(p.SetAt) }</td>
+							<td class="id">{ p.ApprovalId }</td>
+						</tr>
+					}
+				</table>
+			}
+		</section>
+		<section>
+			<h2>Set a hook</h2>
+			<p>A checker approves every change.</p>
+			<form method="post" action="/hooks" hx-disabled-elt="find button">
+				<input type="hidden" name="key" value={ newKey() }/>
+				<label>
+					Type code
+					<input name="type_code" maxlength="255" required/>
+				</label>
+				<label>
+					Mode
+					<select name="mode">
+						<option value="fail_closed">fail-closed</option>
+						<option value="fail_open">fail-open</option>
+						<option value="off">off</option>
+					</select>
+				</label>
+				<label>
+					Waits, ms (0 when off)
+					<input name="timeout_ms" type="number" min="0" max="10000" value="2000" required/>
+				</label>
+				<button>Request the hook</button>
+			</form>
+		</section>
+		<section>
+			<h2>Decisions</h2>
+			if len(decisions) == 0 {
+				<p>The hook was not asked yet.</p>
+			} else {
+				<p>The newest 100.</p>
+				<table>
+					<tr>
+						<th>Decided at</th>
+						<th>Outcome</th>
+						<th>Reason</th>
+						<th>Reference</th>
+						<th>Command</th>
+						<th>Type code</th>
+						<th class="num">Policy</th>
+						<th>Account</th>
+					</tr>
+					for _, d := range decisions {
+						<tr>
+							<td>{ timestamp(d.DecidedAt) }</td>
+							<td>{ strings.ReplaceAll(d.Outcome, "_", " ") }</td>
+							<td>{ d.Reason }</td>
+							<td>{ d.Reference }</td>
+							<td>{ d.CommandType }</td>
+							<td>{ d.TypeCode }</td>
+							<td class="num">{ strconv.Itoa(int(d.PolicyVersion)) }</td>
+							<td class="id"><a href={ templ.URL("/accounts/" + d.AccountId) }>{ d.AccountId }</a></td>
+						</tr>
+					}
+				</table>
+			}
+		</section>
 	}
 }
 

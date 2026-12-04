@@ -18,3 +18,15 @@ SELECT * FROM hook_decisions WHERE intent_id = $1;
 -- name: Record :exec
 INSERT INTO hook_decisions (tenant_id, intent_id, idempotency_key, type_code, policy_version, outcome, reason, reference, decided_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- The policy of every type code that has one, off included.
+-- name: Policies :many
+SELECT DISTINCT ON (type_code) * FROM hook_policies ORDER BY type_code, version DESC;
+
+-- The newest decisions, of one account if account_id is set. The intent
+-- says which command and account the decision is about.
+-- name: Decisions :many
+SELECT d.*, i.command_type, i.account_id
+FROM hook_decisions d JOIN intents i USING (tenant_id, intent_id)
+WHERE sqlc.narg(account_id)::uuid IS NULL OR i.account_id = sqlc.narg(account_id)
+ORDER BY d.decided_at DESC, d.intent_id DESC LIMIT 100;

@@ -2,6 +2,8 @@ package e2e
 
 import (
 	"bytes"
+	"maps"
+	"slices"
 	"context"
 	"net"
 	"net/http"
@@ -314,6 +316,47 @@ func TestPreCommitHook(t *testing.T) {
 	// The vetoed and the stalled deposits booked nothing; the one hold is open.
 	if b := e.balance(account); b.Booked != "156" || b.PendingDebit != "40" {
 		t.Errorf("balance in the end: %v", b)
+	}
+
+	// The staff see each type code's policy as it is now, and the decisions.
+	type shown struct {
+		TypeCode  string
+		Version   int32
+		Mode      corev1.HookMode
+		TimeoutMs int32
+	}
+	var policiesShown []shown
+	for _, p := range call(t, e.c.ListHookPolicies, &corev1.ListHookPoliciesRequest{}).Policies {
+		if p.ApprovalId == "" || p.SetAt == nil {
+			t.Errorf("a policy without its approval: %v", p)
+		}
+		policiesShown = append(policiesShown, shown{p.TypeCode, p.Version, p.Mode, p.TimeoutMs})
+	}
+	if want := []shown{{coreapp.TypeDeposit, 4, corev1.HookMode_HOOK_MODE_OFF, 0}, {coreapp.TypeRailDebit, 1, corev1.HookMode_HOOK_MODE_FAIL_CLOSED, 2000}}; !slices.Equal(policiesShown, want) {
+		t.Errorf("policies shown: %v, want %v", policiesShown, want)
+	}
+	outcomes := map[string]int{}
+	for _, d := range call(t, e.c.ListHookDecisions, &corev1.ListHookDecisionsRequest{}).Decisions {
+		if d.AccountId != account || d.IntentId == "" || d.DecidedAt == nil {
+			t.Errorf("a decision shown: %v", d)
+		}
+		outcomes[d.CommandType+" "+d.TypeCode+" "+d.Outcome]++
+	}
+	if want := map[string]int{
+		"PostTransaction DEPOSIT allowed": 2, "PostTransaction DEPOSIT vetoed": 1, "PostTransaction DEPOSIT failed_closed": 1,
+		"PostTransaction DEPOSIT failed_open": 1, "CreateHold SIMRAIL_DEBIT vetoed": 1, "CreateHold SIMRAIL_DEBIT allowed": 1,
+	}; !maps.Equal(outcomes, want) {
+		t.Errorf("decisions shown: %v, want %v", outcomes, want)
+	}
+	if got := query[struct{ N int }](e, "SELECT count(*) FROM read_audit WHERE operation = 'ListHookDecisions' AND account_id = $1", account); got[0].N != 1 {
+		t.Errorf("the decisions' account read %d times, want 1", got[0].N)
+	}
+	other := e.open()
+	if got := call(t, e.c.ListHookDecisions, &corev1.ListHookDecisionsRequest{AccountId: other}).Decisions; len(got) != 0 {
+		t.Errorf("decisions of an account the hook was never asked about: %v", got)
+	}
+	if code := codeOf(e.c.ListHookDecisions, &corev1.ListHookDecisionsRequest{AccountId: "x"}); code != connect.CodeInvalidArgument {
+		t.Errorf("decisions of an account that is no id: %v", code)
 	}
 }
 

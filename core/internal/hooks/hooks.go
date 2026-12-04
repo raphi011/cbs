@@ -25,6 +25,8 @@ import (
 type (
 	Policy   = store.HookPolicy
 	Decision = store.HookDecision
+	// Listed is a decision with the command and account of its intent.
+	Listed = store.DecisionsRow
 )
 
 // The modes of a policy.
@@ -77,6 +79,16 @@ func Current(ctx context.Context, db store.DBTX, typeCode string) (p Policy, fou
 
 func Get(ctx context.Context, db store.DBTX, typeCode string, version int32) (Policy, error) {
 	return store.New(db).Get(ctx, store.GetParams{TypeCode: typeCode, Version: version})
+}
+
+// Policies returns the policy of every type code that has one, off included.
+func Policies(ctx context.Context, db store.DBTX) ([]Policy, error) {
+	return store.New(db).Policies(ctx)
+}
+
+// Decisions returns the newest decisions, of one account if accountID is set.
+func Decisions(ctx context.Context, db store.DBTX, accountID *id.ID) ([]Listed, error) {
+	return store.New(db).Decisions(ctx, accountID)
 }
 
 // Set makes a new version the policy of the type code. approvalID is the

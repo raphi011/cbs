@@ -104,6 +104,8 @@ func TestAuthorisation(t *testing.T) {
 		"ClearSuspenseItem":     {`{"meta": {"idempotencyKey": "KEY"}, "itemId": "` + account + `", "returnToSender": true}`, true, false},
 		"ListSuspenseItems":     {`{}`, true, true},
 		"SetHookPolicy":         {`{"meta": {"idempotencyKey": "KEY"}, "typeCode": "DEPOSIT", "mode": "HOOK_MODE_FAIL_CLOSED", "timeoutMs": 100}`, true, false},
+		"ListHookPolicies":      {`{}`, true, true},
+		"ListHookDecisions":     {`{}`, true, true},
 		// A rail's: no member of staff.
 		"CreateHold":              {on + `, "amount": "1"}`, false, false},
 		"CaptureHold":             {on + `, "holdId": "` + account + `", "amount": "1", "typeCode": "SIMRAIL_DEBIT"}`, false, false},

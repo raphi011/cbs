@@ -117,6 +117,10 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		a.showSuspense(w, r, http.StatusOK, "", false)
 	}))
 	mux.HandleFunc("POST /suspense/{id}", a.session(a.clearSuspense))
+	mux.HandleFunc("GET /hooks", a.session(func(w http.ResponseWriter, r *http.Request) {
+		a.showHooks(w, r, http.StatusOK, "", false)
+	}))
+	mux.HandleFunc("POST /hooks", a.session(a.setHookPolicy))
 	mux.HandleFunc("GET /entities", a.session(func(w http.ResponseWriter, r *http.Request) {
 		a.showEntities(w, r, http.StatusOK, "", false)
 	}))
@@ -381,6 +385,51 @@ func (a *App) clearSuspense(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
 	}
+}
+
+func (a *App) showHooks(w http.ResponseWriter, r *http.Request, status int, outcome string, failed bool) {
+	policies, err := a.core.ListHookPolicies(r.Context(), connect.NewRequest(&corev1.ListHookPoliciesRequest{}))
+	if err != nil {
+		status, text := problem(r.Context(), err)
+		a.showHome(w, r, status, newKey(), text, true)
+		return
+	}
+	decisions, err := a.core.ListHookDecisions(r.Context(), connect.NewRequest(&corev1.ListHookDecisionsRequest{}))
+	if err != nil {
+		status, text := problem(r.Context(), err)
+		a.showHome(w, r, status, newKey(), text, true)
+		return
+	}
+	render(w, r, status, hooksPage(signedIn(r.Context()).email, outcome, failed, policies.Msg.Policies, decisions.Msg.Decisions))
+}
+
+// The modes the policy form offers, by the name it sends.
+var hookModes = map[string]corev1.HookMode{
+	"fail_closed": corev1.HookMode_HOOK_MODE_FAIL_CLOSED,
+	"fail_open":   corev1.HookMode_HOOK_MODE_FAIL_OPEN,
+	"off":         corev1.HookMode_HOOK_MODE_OFF,
+}
+
+// setHookPolicy asks for a type code's policy; it applies once a checker
+// approves.
+func (a *App) setHookPolicy(w http.ResponseWriter, r *http.Request) {
+	timeout, _ := strconv.Atoi(r.PostFormValue("timeout_ms")) // not a number: 0, which Core refuses unless the mode is off
+	rejection, _, err := send(r.Context(), a.core.SetHookPolicy, &corev1.SetHookPolicyRequest{
+		Meta: meta(r), TypeCode: strings.TrimSpace(r.PostFormValue("type_code")), Mode: hookModes[r.PostFormValue("mode")], TimeoutMs: int32(timeout),
+	})
+	switch {
+	case err != nil:
+		status, text := problem(r.Context(), err)
+		a.showHooks(w, r, status, text, true)
+	case rejection != "":
+		a.showHooks(w, r, http.StatusOK, "Not asked for: "+rejection, true)
+	default:
+		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
+	}
+}
+
+func hookMode(m corev1.HookMode) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(m.String(), "HOOK_MODE_")), "_", "-")
 }
 
 func suspenseReason(r corev1.SuspenseReason) string {
@@ -782,8 +831,7 @@ func details(c *corev1.PendingCommand) string {
 		if m.GetMode() == corev1.HookMode_HOOK_MODE_OFF {
 			return "no pre-commit hook for " + m.GetTypeCode()
 		}
-		mode := strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(m.GetMode().String(), "HOOK_MODE_")), "_", "-")
-		return "pre-commit hook for " + m.GetTypeCode() + ": " + mode + " after " + strconv.Itoa(int(m.GetTimeoutMs())) + " ms"
+		return "pre-commit hook for " + m.GetTypeCode() + ": " + hookMode(m.GetMode()) + " after " + strconv.Itoa(int(m.GetTimeoutMs())) + " ms"
 	}
 	return ""
 }

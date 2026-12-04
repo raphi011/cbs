@@ -6960,6 +6960,376 @@ func (x *SetHookPolicyResponse) GetApprovalId() string {
 	return ""
 }
 
+// The policy of a type code as it applies now: its newest version.
+type HookPolicy struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TypeCode      string                 `protobuf:"bytes,1,opt,name=type_code,json=typeCode,proto3" json:"type_code,omitempty"`
+	Version       int32                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	Mode          HookMode               `protobuf:"varint,3,opt,name=mode,proto3,enum=cbs.core.v1.HookMode" json:"mode,omitempty"`
+	TimeoutMs     int32                  `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	ApprovalId    string                 `protobuf:"bytes,5,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"` // the approval the change needed
+	SetAt         *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=set_at,json=setAt,proto3" json:"set_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookPolicy) Reset() {
+	*x = HookPolicy{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[100]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookPolicy) ProtoMessage() {}
+
+func (x *HookPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[100]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookPolicy.ProtoReflect.Descriptor instead.
+func (*HookPolicy) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{100}
+}
+
+func (x *HookPolicy) GetTypeCode() string {
+	if x != nil {
+		return x.TypeCode
+	}
+	return ""
+}
+
+func (x *HookPolicy) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *HookPolicy) GetMode() HookMode {
+	if x != nil {
+		return x.Mode
+	}
+	return HookMode_HOOK_MODE_UNSPECIFIED
+}
+
+func (x *HookPolicy) GetTimeoutMs() int32 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
+}
+
+func (x *HookPolicy) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *HookPolicy) GetSetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SetAt
+	}
+	return nil
+}
+
+type ListHookPoliciesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListHookPoliciesRequest) Reset() {
+	*x = ListHookPoliciesRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[101]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListHookPoliciesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListHookPoliciesRequest) ProtoMessage() {}
+
+func (x *ListHookPoliciesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[101]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListHookPoliciesRequest.ProtoReflect.Descriptor instead.
+func (*ListHookPoliciesRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{101}
+}
+
+type ListHookPoliciesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Policies      []*HookPolicy          `protobuf:"bytes,1,rep,name=policies,proto3" json:"policies,omitempty"` // every type code that was ever set, off included, by type code
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListHookPoliciesResponse) Reset() {
+	*x = ListHookPoliciesResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[102]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListHookPoliciesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListHookPoliciesResponse) ProtoMessage() {}
+
+func (x *ListHookPoliciesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[102]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListHookPoliciesResponse.ProtoReflect.Descriptor instead.
+func (*ListHookPoliciesResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{102}
+}
+
+func (x *ListHookPoliciesResponse) GetPolicies() []*HookPolicy {
+	if x != nil {
+		return x.Policies
+	}
+	return nil
+}
+
+// What the hook said about a command, or that it said nothing.
+type HookDecision struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	IntentId       string                 `protobuf:"bytes,1,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"` // of the command
+	CommandType    string                 `protobuf:"bytes,3,opt,name=command_type,json=commandType,proto3" json:"command_type,omitempty"`          // PostTransaction or CreateHold
+	AccountId      string                 `protobuf:"bytes,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	TypeCode       string                 `protobuf:"bytes,5,opt,name=type_code,json=typeCode,proto3" json:"type_code,omitempty"`
+	PolicyVersion  int32                  `protobuf:"varint,6,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"` // the policy the command was asked under
+	Outcome        string                 `protobuf:"bytes,7,opt,name=outcome,proto3" json:"outcome,omitempty"`                                   // allowed, vetoed, failed_open, failed_closed
+	Reason         string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`                                     // the hook's, or why there is no answer
+	Reference      string                 `protobuf:"bytes,9,opt,name=reference,proto3" json:"reference,omitempty"`                               // the hook's own, such as its case
+	DecidedAt      *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HookDecision) Reset() {
+	*x = HookDecision{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookDecision) ProtoMessage() {}
+
+func (x *HookDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookDecision.ProtoReflect.Descriptor instead.
+func (*HookDecision) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *HookDecision) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+func (x *HookDecision) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *HookDecision) GetCommandType() string {
+	if x != nil {
+		return x.CommandType
+	}
+	return ""
+}
+
+func (x *HookDecision) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *HookDecision) GetTypeCode() string {
+	if x != nil {
+		return x.TypeCode
+	}
+	return ""
+}
+
+func (x *HookDecision) GetPolicyVersion() int32 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
+}
+
+func (x *HookDecision) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *HookDecision) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *HookDecision) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *HookDecision) GetDecidedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DecidedAt
+	}
+	return nil
+}
+
+type ListHookDecisionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // every account if empty
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListHookDecisionsRequest) Reset() {
+	*x = ListHookDecisionsRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListHookDecisionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListHookDecisionsRequest) ProtoMessage() {}
+
+func (x *ListHookDecisionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListHookDecisionsRequest.ProtoReflect.Descriptor instead.
+func (*ListHookDecisionsRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{104}
+}
+
+func (x *ListHookDecisionsRequest) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+type ListHookDecisionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Decisions     []*HookDecision        `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"` // the newest 100
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListHookDecisionsResponse) Reset() {
+	*x = ListHookDecisionsResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[105]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListHookDecisionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListHookDecisionsResponse) ProtoMessage() {}
+
+func (x *ListHookDecisionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[105]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListHookDecisionsResponse.ProtoReflect.Descriptor instead.
+func (*ListHookDecisionsResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{105}
+}
+
+func (x *ListHookDecisionsResponse) GetDecisions() []*HookDecision {
+	if x != nil {
+		return x.Decisions
+	}
+	return nil
+}
+
 var File_cbs_core_v1_core_proto protoreflect.FileDescriptor
 
 const file_cbs_core_v1_core_proto_rawDesc = "" +
@@ -7478,7 +7848,39 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x15SetHookPolicyResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
 	"\vapproval_id\x18\x02 \x01(\tR\n" +
-	"approvalId*Q\n" +
+	"approvalId\"\xe1\x01\n" +
+	"\n" +
+	"HookPolicy\x12\x1b\n" +
+	"\ttype_code\x18\x01 \x01(\tR\btypeCode\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\x12)\n" +
+	"\x04mode\x18\x03 \x01(\x0e2\x15.cbs.core.v1.HookModeR\x04mode\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x04 \x01(\x05R\ttimeoutMs\x12\x1f\n" +
+	"\vapproval_id\x18\x05 \x01(\tR\n" +
+	"approvalId\x121\n" +
+	"\x06set_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x05setAt\"\x19\n" +
+	"\x17ListHookPoliciesRequest\"O\n" +
+	"\x18ListHookPoliciesResponse\x123\n" +
+	"\bpolicies\x18\x01 \x03(\v2\x17.cbs.core.v1.HookPolicyR\bpolicies\"\xe5\x02\n" +
+	"\fHookDecision\x12\x1b\n" +
+	"\tintent_id\x18\x01 \x01(\tR\bintentId\x12'\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12!\n" +
+	"\fcommand_type\x18\x03 \x01(\tR\vcommandType\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x04 \x01(\tR\taccountId\x12\x1b\n" +
+	"\ttype_code\x18\x05 \x01(\tR\btypeCode\x12%\n" +
+	"\x0epolicy_version\x18\x06 \x01(\x05R\rpolicyVersion\x12\x18\n" +
+	"\aoutcome\x18\a \x01(\tR\aoutcome\x12\x16\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\x12\x1c\n" +
+	"\treference\x18\t \x01(\tR\treference\x129\n" +
+	"\n" +
+	"decided_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\"9\n" +
+	"\x18ListHookDecisionsRequest\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\"T\n" +
+	"\x19ListHookDecisionsResponse\x127\n" +
+	"\tdecisions\x18\x01 \x03(\v2\x19.cbs.core.v1.HookDecisionR\tdecisions*Q\n" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDIRECTION_DEBIT\x10\x01\x12\x14\n" +
@@ -7518,7 +7920,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x15HOOK_MODE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15HOOK_MODE_FAIL_CLOSED\x10\x01\x12\x17\n" +
 	"\x13HOOK_MODE_FAIL_OPEN\x10\x02\x12\x11\n" +
-	"\rHOOK_MODE_OFF\x10\x032\xe9\x1d\n" +
+	"\rHOOK_MODE_OFF\x10\x032\xb8\x1f\n" +
 	"\vCoreService\x12P\n" +
 	"\vOpenAccount\x12\x1f.cbs.core.v1.OpenAccountRequest\x1a .cbs.core.v1.OpenAccountResponse\x12\\\n" +
 	"\x0fPostTransaction\x12#.cbs.core.v1.PostTransactionRequest\x1a$.cbs.core.v1.PostTransactionResponse\x12Y\n" +
@@ -7564,7 +7966,9 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x11ResolveIdentifier\x12%.cbs.core.v1.ResolveIdentifierRequest\x1a&.cbs.core.v1.ResolveIdentifierResponse\"\x03\x90\x02\x01\x12X\n" +
 	"\fListEntities\x12 .cbs.core.v1.ListEntitiesRequest\x1a!.cbs.core.v1.ListEntitiesResponse\"\x03\x90\x02\x01\x12s\n" +
 	"\x15ListIdentifierHistory\x12).cbs.core.v1.ListIdentifierHistoryRequest\x1a*.cbs.core.v1.ListIdentifierHistoryResponse\"\x03\x90\x02\x01\x12g\n" +
-	"\x11ListSuspenseItems\x12%.cbs.core.v1.ListSuspenseItemsRequest\x1a&.cbs.core.v1.ListSuspenseItemsResponse\"\x03\x90\x02\x01B\x9e\x01\n" +
+	"\x11ListSuspenseItems\x12%.cbs.core.v1.ListSuspenseItemsRequest\x1a&.cbs.core.v1.ListSuspenseItemsResponse\"\x03\x90\x02\x01\x12d\n" +
+	"\x10ListHookPolicies\x12$.cbs.core.v1.ListHookPoliciesRequest\x1a%.cbs.core.v1.ListHookPoliciesResponse\"\x03\x90\x02\x01\x12g\n" +
+	"\x11ListHookDecisions\x12%.cbs.core.v1.ListHookDecisionsRequest\x1a&.cbs.core.v1.ListHookDecisionsResponse\"\x03\x90\x02\x01B\x9e\x01\n" +
 	"\x0fcom.cbs.core.v1B\tCoreProtoP\x01Z2github.com/raphi011/cbs/api/gen/cbs/core/v1;corev1\xa2\x02\x03CCX\xaa\x02\vCbs.Core.V1\xca\x02\vCbs\\Core\\V1\xe2\x02\x17Cbs\\Core\\V1\\GPBMetadata\xea\x02\rCbs::Core::V1b\x06proto3"
 
 var (
@@ -7580,7 +7984,7 @@ func file_cbs_core_v1_core_proto_rawDescGZIP() []byte {
 }
 
 var file_cbs_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 100)
+var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 106)
 var file_cbs_core_v1_core_proto_goTypes = []any{
 	(Direction)(0),                          // 0: cbs.core.v1.Direction
 	(PartyRole)(0),                          // 1: cbs.core.v1.PartyRole
@@ -7690,7 +8094,13 @@ var file_cbs_core_v1_core_proto_goTypes = []any{
 	(*ListSuspenseItemsResponse)(nil),       // 105: cbs.core.v1.ListSuspenseItemsResponse
 	(*SetHookPolicyRequest)(nil),            // 106: cbs.core.v1.SetHookPolicyRequest
 	(*SetHookPolicyResponse)(nil),           // 107: cbs.core.v1.SetHookPolicyResponse
-	(*timestamppb.Timestamp)(nil),           // 108: google.protobuf.Timestamp
+	(*HookPolicy)(nil),                      // 108: cbs.core.v1.HookPolicy
+	(*ListHookPoliciesRequest)(nil),         // 109: cbs.core.v1.ListHookPoliciesRequest
+	(*ListHookPoliciesResponse)(nil),        // 110: cbs.core.v1.ListHookPoliciesResponse
+	(*HookDecision)(nil),                    // 111: cbs.core.v1.HookDecision
+	(*ListHookDecisionsRequest)(nil),        // 112: cbs.core.v1.ListHookDecisionsRequest
+	(*ListHookDecisionsResponse)(nil),       // 113: cbs.core.v1.ListHookDecisionsResponse
+	(*timestamppb.Timestamp)(nil),           // 114: google.protobuf.Timestamp
 }
 var file_cbs_core_v1_core_proto_depIdxs = []int32{
 	8,   // 0: cbs.core.v1.OpenAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
@@ -7719,15 +8129,15 @@ var file_cbs_core_v1_core_proto_depIdxs = []int32{
 	85,  // 23: cbs.core.v1.PendingCommand.create_entity:type_name -> cbs.core.v1.CreateEntityRequest
 	101, // 24: cbs.core.v1.PendingCommand.clear_suspense_item:type_name -> cbs.core.v1.ClearSuspenseItemRequest
 	106, // 25: cbs.core.v1.PendingCommand.set_hook_policy:type_name -> cbs.core.v1.SetHookPolicyRequest
-	108, // 26: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
-	108, // 27: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
+	114, // 26: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
+	114, // 27: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
 	34,  // 28: cbs.core.v1.Approval.command:type_name -> cbs.core.v1.PendingCommand
 	35,  // 29: cbs.core.v1.ListApprovalsResponse.approvals:type_name -> cbs.core.v1.Approval
 	8,   // 30: cbs.core.v1.PostTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	39,  // 31: cbs.core.v1.PostTransactionRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	108, // 32: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	114, // 32: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
 	41,  // 33: cbs.core.v1.PostTransactionResponse.balance:type_name -> cbs.core.v1.Balance
-	108, // 34: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
+	114, // 34: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
 	59,  // 35: cbs.core.v1.Account.parties:type_name -> cbs.core.v1.AccountParty
 	29,  // 36: cbs.core.v1.Account.fees:type_name -> cbs.core.v1.FeeCharge
 	43,  // 37: cbs.core.v1.Account.identifiers:type_name -> cbs.core.v1.Identifier
@@ -7737,7 +8147,7 @@ var file_cbs_core_v1_core_proto_depIdxs = []int32{
 	43,  // 41: cbs.core.v1.RetireIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
 	8,   // 42: cbs.core.v1.MoveIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	43,  // 43: cbs.core.v1.ResolveIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
-	108, // 44: cbs.core.v1.IdentifierChange.changed_at:type_name -> google.protobuf.Timestamp
+	114, // 44: cbs.core.v1.IdentifierChange.changed_at:type_name -> google.protobuf.Timestamp
 	52,  // 45: cbs.core.v1.ListIdentifierHistoryResponse.changes:type_name -> cbs.core.v1.IdentifierChange
 	8,   // 46: cbs.core.v1.AddAssetRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	3,   // 47: cbs.core.v1.AddAssetRequest.class:type_name -> cbs.core.v1.AssetClass
@@ -7750,134 +8160,143 @@ var file_cbs_core_v1_core_proto_depIdxs = []int32{
 	42,  // 54: cbs.core.v1.ListAccountsResponse.accounts:type_name -> cbs.core.v1.Account
 	41,  // 55: cbs.core.v1.GetBalanceResponse.balance:type_name -> cbs.core.v1.Balance
 	0,   // 56: cbs.core.v1.Entry.direction:type_name -> cbs.core.v1.Direction
-	108, // 57: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
+	114, // 57: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
 	67,  // 58: cbs.core.v1.ListTransactionsResponse.entries:type_name -> cbs.core.v1.Entry
-	108, // 59: cbs.core.v1.StuckIntent.created_at:type_name -> google.protobuf.Timestamp
+	114, // 59: cbs.core.v1.StuckIntent.created_at:type_name -> google.protobuf.Timestamp
 	69,  // 60: cbs.core.v1.ListStuckIntentsResponse.intents:type_name -> cbs.core.v1.StuckIntent
 	8,   // 61: cbs.core.v1.ResolveIntentRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	108, // 62: cbs.core.v1.FailedJob.failed_at:type_name -> google.protobuf.Timestamp
+	114, // 62: cbs.core.v1.FailedJob.failed_at:type_name -> google.protobuf.Timestamp
 	74,  // 63: cbs.core.v1.ListFailedJobsResponse.jobs:type_name -> cbs.core.v1.FailedJob
 	8,   // 64: cbs.core.v1.RetryJobRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	108, // 65: cbs.core.v1.Calendar.closes_at:type_name -> google.protobuf.Timestamp
-	108, // 66: cbs.core.v1.Calendar.closed_at:type_name -> google.protobuf.Timestamp
+	114, // 65: cbs.core.v1.Calendar.closes_at:type_name -> google.protobuf.Timestamp
+	114, // 66: cbs.core.v1.Calendar.closed_at:type_name -> google.protobuf.Timestamp
 	79,  // 67: cbs.core.v1.ListCalendarsResponse.calendars:type_name -> cbs.core.v1.Calendar
 	8,   // 68: cbs.core.v1.SetCalendarDayRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	8,   // 69: cbs.core.v1.CreateEntityRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	8,   // 70: cbs.core.v1.CopyProductRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	84,  // 71: cbs.core.v1.ListEntitiesResponse.entities:type_name -> cbs.core.v1.Entity
 	8,   // 72: cbs.core.v1.CreateHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	108, // 73: cbs.core.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
+	114, // 73: cbs.core.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
 	39,  // 74: cbs.core.v1.CreateHoldRequest.details:type_name -> cbs.core.v1.PaymentDetails
 	41,  // 75: cbs.core.v1.CreateHoldResponse.balance:type_name -> cbs.core.v1.Balance
 	8,   // 76: cbs.core.v1.CaptureHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	39,  // 77: cbs.core.v1.CaptureHoldRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	108, // 78: cbs.core.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
+	114, // 78: cbs.core.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
 	41,  // 79: cbs.core.v1.CaptureHoldResponse.balance:type_name -> cbs.core.v1.Balance
 	8,   // 80: cbs.core.v1.ReleaseHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	41,  // 81: cbs.core.v1.ReleaseHoldResponse.balance:type_name -> cbs.core.v1.Balance
 	8,   // 82: cbs.core.v1.PostInternalTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	39,  // 83: cbs.core.v1.PostInternalTransactionRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	108, // 84: cbs.core.v1.PostInternalTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	114, // 84: cbs.core.v1.PostInternalTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
 	8,   // 85: cbs.core.v1.OpenSuspenseItemRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	6,   // 86: cbs.core.v1.OpenSuspenseItemRequest.reason:type_name -> cbs.core.v1.SuspenseReason
 	39,  // 87: cbs.core.v1.OpenSuspenseItemRequest.details:type_name -> cbs.core.v1.PaymentDetails
 	8,   // 88: cbs.core.v1.ClearSuspenseItemRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	6,   // 89: cbs.core.v1.SuspenseItem.reason:type_name -> cbs.core.v1.SuspenseReason
 	39,  // 90: cbs.core.v1.SuspenseItem.details:type_name -> cbs.core.v1.PaymentDetails
-	108, // 91: cbs.core.v1.SuspenseItem.opened_at:type_name -> google.protobuf.Timestamp
-	108, // 92: cbs.core.v1.SuspenseItem.cleared_at:type_name -> google.protobuf.Timestamp
+	114, // 91: cbs.core.v1.SuspenseItem.opened_at:type_name -> google.protobuf.Timestamp
+	114, // 92: cbs.core.v1.SuspenseItem.cleared_at:type_name -> google.protobuf.Timestamp
 	103, // 93: cbs.core.v1.ListSuspenseItemsResponse.items:type_name -> cbs.core.v1.SuspenseItem
 	8,   // 94: cbs.core.v1.SetHookPolicyRequest.meta:type_name -> cbs.core.v1.CommandMeta
 	7,   // 95: cbs.core.v1.SetHookPolicyRequest.mode:type_name -> cbs.core.v1.HookMode
-	9,   // 96: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
-	38,  // 97: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
-	11,  // 98: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
-	13,  // 99: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
-	15,  // 100: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
-	17,  // 101: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
-	19,  // 102: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
-	21,  // 103: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
-	23,  // 104: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
-	25,  // 105: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
-	30,  // 106: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
-	32,  // 107: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
-	72,  // 108: cbs.core.v1.CoreService.ResolveIntent:input_type -> cbs.core.v1.ResolveIntentRequest
-	77,  // 109: cbs.core.v1.CoreService.RetryJob:input_type -> cbs.core.v1.RetryJobRequest
-	82,  // 110: cbs.core.v1.CoreService.SetCalendarDay:input_type -> cbs.core.v1.SetCalendarDayRequest
-	27,  // 111: cbs.core.v1.CoreService.ChargeFee:input_type -> cbs.core.v1.ChargeFeeRequest
-	44,  // 112: cbs.core.v1.CoreService.AssignIdentifier:input_type -> cbs.core.v1.AssignIdentifierRequest
-	46,  // 113: cbs.core.v1.CoreService.RetireIdentifier:input_type -> cbs.core.v1.RetireIdentifierRequest
-	48,  // 114: cbs.core.v1.CoreService.MoveIdentifier:input_type -> cbs.core.v1.MoveIdentifierRequest
-	55,  // 115: cbs.core.v1.CoreService.AddAsset:input_type -> cbs.core.v1.AddAssetRequest
-	57,  // 116: cbs.core.v1.CoreService.SetAssetStatus:input_type -> cbs.core.v1.SetAssetStatusRequest
-	85,  // 117: cbs.core.v1.CoreService.CreateEntity:input_type -> cbs.core.v1.CreateEntityRequest
-	87,  // 118: cbs.core.v1.CoreService.CopyProduct:input_type -> cbs.core.v1.CopyProductRequest
-	91,  // 119: cbs.core.v1.CoreService.CreateHold:input_type -> cbs.core.v1.CreateHoldRequest
-	93,  // 120: cbs.core.v1.CoreService.CaptureHold:input_type -> cbs.core.v1.CaptureHoldRequest
-	95,  // 121: cbs.core.v1.CoreService.ReleaseHold:input_type -> cbs.core.v1.ReleaseHoldRequest
-	97,  // 122: cbs.core.v1.CoreService.PostInternalTransaction:input_type -> cbs.core.v1.PostInternalTransactionRequest
-	99,  // 123: cbs.core.v1.CoreService.OpenSuspenseItem:input_type -> cbs.core.v1.OpenSuspenseItemRequest
-	101, // 124: cbs.core.v1.CoreService.ClearSuspenseItem:input_type -> cbs.core.v1.ClearSuspenseItemRequest
-	106, // 125: cbs.core.v1.CoreService.SetHookPolicy:input_type -> cbs.core.v1.SetHookPolicyRequest
-	60,  // 126: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
-	62,  // 127: cbs.core.v1.CoreService.ListAccounts:input_type -> cbs.core.v1.ListAccountsRequest
-	64,  // 128: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
-	66,  // 129: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
-	36,  // 130: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
-	70,  // 131: cbs.core.v1.CoreService.ListStuckIntents:input_type -> cbs.core.v1.ListStuckIntentsRequest
-	75,  // 132: cbs.core.v1.CoreService.ListFailedJobs:input_type -> cbs.core.v1.ListFailedJobsRequest
-	80,  // 133: cbs.core.v1.CoreService.ListCalendars:input_type -> cbs.core.v1.ListCalendarsRequest
-	50,  // 134: cbs.core.v1.CoreService.ResolveIdentifier:input_type -> cbs.core.v1.ResolveIdentifierRequest
-	89,  // 135: cbs.core.v1.CoreService.ListEntities:input_type -> cbs.core.v1.ListEntitiesRequest
-	53,  // 136: cbs.core.v1.CoreService.ListIdentifierHistory:input_type -> cbs.core.v1.ListIdentifierHistoryRequest
-	104, // 137: cbs.core.v1.CoreService.ListSuspenseItems:input_type -> cbs.core.v1.ListSuspenseItemsRequest
-	10,  // 138: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
-	40,  // 139: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
-	12,  // 140: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
-	14,  // 141: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
-	16,  // 142: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
-	18,  // 143: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
-	20,  // 144: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
-	22,  // 145: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
-	24,  // 146: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
-	26,  // 147: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
-	31,  // 148: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
-	33,  // 149: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
-	73,  // 150: cbs.core.v1.CoreService.ResolveIntent:output_type -> cbs.core.v1.ResolveIntentResponse
-	78,  // 151: cbs.core.v1.CoreService.RetryJob:output_type -> cbs.core.v1.RetryJobResponse
-	83,  // 152: cbs.core.v1.CoreService.SetCalendarDay:output_type -> cbs.core.v1.SetCalendarDayResponse
-	28,  // 153: cbs.core.v1.CoreService.ChargeFee:output_type -> cbs.core.v1.ChargeFeeResponse
-	45,  // 154: cbs.core.v1.CoreService.AssignIdentifier:output_type -> cbs.core.v1.AssignIdentifierResponse
-	47,  // 155: cbs.core.v1.CoreService.RetireIdentifier:output_type -> cbs.core.v1.RetireIdentifierResponse
-	49,  // 156: cbs.core.v1.CoreService.MoveIdentifier:output_type -> cbs.core.v1.MoveIdentifierResponse
-	56,  // 157: cbs.core.v1.CoreService.AddAsset:output_type -> cbs.core.v1.AddAssetResponse
-	58,  // 158: cbs.core.v1.CoreService.SetAssetStatus:output_type -> cbs.core.v1.SetAssetStatusResponse
-	86,  // 159: cbs.core.v1.CoreService.CreateEntity:output_type -> cbs.core.v1.CreateEntityResponse
-	88,  // 160: cbs.core.v1.CoreService.CopyProduct:output_type -> cbs.core.v1.CopyProductResponse
-	92,  // 161: cbs.core.v1.CoreService.CreateHold:output_type -> cbs.core.v1.CreateHoldResponse
-	94,  // 162: cbs.core.v1.CoreService.CaptureHold:output_type -> cbs.core.v1.CaptureHoldResponse
-	96,  // 163: cbs.core.v1.CoreService.ReleaseHold:output_type -> cbs.core.v1.ReleaseHoldResponse
-	98,  // 164: cbs.core.v1.CoreService.PostInternalTransaction:output_type -> cbs.core.v1.PostInternalTransactionResponse
-	100, // 165: cbs.core.v1.CoreService.OpenSuspenseItem:output_type -> cbs.core.v1.OpenSuspenseItemResponse
-	102, // 166: cbs.core.v1.CoreService.ClearSuspenseItem:output_type -> cbs.core.v1.ClearSuspenseItemResponse
-	107, // 167: cbs.core.v1.CoreService.SetHookPolicy:output_type -> cbs.core.v1.SetHookPolicyResponse
-	61,  // 168: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
-	63,  // 169: cbs.core.v1.CoreService.ListAccounts:output_type -> cbs.core.v1.ListAccountsResponse
-	65,  // 170: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
-	68,  // 171: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
-	37,  // 172: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
-	71,  // 173: cbs.core.v1.CoreService.ListStuckIntents:output_type -> cbs.core.v1.ListStuckIntentsResponse
-	76,  // 174: cbs.core.v1.CoreService.ListFailedJobs:output_type -> cbs.core.v1.ListFailedJobsResponse
-	81,  // 175: cbs.core.v1.CoreService.ListCalendars:output_type -> cbs.core.v1.ListCalendarsResponse
-	51,  // 176: cbs.core.v1.CoreService.ResolveIdentifier:output_type -> cbs.core.v1.ResolveIdentifierResponse
-	90,  // 177: cbs.core.v1.CoreService.ListEntities:output_type -> cbs.core.v1.ListEntitiesResponse
-	54,  // 178: cbs.core.v1.CoreService.ListIdentifierHistory:output_type -> cbs.core.v1.ListIdentifierHistoryResponse
-	105, // 179: cbs.core.v1.CoreService.ListSuspenseItems:output_type -> cbs.core.v1.ListSuspenseItemsResponse
-	138, // [138:180] is the sub-list for method output_type
-	96,  // [96:138] is the sub-list for method input_type
-	96,  // [96:96] is the sub-list for extension type_name
-	96,  // [96:96] is the sub-list for extension extendee
-	0,   // [0:96] is the sub-list for field type_name
+	7,   // 96: cbs.core.v1.HookPolicy.mode:type_name -> cbs.core.v1.HookMode
+	114, // 97: cbs.core.v1.HookPolicy.set_at:type_name -> google.protobuf.Timestamp
+	108, // 98: cbs.core.v1.ListHookPoliciesResponse.policies:type_name -> cbs.core.v1.HookPolicy
+	114, // 99: cbs.core.v1.HookDecision.decided_at:type_name -> google.protobuf.Timestamp
+	111, // 100: cbs.core.v1.ListHookDecisionsResponse.decisions:type_name -> cbs.core.v1.HookDecision
+	9,   // 101: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
+	38,  // 102: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
+	11,  // 103: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
+	13,  // 104: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
+	15,  // 105: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
+	17,  // 106: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
+	19,  // 107: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
+	21,  // 108: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
+	23,  // 109: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
+	25,  // 110: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
+	30,  // 111: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
+	32,  // 112: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
+	72,  // 113: cbs.core.v1.CoreService.ResolveIntent:input_type -> cbs.core.v1.ResolveIntentRequest
+	77,  // 114: cbs.core.v1.CoreService.RetryJob:input_type -> cbs.core.v1.RetryJobRequest
+	82,  // 115: cbs.core.v1.CoreService.SetCalendarDay:input_type -> cbs.core.v1.SetCalendarDayRequest
+	27,  // 116: cbs.core.v1.CoreService.ChargeFee:input_type -> cbs.core.v1.ChargeFeeRequest
+	44,  // 117: cbs.core.v1.CoreService.AssignIdentifier:input_type -> cbs.core.v1.AssignIdentifierRequest
+	46,  // 118: cbs.core.v1.CoreService.RetireIdentifier:input_type -> cbs.core.v1.RetireIdentifierRequest
+	48,  // 119: cbs.core.v1.CoreService.MoveIdentifier:input_type -> cbs.core.v1.MoveIdentifierRequest
+	55,  // 120: cbs.core.v1.CoreService.AddAsset:input_type -> cbs.core.v1.AddAssetRequest
+	57,  // 121: cbs.core.v1.CoreService.SetAssetStatus:input_type -> cbs.core.v1.SetAssetStatusRequest
+	85,  // 122: cbs.core.v1.CoreService.CreateEntity:input_type -> cbs.core.v1.CreateEntityRequest
+	87,  // 123: cbs.core.v1.CoreService.CopyProduct:input_type -> cbs.core.v1.CopyProductRequest
+	91,  // 124: cbs.core.v1.CoreService.CreateHold:input_type -> cbs.core.v1.CreateHoldRequest
+	93,  // 125: cbs.core.v1.CoreService.CaptureHold:input_type -> cbs.core.v1.CaptureHoldRequest
+	95,  // 126: cbs.core.v1.CoreService.ReleaseHold:input_type -> cbs.core.v1.ReleaseHoldRequest
+	97,  // 127: cbs.core.v1.CoreService.PostInternalTransaction:input_type -> cbs.core.v1.PostInternalTransactionRequest
+	99,  // 128: cbs.core.v1.CoreService.OpenSuspenseItem:input_type -> cbs.core.v1.OpenSuspenseItemRequest
+	101, // 129: cbs.core.v1.CoreService.ClearSuspenseItem:input_type -> cbs.core.v1.ClearSuspenseItemRequest
+	106, // 130: cbs.core.v1.CoreService.SetHookPolicy:input_type -> cbs.core.v1.SetHookPolicyRequest
+	60,  // 131: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
+	62,  // 132: cbs.core.v1.CoreService.ListAccounts:input_type -> cbs.core.v1.ListAccountsRequest
+	64,  // 133: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
+	66,  // 134: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
+	36,  // 135: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
+	70,  // 136: cbs.core.v1.CoreService.ListStuckIntents:input_type -> cbs.core.v1.ListStuckIntentsRequest
+	75,  // 137: cbs.core.v1.CoreService.ListFailedJobs:input_type -> cbs.core.v1.ListFailedJobsRequest
+	80,  // 138: cbs.core.v1.CoreService.ListCalendars:input_type -> cbs.core.v1.ListCalendarsRequest
+	50,  // 139: cbs.core.v1.CoreService.ResolveIdentifier:input_type -> cbs.core.v1.ResolveIdentifierRequest
+	89,  // 140: cbs.core.v1.CoreService.ListEntities:input_type -> cbs.core.v1.ListEntitiesRequest
+	53,  // 141: cbs.core.v1.CoreService.ListIdentifierHistory:input_type -> cbs.core.v1.ListIdentifierHistoryRequest
+	104, // 142: cbs.core.v1.CoreService.ListSuspenseItems:input_type -> cbs.core.v1.ListSuspenseItemsRequest
+	109, // 143: cbs.core.v1.CoreService.ListHookPolicies:input_type -> cbs.core.v1.ListHookPoliciesRequest
+	112, // 144: cbs.core.v1.CoreService.ListHookDecisions:input_type -> cbs.core.v1.ListHookDecisionsRequest
+	10,  // 145: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
+	40,  // 146: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
+	12,  // 147: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
+	14,  // 148: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
+	16,  // 149: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
+	18,  // 150: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
+	20,  // 151: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
+	22,  // 152: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
+	24,  // 153: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
+	26,  // 154: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
+	31,  // 155: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
+	33,  // 156: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
+	73,  // 157: cbs.core.v1.CoreService.ResolveIntent:output_type -> cbs.core.v1.ResolveIntentResponse
+	78,  // 158: cbs.core.v1.CoreService.RetryJob:output_type -> cbs.core.v1.RetryJobResponse
+	83,  // 159: cbs.core.v1.CoreService.SetCalendarDay:output_type -> cbs.core.v1.SetCalendarDayResponse
+	28,  // 160: cbs.core.v1.CoreService.ChargeFee:output_type -> cbs.core.v1.ChargeFeeResponse
+	45,  // 161: cbs.core.v1.CoreService.AssignIdentifier:output_type -> cbs.core.v1.AssignIdentifierResponse
+	47,  // 162: cbs.core.v1.CoreService.RetireIdentifier:output_type -> cbs.core.v1.RetireIdentifierResponse
+	49,  // 163: cbs.core.v1.CoreService.MoveIdentifier:output_type -> cbs.core.v1.MoveIdentifierResponse
+	56,  // 164: cbs.core.v1.CoreService.AddAsset:output_type -> cbs.core.v1.AddAssetResponse
+	58,  // 165: cbs.core.v1.CoreService.SetAssetStatus:output_type -> cbs.core.v1.SetAssetStatusResponse
+	86,  // 166: cbs.core.v1.CoreService.CreateEntity:output_type -> cbs.core.v1.CreateEntityResponse
+	88,  // 167: cbs.core.v1.CoreService.CopyProduct:output_type -> cbs.core.v1.CopyProductResponse
+	92,  // 168: cbs.core.v1.CoreService.CreateHold:output_type -> cbs.core.v1.CreateHoldResponse
+	94,  // 169: cbs.core.v1.CoreService.CaptureHold:output_type -> cbs.core.v1.CaptureHoldResponse
+	96,  // 170: cbs.core.v1.CoreService.ReleaseHold:output_type -> cbs.core.v1.ReleaseHoldResponse
+	98,  // 171: cbs.core.v1.CoreService.PostInternalTransaction:output_type -> cbs.core.v1.PostInternalTransactionResponse
+	100, // 172: cbs.core.v1.CoreService.OpenSuspenseItem:output_type -> cbs.core.v1.OpenSuspenseItemResponse
+	102, // 173: cbs.core.v1.CoreService.ClearSuspenseItem:output_type -> cbs.core.v1.ClearSuspenseItemResponse
+	107, // 174: cbs.core.v1.CoreService.SetHookPolicy:output_type -> cbs.core.v1.SetHookPolicyResponse
+	61,  // 175: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
+	63,  // 176: cbs.core.v1.CoreService.ListAccounts:output_type -> cbs.core.v1.ListAccountsResponse
+	65,  // 177: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
+	68,  // 178: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
+	37,  // 179: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
+	71,  // 180: cbs.core.v1.CoreService.ListStuckIntents:output_type -> cbs.core.v1.ListStuckIntentsResponse
+	76,  // 181: cbs.core.v1.CoreService.ListFailedJobs:output_type -> cbs.core.v1.ListFailedJobsResponse
+	81,  // 182: cbs.core.v1.CoreService.ListCalendars:output_type -> cbs.core.v1.ListCalendarsResponse
+	51,  // 183: cbs.core.v1.CoreService.ResolveIdentifier:output_type -> cbs.core.v1.ResolveIdentifierResponse
+	90,  // 184: cbs.core.v1.CoreService.ListEntities:output_type -> cbs.core.v1.ListEntitiesResponse
+	54,  // 185: cbs.core.v1.CoreService.ListIdentifierHistory:output_type -> cbs.core.v1.ListIdentifierHistoryResponse
+	105, // 186: cbs.core.v1.CoreService.ListSuspenseItems:output_type -> cbs.core.v1.ListSuspenseItemsResponse
+	110, // 187: cbs.core.v1.CoreService.ListHookPolicies:output_type -> cbs.core.v1.ListHookPoliciesResponse
+	113, // 188: cbs.core.v1.CoreService.ListHookDecisions:output_type -> cbs.core.v1.ListHookDecisionsResponse
+	145, // [145:189] is the sub-list for method output_type
+	101, // [101:145] is the sub-list for method input_type
+	101, // [101:101] is the sub-list for extension type_name
+	101, // [101:101] is the sub-list for extension extendee
+	0,   // [0:101] is the sub-list for field type_name
 }
 
 func init() { file_cbs_core_v1_core_proto_init() }
@@ -7907,7 +8326,7 @@ func file_cbs_core_v1_core_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_core_v1_core_proto_rawDesc), len(file_cbs_core_v1_core_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   100,
+			NumMessages:   106,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
