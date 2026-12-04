@@ -75,6 +75,9 @@ const usage = `usage: gateway <command>
                                                             topics (10s)
                -allow-private-endpoints                     send to http and to private addresses
                                                             as well: dev only
+               -schedule                                    the waits after each failed attempt,
+                                                            comma-separated, such as 5s,10s: the
+                                                            last failure parks (about a day of waits)
              Secrets come from the environment only:
                GATEWAY_APP_DSN  connection string for gateway_app
              gateway.webhooks.attempts counts attempts by outcome; alert on
@@ -238,11 +241,19 @@ func runWebhooks(ctx context.Context, args []string) error {
 	group := flags.String("group", cmp.Or(os.Getenv("GATEWAY_WEBHOOKS_GROUP"), webhooks.DefaultGroup), "consumer group, one per Gateway database")
 	metadataInterval := flags.Duration("metadata-interval", webhooks.DefaultMetadataInterval, "how often the broker is asked for new topics")
 	allowPrivate := flags.Bool("allow-private-endpoints", false, "send to http and to private addresses as well: dev only")
+	scheduleFlag := flags.String("schedule", "", "the waits after each failed attempt, comma-separated; the last failure parks (about a day of waits)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("webhooks: unexpected argument %q", flags.Arg(0))
+	}
+	var schedule []time.Duration // nil: the default
+	if *scheduleFlag != "" {
+		var err error
+		if schedule, err = webhooks.ParseSchedule(*scheduleFlag); err != nil {
+			return fmt.Errorf("webhooks: -%w", err)
+		}
 	}
 	if *workers < 1 || *keyFile == "" || *metadataInterval <= 0 {
 		return errors.New("webhooks: -workers must be at least 1, -metadata-interval greater than 0 and -signing-key-file is required")
@@ -267,7 +278,7 @@ func runWebhooks(ctx context.Context, args []string) error {
 	slog.InfoContext(ctx, "sending webhooks", "brokers", *brokers, "key_id", signer.KeyID(), "allow_private_endpoints", *allowPrivate)
 	err = webhooks.Run(ctx, pool, webhooks.Config{
 		Brokers: strings.Split(*brokers, ","), Group: *group, Signer: signer, Clock: clock.System{}, Workers: *workers, AllowPrivate: *allowPrivate,
-		MetadataInterval: *metadataInterval,
+		MetadataInterval: *metadataInterval, Schedule: schedule,
 	})
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

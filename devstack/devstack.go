@@ -390,8 +390,9 @@ func (s *Stack) SimRail() error {
 }
 
 // Webhooks starts the sender of webhooks, with a signing key of the run. It
-// sends to http and to private addresses too, and looks for a new tenant's
-// topics every second. `gateway admin public-key` prints the key's public half.
+// sends to http and to private addresses too, looks for a new tenant's
+// topics every second, and parks an event after 35 seconds of failures
+// instead of a day. `gateway admin public-key` prints the key's public half.
 func (s *Stack) Webhooks() error {
 	gateway, err := s.gateway()
 	if err != nil {
@@ -400,7 +401,7 @@ func (s *Stack) Webhooks() error {
 	if err := os.WriteFile(filepath.Join(s.dir, "signing.key"), []byte(randomHex()), 0o600); err != nil {
 		return err
 	}
-	return s.Serve("", gateway, "webhooks", "-allow-private-endpoints", "-metadata-interval", "1s")
+	return s.Serve("", gateway, "webhooks", "-allow-private-endpoints", "-metadata-interval", "1s", "-schedule", "5s,10s,20s")
 }
 
 // HooksAddr is where Hooks serves the pre-commit hooks; `make run` gives it

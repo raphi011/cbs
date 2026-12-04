@@ -15,6 +15,7 @@ package webhooks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -44,6 +45,20 @@ import (
 var DefaultSchedule = []time.Duration{
 	10 * time.Second, time.Minute, 5 * time.Minute, 30 * time.Minute, time.Hour,
 	2 * time.Hour, 4 * time.Hour, 8 * time.Hour, 8 * time.Hour,
+}
+
+// ParseSchedule reads a schedule as comma-separated durations, each greater
+// than 0.
+func ParseSchedule(s string) ([]time.Duration, error) {
+	var schedule []time.Duration
+	for part := range strings.SplitSeq(s, ",") {
+		d, err := time.ParseDuration(strings.TrimSpace(part))
+		if err != nil || d <= 0 {
+			return nil, fmt.Errorf("schedule: %q is not a duration greater than 0", part)
+		}
+		schedule = append(schedule, d)
+	}
+	return schedule, nil
 }
 
 const (

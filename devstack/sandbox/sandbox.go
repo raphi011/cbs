@@ -7,6 +7,7 @@ package sandbox
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
 	"log/slog"
@@ -19,6 +20,7 @@ import (
 
 	gatewayv1 "github.com/raphi011/cbs/api/gen/cbs/gateway/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
+	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
@@ -43,6 +45,14 @@ type Config struct {
 	// Synthetic runs one round of the synthetic-tenant check on an account
 	// and returns what it printed.
 	Synthetic func(accountID string) (string, error)
+
+	// The tenant's webhook endpoint, which the receiver plays: the key that
+	// signs deliveries, and gateway admin for the endpoint's parked streams.
+	EndpointID string
+	KeyID      string
+	PublicKey  ed25519.PublicKey
+	Admin      func(args ...string) (string, error)
+	Clock      clock.Clock
 }
 
 type sandbox struct {
@@ -57,6 +67,11 @@ type sandbox struct {
 	// shortcut: one outcome for every browser, shown to whichever loads the
 	// page next; enough for one developer at a time.
 	outcome outcome
+
+	// The receiver's, apart: a delivery must not wait for a synthetic round.
+	recvMu     sync.Mutex
+	down       bool
+	deliveries []delivery // the newest maxDeliveries, oldest first
 }
 
 type outcome struct {
@@ -65,10 +80,12 @@ type outcome struct {
 	Output string // of a synthetic round
 }
 
-// New returns the page's handler.
-func New(cfg Config) (http.Handler, error) {
-	if cfg.TenantID == "" || cfg.SimRailURL == "" || cfg.ConsoleURL == "" || cfg.Synthetic == nil {
-		return nil, errors.New("sandbox: tenant, rail URL, console URL and the synthetic round must all be configured")
+// New returns the page's handler and the receiver's, which is the tenant's
+// webhook endpoint.
+func New(cfg Config) (page, receiver http.Handler, err error) {
+	if cfg.TenantID == "" || cfg.SimRailURL == "" || cfg.ConsoleURL == "" || cfg.Synthetic == nil ||
+		cfg.EndpointID == "" || cfg.KeyID == "" || len(cfg.PublicKey) != ed25519.PublicKeySize || cfg.Admin == nil || cfg.Clock == nil {
+		return nil, nil, errors.New("sandbox: tenant, rail URL, console URL, synthetic round, endpoint, signing key, admin and clock must all be configured")
 	}
 	withTenant := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -89,8 +106,10 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /settle", s.action(s.settle))
 	mux.HandleFunc("POST /services/{name}/{do}", s.action(s.service))
 	mux.HandleFunc("POST /synthetic", s.action(s.synthetic))
+	mux.HandleFunc("POST /receiver/{state}", s.action(s.receiverState))
+	mux.HandleFunc("POST /parked/replay", s.action(s.replay))
 	// A page of another site must not post a form here.
-	return http.NewCrossOriginProtection().Handler(mux), nil
+	return http.NewCrossOriginProtection().Handler(mux), http.HandlerFunc(s.receive), nil
 }
 
 func newRef() string { return "sbx-" + strings.ToLower(rand.Text()[:10]) }
@@ -228,6 +247,11 @@ func (s *sandbox) show(w http.ResponseWriter, r *http.Request) {
 		running[v.Name] = !s.stopped[v.Name]
 	}
 	s.mu.Unlock()
+	s.recvMu.Lock()
+	down, deliveries := s.down, slices.Clone(s.deliveries)
+	s.recvMu.Unlock()
+	slices.Reverse(deliveries)
+	parked, parkedErr := s.parked()
 	var payments []payment
 	for _, ref := range slices.Backward(refs) {
 		p := payment{Ref: ref, GetPaymentResponse: &gatewayv1.GetPaymentResponse{}}
@@ -241,7 +265,7 @@ func (s *sandbox) show(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := page(s.cfg, running, o, payments).Render(r.Context(), w); err != nil {
+	if err := page(s.cfg, running, o, payments, webhooksView{Down: down, Deliveries: deliveries, Parked: parked, ParkedErr: parkedErr}).Render(r.Context(), w); err != nil {
 		slog.ErrorContext(r.Context(), "sandbox: render", "error", err)
 	}
 }

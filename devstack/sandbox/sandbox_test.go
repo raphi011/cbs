@@ -2,6 +2,8 @@ package sandbox
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
@@ -11,14 +13,19 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
 	gatewayv1 "github.com/raphi011/cbs/api/gen/cbs/gateway/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
+	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/signing"
 	"github.com/raphi011/cbs/platform/tenant"
 )
+
+var ctx = context.Background()
 
 // rail is the simulated rail as the page sees it: it records what it is
 // sent, and says of every payment what status holds.
@@ -72,13 +79,27 @@ func TestSandbox(t *testing.T) {
 		Name: "hooks", About: "fails by its policy",
 		Stop: func() { calls = append(calls, "stop") }, Start: func() error { calls = append(calls, "start"); return nil },
 	}
-	handler, err := New(Config{
+	signer, err := signing.NewKeySigner(make([]byte, ed25519.SeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var admin [][]string
+	parkedOut := ""
+	handler, receiver, err := New(Config{
 		TenantID: "tenant-1", SimRailURL: railServer.URL, ConsoleURL: "http://console.test", Services: []Service{stoppable}, Deny: []string{"Evil Corp"},
 		Synthetic: func(account string) (string, error) {
 			if account != "acc-1" {
 				return "no such account", errors.New("exit status 1")
 			}
 			return "round 1 ok", nil
+		},
+		EndpointID: "ep-1", KeyID: signer.KeyID(), PublicKey: signer.Public(), Clock: clock.NewTest(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)),
+		Admin: func(args ...string) (string, error) {
+			admin = append(admin, args)
+			if args[0] == "parked" {
+				return parkedOut, nil
+			}
+			return "", nil
 		},
 	})
 	if err != nil {
@@ -165,6 +186,63 @@ func TestSandbox(t *testing.T) {
 			t.Errorf("the outcome is shown again:\n%s", body)
 		}
 	}
+	// The receiver keeps what it gets and checks the signature; down, it
+	// answers 503.
+	endpoint := httptest.NewServer(receiver)
+	defer endpoint.Close()
+	deliver := func(body string, tamper bool) int {
+		t.Helper()
+		signature, _, err := signer.Sign(ctx, []byte("evt-1.1764842400."+body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tamper {
+			body += " "
+		}
+		req, _ := http.NewRequest(http.MethodPost, endpoint.URL, strings.NewReader(body))
+		req.Header.Set("Webhook-Id", "evt-1")
+		req.Header.Set("Webhook-Timestamp", "1764842400")
+		req.Header.Set("Webhook-Key-Id", signer.KeyID())
+		req.Header.Set("Webhook-Signature", "v1a,"+base64.StdEncoding.EncodeToString(signature))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	if status := deliver(`{"type":"transaction.posted"}`, false); status != http.StatusNoContent {
+		t.Errorf("a delivery: status %d", status)
+	}
+	send("/receiver/down", url.Values{})
+	if status := deliver(`{"type":"account.opened"}`, true); status != http.StatusServiceUnavailable {
+		t.Errorf("a delivery while down: status %d", status)
+	}
+	parkedOut = `endpoint=ep-1 stream=acc-ledger-1 event=evt-1 type=account.opened attempts=4 waiting=2 received=2026-12-04T10:00:00Z error="HTTP 503"` + "\n"
+	got = send("/receiver/up", url.Values{})
+	for _, want := range []string{
+		"The receiver answers 204 again.",
+		"<td>10:00:00</td><td class=\"num\">503</td><td>account.opened</td><td><strong>does not verify</strong></td>",
+		"<td>10:00:00</td><td class=\"num\">204</td><td>transaction.posted</td><td>valid</td>",
+		"<td class=\"id\">acc-ledger-1</td><td>account.opened</td><td class=\"num\">4</td><td class=\"num\">2</td><td>HTTP 503</td>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the webhooks lack %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, ">503<") > strings.Index(got, ">204<") {
+		t.Errorf("the deliveries are not newest first:\n%s", got)
+	}
+	send("/parked/replay", url.Values{"endpoint_id": {"ep-1"}, "stream_key": {"acc-ledger-1"}})
+	// The page that follows asks for the parked streams again.
+	if replayed := admin[len(admin)-2]; strings.Join(replayed, " ") != "replay tenant-1 ep-1 acc-ledger-1" {
+		t.Errorf("the replay asked gateway admin %v", replayed)
+	}
+	parkedOut = "something else\n"
+	if got := send("/receiver/up", url.Values{}); !strings.Contains(got, "gateway admin parked printed a line it should not") {
+		t.Errorf("a line of gateway admin parked the page cannot read:\n%s", got)
+	}
+
 	// A form of another site is refused.
 	req, _ := http.NewRequest(http.MethodPost, page.URL+"/services/hooks/stop", nil)
 	req.Header.Set("Sec-Fetch-Site", "cross-site")

@@ -563,3 +563,15 @@ func TestVerify(t *testing.T) {
 		t.Error("verified without a signature")
 	}
 }
+
+func TestParseSchedule(t *testing.T) {
+	got, err := ParseSchedule("5s, 1m,10ms")
+	if want := []time.Duration{5 * time.Second, time.Minute, 10 * time.Millisecond}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("a schedule: %v (%v), want %v", got, err, want)
+	}
+	for _, bad := range []string{"", "5s,", "0s", "-1s", "soon"} {
+		if got, err := ParseSchedule(bad); err == nil {
+			t.Errorf("%q: %v, want an error", bad, got)
+		}
+	}
+}

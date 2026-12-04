@@ -2,10 +2,11 @@ package sandbox
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 )
 
-templ page(cfg Config, running map[string]bool, o outcome, payments []payment) {
+templ page(cfg Config, running map[string]bool, o outcome, payments []payment, wh webhooksView) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -118,6 +119,86 @@ templ page(cfg Config, running map[string]bool, o outcome, payments []payment) {
 					</label>
 					<button>Settle</button>
 				</form>
+			</section>
+			<section>
+				<h2>Webhooks</h2>
+				<p>
+					The tenant's endpoint <span class="id">{ cfg.EndpointID }</span>, played here: it gets every event of the tenant, signed with the platform's key <span class="id">{ cfg.KeyID }</span>, and checks each signature.
+					if wh.Down {
+						It is <strong>down</strong>: it answers 503.
+					} else {
+						It is up: it answers 204.
+					}
+				</p>
+				if wh.Down {
+					<form method="post" action="/receiver/up"><button>Bring the receiver up</button></form>
+				} else {
+					<form method="post" action="/receiver/down"><button>Take the receiver down</button></form>
+				}
+				<h3>Parked streams</h3>
+				if wh.ParkedErr != nil {
+					<p role="status" class="failed">{ wh.ParkedErr.Error() }</p>
+				}
+				if len(wh.Parked) == 0 {
+					<p>None.</p>
+				} else {
+					<table>
+						<tr>
+							<th>Stream</th>
+							<th>Event</th>
+							<th class="num">Attempts</th>
+							<th class="num">Waiting behind it</th>
+							<th>Last error</th>
+							<th></th>
+						</tr>
+						for _, p := range wh.Parked {
+							<tr>
+								<td class="id">{ p.StreamKey }</td>
+								<td>{ p.EventType }</td>
+								<td class="num">{ p.Attempts }</td>
+								<td class="num">{ p.Waiting }</td>
+								<td>{ p.LastError }</td>
+								<td>
+									<form method="post" action="/parked/replay">
+										<input type="hidden" name="endpoint_id" value={ p.EndpointID }/>
+										<input type="hidden" name="stream_key" value={ p.StreamKey }/>
+										<button>replay</button>
+									</form>
+								</td>
+							</tr>
+						}
+					</table>
+				}
+				<h3>Deliveries</h3>
+				if len(wh.Deliveries) == 0 {
+					<p>None yet. <a href="/">Refresh</a></p>
+				} else {
+					<p>The newest first, at most 100. <a href="/">Refresh</a></p>
+					<table>
+						<tr>
+							<th>Received at</th>
+							<th>Answered</th>
+							<th>Event</th>
+							<th>Signature</th>
+							<th>Webhook-Id</th>
+							<th>Body</th>
+						</tr>
+						for _, d := range wh.Deliveries {
+							<tr>
+								<td>{ d.At.UTC().Format("15:04:05") }</td>
+								<td class="num">{ strconv.Itoa(d.Answered) }</td>
+								<td>{ d.Type }</td>
+								if d.Verified {
+									<td>valid</td>
+								} else {
+									<td><strong>does not verify</strong></td>
+								}
+								<td class="id">{ d.ID }</td>
+								<td><details><summary>JSON</summary><pre>{ d.Body }</pre></details></td>
+							</tr>
+						}
+					</table>
+				}
 			</section>
 			<section>
 				<h2>Services</h2>
