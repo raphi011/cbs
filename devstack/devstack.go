@@ -5,11 +5,13 @@
 package devstack
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -22,6 +24,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
 
 	"github.com/raphi011/cbs/platform/mtls"
 )
@@ -196,7 +201,9 @@ func (s *Stack) Serve(addr, binary string, args ...string) error {
 // Relay starts the gateway's relay to the broker of `make up`. It publishes
 // what is committed from here on: the replication slots are dropped before
 // it starts and after it stops, so a stack that is not running keeps no log
-// back, and no run reads what an earlier one sealed with its own key.
+// back, and no run reads what an earlier one sealed with its own key. The
+// tenant's topics go when it stops too: each run has a new tenant, and the
+// broker of `make up` has room for the partitions of about eight.
 func (s *Stack) Relay() error {
 	gateway, err := s.Build("./gateway/cmd/gateway")
 	if err != nil {
@@ -225,8 +232,43 @@ func (s *Stack) Relay() error {
 		if err := dropSlots(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
+		if err := s.deleteTopics(); err != nil {
+			fmt.Fprintln(os.Stderr, "delete the tenant's topics:", err)
+		}
 	})
 	return s.Serve("", gateway, "relay")
+}
+
+// deleteTopics deletes the two topics the relay made for the stack's tenant
+// (relay.Topics in the gateway), at the broker the relay writes to.
+func (s *Stack) deleteTopics() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	brokers := cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092") // the relay's default
+	admin, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(brokers, ",")...))
+	if err != nil {
+		return err
+	}
+	defer admin.Close()
+	req := kmsg.NewPtrDeleteTopicsRequest()
+	req.TimeoutMillis = 10_000
+	for _, topic := range []string{"cbs." + s.TenantID + ".events", "cbs." + s.TenantID + ".events.restricted"} {
+		// Redpanda deletes by Topics; TopicNames alone deletes nothing.
+		rt := kmsg.NewDeleteTopicsRequestTopic()
+		rt.Topic = kmsg.StringPtr(topic)
+		req.TopicNames, req.Topics = append(req.TopicNames, topic), append(req.Topics, rt)
+	}
+	resp, err := req.RequestWith(ctx, admin)
+	if err != nil {
+		return err
+	}
+	for _, t := range resp.Topics {
+		// A run that published nothing has no topics.
+		if err := kerr.ErrorForCode(t.ErrorCode); err != nil && !errors.Is(err, kerr.UnknownTopicOrPartition) {
+			return fmt.Errorf("%s: %w", *t.Topic, err)
+		}
+	}
+	return nil
 }
 
 // Stop ends the services, the last one started first.
