@@ -169,12 +169,18 @@ func (a *App) Recover(ctx context.Context, minAge time.Duration) (completed int,
 // Dispatch does once, and at once, what the scheduler's jobs do when they
 // are due: it closes the business dates that have reached their cut-off,
 // does the next step of every fee that is owed and completes the closures
-// that can be completed, and counts each. It stops at the first failure. Run does it on a schedule; the simulator and the tests call it,
+// that can be completed, and counts each. Before those it opens the
+// internal accounts that entities lack. It stops at the first failure. Run does it on a schedule; the simulator and the tests call it,
 // because the schedule follows the wall clock and not Config.Clock.
 func (a *App) Dispatch(ctx context.Context) (closed, fees, closures int, err error) {
-	closes, charges, completions, err := a.service.Due(ctx)
+	closes, charges, completions, openings, err := a.service.Due(ctx)
 	if err != nil {
 		return 0, 0, 0, err
+	}
+	for _, job := range openings {
+		if err := a.service.InternalAccounts(ctx, job); err != nil {
+			return 0, 0, 0, err
+		}
 	}
 	for _, job := range closes {
 		if err := a.service.CloseDay(ctx, job); err != nil {

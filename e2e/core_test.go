@@ -83,7 +83,7 @@ func TestOpenAndPost(t *testing.T) {
 	if code := codeOf(e.c.PostTransaction, other); code != connect.CodeAlreadyExists {
 		t.Errorf("same key, other amount: %v", code)
 	}
-	if code := codeOf(e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: deposit.Meta, ProductCode: coreapp.ProductCurrentAccount, PartyId: party}); code != connect.CodeAlreadyExists {
+	if code := codeOf(e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: deposit.Meta, ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party}); code != connect.CodeAlreadyExists {
 		t.Errorf("same key, other command: %v", code)
 	}
 }
@@ -104,7 +104,7 @@ func TestRejectionsAndErrors(t *testing.T) {
 			}
 		}
 	}
-	if resp := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: "nope", PartyId: party}); resp.RejectionReason != "product_not_found" {
+	if resp := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: "nope", EntityCode: coreapp.EntityMain, PartyId: party}); resp.RejectionReason != "product_not_found" {
 		t.Errorf("unknown product: %v", resp)
 	}
 

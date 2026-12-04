@@ -152,6 +152,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/assets/store
               desc: only core/internal/assets imports its store
+        core-store-entities:
+          files:
+            - "!**/core/internal/entities/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/entities/store
+              desc: only core/internal/entities imports its store
         gateway-store-webhooks:
           files:
             - "!**/gateway/internal/webhooks/**"

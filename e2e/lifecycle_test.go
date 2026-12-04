@@ -97,7 +97,7 @@ func TestMakerChecker(t *testing.T) {
 	_, checker := signIn(t, devstack.Checker)
 	e.verify(party)
 
-	open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, PartyId: party}
+	open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party}
 	approval := call(t, e.c.OpenAccount, open).ApprovalId
 	if again := call(t, e.c.OpenAccount, open).ApprovalId; approval == "" || again != approval {
 		t.Fatalf("the request sent twice: approvals %q and %q", approval, again)
@@ -245,7 +245,7 @@ func TestActivation(t *testing.T) {
 			t.Errorf("%s: %v", name, code)
 		}
 	}
-	if code := codeOf(e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount}); code != connect.CodeInvalidArgument {
+	if code := codeOf(e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain}); code != connect.CodeInvalidArgument {
 		t.Errorf("open without an owner: %v", code)
 	}
 }

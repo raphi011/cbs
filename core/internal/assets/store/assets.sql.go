@@ -11,6 +11,17 @@ import (
 	"github.com/raphi011/cbs/platform/id"
 )
 
+const active = `-- name: Active :one
+SELECT EXISTS (SELECT 1 FROM assets WHERE code = $1 AND status = 'active')
+`
+
+func (q *Queries) Active(ctx context.Context, code string) (bool, error) {
+	row := q.db.QueryRow(ctx, active, code)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const added = `-- name: Added :exec
 UPDATE assets SET asset_id = $2, status = 'active' WHERE code = $1 AND status = 'adding'
 `

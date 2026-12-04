@@ -51,6 +51,8 @@ var may = map[string][]Role{
 	"MoveIdentifier":        {Maker},
 	"AddAsset":              {Maker},
 	"SetAssetStatus":        {Maker},
+	"CreateEntity":          {Maker},
+	"CopyProduct":           {Maker},
 	"Approve":               {Checker},
 	"Reject":                {Checker},
 	"GetAccount":            {Maker, Checker},
@@ -63,6 +65,7 @@ var may = map[string][]Role{
 	"ListCalendars":         {Maker, Checker},
 	"ResolveIdentifier":     {Maker, Checker},
 	"ListIdentifierHistory": {Maker, Checker},
+	"ListEntities":          {Maker, Checker},
 }
 
 // Allowed reports whether the role may call the operation.

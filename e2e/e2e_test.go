@@ -282,7 +282,7 @@ func (e *env) verify(partyID string) *corev1.SetPartyStatusResponse {
 // requestOpen is the maker's half of an opening; it returns the approval.
 func (e *env) requestOpen(partyID string) string {
 	e.t.Helper()
-	resp := call(e.t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, PartyId: partyID})
+	resp := call(e.t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: partyID})
 	if resp.RejectionReason != "" || resp.ApprovalId == "" {
 		e.t.Fatalf("open account: %v", resp)
 	}

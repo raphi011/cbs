@@ -67,7 +67,7 @@ func TestAuthorisation(t *testing.T) {
 	on := `{"meta": {"idempotencyKey": "KEY"}, "accountId": "` + account + `"`
 	iban := e.account(account).Identifiers[0].Value
 	operations := map[string]operation{
-		"OpenAccount":           {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "partyId": "p"}`, true, false},
+		"OpenAccount":           {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "entityCode": "MAIN", "partyId": "p"}`, true, false},
 		"PostTransaction":       {on + `, "typeCode": "DEPOSIT", "amount": "5"}`, true, false},
 		"SetPartyStatus":        {`{"meta": {"idempotencyKey": "KEY"}, "partyId": "p", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
 		"BlockAccount":          {on + `, "debits": true}`, true, false},
@@ -98,6 +98,9 @@ func TestAuthorisation(t *testing.T) {
 		"SetAssetStatus":        {`{"meta": {"idempotencyKey": "KEY"}, "assetId": "` + account + `", "status": "ASSET_STATUS_DELISTED"}`, true, false},
 		"ResolveIdentifier":     {`{"type": "iban", "value": "` + iban + `"}`, true, true},
 		"ListIdentifierHistory": {`{"type": "iban", "value": "` + iban + `"}`, true, true},
+		"CreateEntity":          {`{"meta": {"idempotencyKey": "KEY"}, "code": "DE", "name": "n", "country": "DE", "functionalCurrency": "EUR", "bankCode": "1", "accountDigits": 10}`, true, false},
+		"CopyProduct":           {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "fromEntityCode": "MAIN", "toEntityCode": "MAIN"}`, true, false},
+		"ListEntities":          {`{}`, true, true},
 	}
 	methods := corev1.File_cbs_core_v1_core_proto.Services().ByName("CoreService").Methods()
 	if methods.Len() != len(operations) {
@@ -165,6 +168,7 @@ func TestAuthorisation(t *testing.T) {
 	got := query[command](e, "SELECT command_type, actor, count(*) FROM command_log GROUP BY 1, 2 ORDER BY 1, 2")
 	want := []command{
 		{"AddAsset", maker, 1}, {"Approve", checker, 2}, {"AssignIdentifier", maker, 1}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
+		{"CopyProduct", maker, 1}, {"CreateEntity", maker, 1},
 		{"MoveIdentifier", maker, 1}, {"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
 		{"ResolveIntent", maker, 1}, {"RetireIdentifier", maker, 1}, {"RetryJob", maker, 1}, {"SetAssetStatus", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
 	}

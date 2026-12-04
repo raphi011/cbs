@@ -59,3 +59,8 @@ func IsDelisted(ctx context.Context, db store.DBTX, assetID id.ID) (bool, error)
 func SetStatus(ctx context.Context, db store.DBTX, assetID id.ID, status string) error {
 	return store.New(db).SetStatus(ctx, store.SetStatusParams{AssetID: &assetID, Status: status})
 }
+
+// IsActive reports whether the tenant has an active asset of the code.
+func IsActive(ctx context.Context, db store.DBTX, code string) (bool, error) {
+	return store.New(db).Active(ctx, code)
+}

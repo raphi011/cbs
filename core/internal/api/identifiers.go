@@ -16,7 +16,6 @@ import (
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/outbox"
-	"github.com/raphi011/cbs/core/internal/products"
 	"github.com/raphi011/cbs/core/internal/readaudit"
 	"github.com/raphi011/cbs/platform/id"
 )
@@ -50,9 +49,9 @@ func named(typ, value string) error {
 // reserve takes the next IBAN of the product's entity for an opening that
 // waits for its checker, and puts it in the pending command.
 func (s *Service) reserve(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *corev1.PendingCommand, from outbox.Origin) (rejection string, err error) {
-	product, err := products.Latest(ctx, tx, cmd.GetOpenAccount().GetProductCode())
-	if err != nil {
-		return "", err
+	product, rejection, err := productOf(ctx, tx, cmd.GetOpenAccount())
+	if err != nil || rejection != "" {
+		return rejection, err
 	}
 	cmd.ReservedIban, err = identifiers.Issue(ctx, tx, s.change(tenantID, from), product.EntityID, nil, identifiers.Reserved)
 	if errors.Is(err, identifiers.ErrNoNumber) {

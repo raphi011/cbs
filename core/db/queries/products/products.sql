@@ -1,16 +1,16 @@
 -- name: InsertProduct :exec
-INSERT INTO products (tenant_id, product_id, code, kind) VALUES ($1, $2, $3, $4);
+INSERT INTO products (tenant_id, product_id, entity_id, code, kind) VALUES ($1, $2, $3, $4, $5);
 
 -- name: InsertVersion :exec
-INSERT INTO product_versions (tenant_id, product_id, version, asset_id, entity_id, created_at,
+INSERT INTO product_versions (tenant_id, product_id, version, asset_id, created_at,
                               calendar_id, monthly_fee, fee_insufficient_funds)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: LatestVersion :one
-SELECT p.product_id, p.code, v.version, v.asset_id, v.entity_id
+SELECT p.product_id, p.code, p.kind, v.version, v.asset_id, p.entity_id
 FROM products p
 JOIN product_versions v USING (tenant_id, product_id)
-WHERE p.code = $1
+WHERE p.entity_id = $1 AND p.code = $2
 ORDER BY v.version DESC
 LIMIT 1;
 

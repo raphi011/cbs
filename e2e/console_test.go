@@ -168,9 +168,9 @@ func TestConsole(t *testing.T) {
 	// Open: the form asks for an account, and sent twice it asks once.
 	c.verify(party)
 	_, _, home := c.send("/", nil)
-	open := url.Values{"key": {c.field(keyField, home)}, "party_id": {party}}
+	open := url.Values{"key": {c.field(keyField, home)}, "party_id": {party}, "entity_code": {coreapp.EntityMain}}
 	status, at, page := c.send("/accounts", open)
-	if status != http.StatusOK || at != "/approvals" || !strings.Contains(page, "open a current_account for party "+party) {
+	if status != http.StatusOK || at != "/approvals" || !strings.Contains(page, "open a current_account of MAIN for party "+party) {
 		t.Fatalf("open: status %d at %s:\n%s", status, at, page)
 	}
 	approval := c.field(approvalForm, page)
@@ -581,4 +581,60 @@ func TestConsoleOperations(t *testing.T) {
 	eventually(t, "closed 2026-01-15", func() bool { return c.calendar().CurrentBusinessDate == "2026-01-19" })
 	_, _, page = c.send("/operations", nil)
 	want("after the repair", http.StatusOK, page, "2026-01-19", "No failed jobs.")
+}
+
+// The entities page: a second entity from the request to an opening form
+// that offers it.
+func TestConsoleEntities(t *testing.T) {
+	c := newConsole(t)
+	if _, _, page := c.send("/entities", nil); !strings.Contains(page, "<td>MAIN</td>") || !strings.Contains(page, "99999") {
+		t.Fatalf("the entities page:\n%s", page)
+	}
+	entity := func(code string) url.Values {
+		return url.Values{
+			"key": {c.meta().IdempotencyKey}, "code": {code}, "name": {"DE Bank"}, "country": {"DE"},
+			"functional_currency": {"EUR"}, "bank_code": {"10020030"}, "account_digits": {"10"},
+		}
+	}
+	if _, _, page := c.send("/entities", entity(coreapp.EntityMain)); !strings.Contains(page, "Not created: entity_code_exists") {
+		t.Errorf("a code that is taken:\n%s", page)
+	}
+	bad := entity("DE")
+	bad.Set("account_digits", "many")
+	if status, _, page := c.send("/entities", bad); status != http.StatusUnprocessableEntity || !strings.Contains(page, "account_digits") {
+		t.Errorf("digits that are no number: status %d:\n%s", status, page)
+	}
+	status, at, page := c.send("/entities", entity("DE"))
+	if status != http.StatusOK || at != "/approvals" ||
+		!strings.Contains(page, "create the entity DE: DE Bank, DE, functional currency EUR, bank code 10020030, 10 digits") {
+		t.Fatalf("the request: status %d at %s:\n%s", status, at, page)
+	}
+	c.browser(devstack.Checker).approveNext()
+	copyProduct := func() string {
+		_, _, page := c.send("/entities/products", url.Values{
+			"key": {c.meta().IdempotencyKey}, "product_code": {coreapp.ProductCurrentAccount}, "from_entity_code": {coreapp.EntityMain}, "to_entity_code": {"DE"},
+		})
+		return page
+	}
+	if page := copyProduct(); !strings.Contains(page, "Not copied: entity_not_active") || !strings.Contains(page, "<td>creating</td>") {
+		t.Errorf("a copy before the internal accounts are open:\n%s", page)
+	}
+	if _, _, home := c.send("/", nil); strings.Contains(home, "<option>DE</option>") {
+		t.Errorf("the opening form offers an entity that is creating:\n%s", home)
+	}
+	if _, _, _, err := c.core.Dispatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if page := copyProduct(); !strings.Contains(page, "Product copied.") {
+		t.Errorf("the copy:\n%s", page)
+	}
+	c.verify(party)
+	_, _, home := c.send("/", nil)
+	if !strings.Contains(home, "<option>DE</option>") {
+		t.Fatalf("the opening form does not offer the entity:\n%s", home)
+	}
+	_, at, page = c.send("/accounts", url.Values{"key": {c.field(keyField, home)}, "party_id": {party}, "entity_code": {"DE"}})
+	if at != "/approvals" || !strings.Contains(page, "open a current_account of DE for party "+party) {
+		t.Errorf("an opening in the new entity: at %s:\n%s", at, page)
+	}
 }

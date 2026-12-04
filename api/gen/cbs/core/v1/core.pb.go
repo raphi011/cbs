@@ -396,8 +396,9 @@ func (x *CommandMeta) GetCorrelationId() string {
 type OpenAccountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
-	ProductCode   string                 `protobuf:"bytes,2,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
-	PartyId       string                 `protobuf:"bytes,3,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"` // the owner: the customer master's id, 1 to 255 bytes
+	ProductCode   string                 `protobuf:"bytes,2,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"` // of a product of the entity
+	PartyId       string                 `protobuf:"bytes,3,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"`             // the owner: the customer master's id, 1 to 255 bytes
+	EntityCode    string                 `protobuf:"bytes,4,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -453,9 +454,16 @@ func (x *OpenAccountRequest) GetPartyId() string {
 	return ""
 }
 
+func (x *OpenAccountRequest) GetEntityCode() string {
+	if x != nil {
+		return x.EntityCode
+	}
+	return ""
+}
+
 type OpenAccountResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // product_not_found, asset_delisted, number_range_unavailable
+	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // entity_not_found, product_not_found, asset_delisted, number_range_unavailable
 	ApprovalId      string                 `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	Iban            string                 `protobuf:"bytes,4,opt,name=iban,proto3" json:"iban,omitempty"` // the account's, once it is active
 	unknownFields   protoimpl.UnknownFields
@@ -1896,6 +1904,7 @@ type PendingCommand struct {
 	//	*PendingCommand_SetPartyRole
 	//	*PendingCommand_CloseAccount
 	//	*PendingCommand_MoveIdentifier
+	//	*PendingCommand_CreateEntity
 	Command isPendingCommand_Command `protobuf_oneof:"command"`
 	// The IBAN the request of an opening reserved.
 	ReservedIban  string `protobuf:"bytes,10,opt,name=reserved_iban,json=reservedIban,proto3" json:"reserved_iban,omitempty"`
@@ -2003,6 +2012,15 @@ func (x *PendingCommand) GetMoveIdentifier() *MoveIdentifierRequest {
 	return nil
 }
 
+func (x *PendingCommand) GetCreateEntity() *CreateEntityRequest {
+	if x != nil {
+		if x, ok := x.Command.(*PendingCommand_CreateEntity); ok {
+			return x.CreateEntity
+		}
+	}
+	return nil
+}
+
 func (x *PendingCommand) GetReservedIban() string {
 	if x != nil {
 		return x.ReservedIban
@@ -2042,6 +2060,10 @@ type PendingCommand_MoveIdentifier struct {
 	MoveIdentifier *MoveIdentifierRequest `protobuf:"bytes,7,opt,name=move_identifier,json=moveIdentifier,proto3,oneof"`
 }
 
+type PendingCommand_CreateEntity struct {
+	CreateEntity *CreateEntityRequest `protobuf:"bytes,8,opt,name=create_entity,json=createEntity,proto3,oneof"`
+}
+
 func (*PendingCommand_OpenAccount) isPendingCommand_Command() {}
 
 func (*PendingCommand_UnblockAccount) isPendingCommand_Command() {}
@@ -2056,11 +2078,13 @@ func (*PendingCommand_CloseAccount) isPendingCommand_Command() {}
 
 func (*PendingCommand_MoveIdentifier) isPendingCommand_Command() {}
 
+func (*PendingCommand_CreateEntity) isPendingCommand_Command() {}
+
 type Approval struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	CommandType   string                 `protobuf:"bytes,2,opt,name=command_type,json=commandType,proto3" json:"command_type,omitempty"`
-	AccountId     string                 `protobuf:"bytes,3,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // empty for OpenAccount
+	AccountId     string                 `protobuf:"bytes,3,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // empty for OpenAccount and CreateEntity
 	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                        // pending, approved, rejected
 	Maker         string                 `protobuf:"bytes,5,opt,name=maker,proto3" json:"maker,omitempty"`                          // the subject of the maker's token
 	RequestedAt   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=requested_at,json=requestedAt,proto3" json:"requested_at,omitempty"`
@@ -4977,6 +5001,451 @@ func (x *SetCalendarDayResponse) GetRejectionReason() string {
 	return ""
 }
 
+// A legal entity of the tenant: a bank with a licence of its own. Its books
+// balance on their own at the Ledger.
+type Entity struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Code               string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	EntityId           string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`                               // the Ledger's; empty until it answered
+	Name               string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`                                                       // empty, like the functional currency, for an entity from before the registry
+	Country            string                 `protobuf:"bytes,4,opt,name=country,proto3" json:"country,omitempty"`                                                 // ISO 3166-1 alpha-2
+	FunctionalCurrency string                 `protobuf:"bytes,5,opt,name=functional_currency,json=functionalCurrency,proto3" json:"functional_currency,omitempty"` // an asset code: the currency of the entity's GL feed
+	Status             string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`                                                   // creating, active
+	BankCode           string                 `protobuf:"bytes,7,opt,name=bank_code,json=bankCode,proto3" json:"bank_code,omitempty"`                               // of its number range
+	AccountDigits      int32                  `protobuf:"varint,8,opt,name=account_digits,json=accountDigits,proto3" json:"account_digits,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *Entity) Reset() {
+	*x = Entity{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Entity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Entity) ProtoMessage() {}
+
+func (x *Entity) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Entity.ProtoReflect.Descriptor instead.
+func (*Entity) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *Entity) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *Entity) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
+func (x *Entity) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Entity) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *Entity) GetFunctionalCurrency() string {
+	if x != nil {
+		return x.FunctionalCurrency
+	}
+	return ""
+}
+
+func (x *Entity) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Entity) GetBankCode() string {
+	if x != nil {
+		return x.BankCode
+	}
+	return ""
+}
+
+func (x *Entity) GetAccountDigits() int32 {
+	if x != nil {
+		return x.AccountDigits
+	}
+	return 0
+}
+
+// Needs a checker. Approved, the entity is created at the Ledger with its
+// number range: IBANs of the country with the bank code and an account part
+// of so many digits, from 1. It is creating until a job has opened its
+// internal accounts, one per code of the posting rules and active asset,
+// and active then. A job that keeps failing is in the failed-job queue.
+type CreateEntityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Meta               *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	Code               string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"` // 1 to 255 bytes, unique in the tenant
+	Name               string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Country            string                 `protobuf:"bytes,4,opt,name=country,proto3" json:"country,omitempty"`
+	FunctionalCurrency string                 `protobuf:"bytes,5,opt,name=functional_currency,json=functionalCurrency,proto3" json:"functional_currency,omitempty"` // the code of an active asset
+	BankCode           string                 `protobuf:"bytes,6,opt,name=bank_code,json=bankCode,proto3" json:"bank_code,omitempty"`                               // 1 to 12 digits or capital letters, unique in the tenant and country
+	AccountDigits      int32                  `protobuf:"varint,7,opt,name=account_digits,json=accountDigits,proto3" json:"account_digits,omitempty"`               // 1 to 18
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *CreateEntityRequest) Reset() {
+	*x = CreateEntityRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateEntityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateEntityRequest) ProtoMessage() {}
+
+func (x *CreateEntityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateEntityRequest.ProtoReflect.Descriptor instead.
+func (*CreateEntityRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *CreateEntityRequest) GetMeta() *CommandMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *CreateEntityRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *CreateEntityRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateEntityRequest) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *CreateEntityRequest) GetFunctionalCurrency() string {
+	if x != nil {
+		return x.FunctionalCurrency
+	}
+	return ""
+}
+
+func (x *CreateEntityRequest) GetBankCode() string {
+	if x != nil {
+		return x.BankCode
+	}
+	return ""
+}
+
+func (x *CreateEntityRequest) GetAccountDigits() int32 {
+	if x != nil {
+		return x.AccountDigits
+	}
+	return 0
+}
+
+type CreateEntityResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // entity_code_exists, asset_not_found, bank_code_exists
+	ApprovalId      string                 `protobuf:"bytes,2,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CreateEntityResponse) Reset() {
+	*x = CreateEntityResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[77]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateEntityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateEntityResponse) ProtoMessage() {}
+
+func (x *CreateEntityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[77]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateEntityResponse.ProtoReflect.Descriptor instead.
+func (*CreateEntityResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{77}
+}
+
+func (x *CreateEntityResponse) GetRejectionReason() string {
+	if x != nil {
+		return x.RejectionReason
+	}
+	return ""
+}
+
+func (x *CreateEntityResponse) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+// Gives an entity a product of another: version 1 with the code, kind,
+// asset and terms of the newest version there. Takes effect at once.
+type CopyProductRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Meta           *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	ProductCode    string                 `protobuf:"bytes,2,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
+	FromEntityCode string                 `protobuf:"bytes,3,opt,name=from_entity_code,json=fromEntityCode,proto3" json:"from_entity_code,omitempty"`
+	ToEntityCode   string                 `protobuf:"bytes,4,opt,name=to_entity_code,json=toEntityCode,proto3" json:"to_entity_code,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CopyProductRequest) Reset() {
+	*x = CopyProductRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CopyProductRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CopyProductRequest) ProtoMessage() {}
+
+func (x *CopyProductRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CopyProductRequest.ProtoReflect.Descriptor instead.
+func (*CopyProductRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{78}
+}
+
+func (x *CopyProductRequest) GetMeta() *CommandMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *CopyProductRequest) GetProductCode() string {
+	if x != nil {
+		return x.ProductCode
+	}
+	return ""
+}
+
+func (x *CopyProductRequest) GetFromEntityCode() string {
+	if x != nil {
+		return x.FromEntityCode
+	}
+	return ""
+}
+
+func (x *CopyProductRequest) GetToEntityCode() string {
+	if x != nil {
+		return x.ToEntityCode
+	}
+	return ""
+}
+
+type CopyProductResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // entity_not_found, entity_not_active, product_not_found, product_exists
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CopyProductResponse) Reset() {
+	*x = CopyProductResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[79]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CopyProductResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CopyProductResponse) ProtoMessage() {}
+
+func (x *CopyProductResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[79]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CopyProductResponse.ProtoReflect.Descriptor instead.
+func (*CopyProductResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{79}
+}
+
+func (x *CopyProductResponse) GetRejectionReason() string {
+	if x != nil {
+		return x.RejectionReason
+	}
+	return ""
+}
+
+type ListEntitiesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEntitiesRequest) Reset() {
+	*x = ListEntitiesRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEntitiesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEntitiesRequest) ProtoMessage() {}
+
+func (x *ListEntitiesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEntitiesRequest.ProtoReflect.Descriptor instead.
+func (*ListEntitiesRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{80}
+}
+
+type ListEntitiesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entities      []*Entity              `protobuf:"bytes,1,rep,name=entities,proto3" json:"entities,omitempty"` // by code
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEntitiesResponse) Reset() {
+	*x = ListEntitiesResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEntitiesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEntitiesResponse) ProtoMessage() {}
+
+func (x *ListEntitiesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEntitiesResponse.ProtoReflect.Descriptor instead.
+func (*ListEntitiesResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *ListEntitiesResponse) GetEntities() []*Entity {
+	if x != nil {
+		return x.Entities
+	}
+	return nil
+}
+
 var File_cbs_core_v1_core_proto protoreflect.FileDescriptor
 
 const file_cbs_core_v1_core_proto_rawDesc = "" +
@@ -4984,11 +5453,13 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x16cbs/core/v1/core.proto\x12\vcbs.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"j\n" +
 	"\vCommandMeta\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12%\n" +
-	"\x0ecorrelation_id\x18\x03 \x01(\tR\rcorrelationIdJ\x04\b\x02\x10\x03R\x05actor\"\x80\x01\n" +
+	"\x0ecorrelation_id\x18\x03 \x01(\tR\rcorrelationIdJ\x04\b\x02\x10\x03R\x05actor\"\xa1\x01\n" +
 	"\x12OpenAccountRequest\x12,\n" +
 	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12!\n" +
 	"\fproduct_code\x18\x02 \x01(\tR\vproductCode\x12\x19\n" +
-	"\bparty_id\x18\x03 \x01(\tR\apartyId\"\x87\x01\n" +
+	"\bparty_id\x18\x03 \x01(\tR\apartyId\x12\x1f\n" +
+	"\ventity_code\x18\x04 \x01(\tR\n" +
+	"entityCode\"\x87\x01\n" +
 	"\x13OpenAccountResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
 	"\vapproval_id\x18\x03 \x01(\tR\n" +
@@ -5099,7 +5570,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\vapproval_id\x18\x02 \x01(\tR\n" +
 	"approvalId\";\n" +
 	"\x0eRejectResponse\x12)\n" +
-	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xf2\x04\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xbb\x05\n" +
 	"\x0ePendingCommand\x12D\n" +
 	"\fopen_account\x18\x01 \x01(\v2\x1f.cbs.core.v1.OpenAccountRequestH\x00R\vopenAccount\x12M\n" +
 	"\x0funblock_account\x18\x02 \x01(\v2\".cbs.core.v1.UnblockAccountRequestH\x00R\x0eunblockAccount\x12W\n" +
@@ -5107,7 +5578,8 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x16post_manual_adjustment\x18\x04 \x01(\v2(.cbs.core.v1.PostManualAdjustmentRequestH\x00R\x14postManualAdjustment\x12H\n" +
 	"\x0eset_party_role\x18\x05 \x01(\v2 .cbs.core.v1.SetPartyRoleRequestH\x00R\fsetPartyRole\x12G\n" +
 	"\rclose_account\x18\x06 \x01(\v2 .cbs.core.v1.CloseAccountRequestH\x00R\fcloseAccount\x12M\n" +
-	"\x0fmove_identifier\x18\a \x01(\v2\".cbs.core.v1.MoveIdentifierRequestH\x00R\x0emoveIdentifier\x12#\n" +
+	"\x0fmove_identifier\x18\a \x01(\v2\".cbs.core.v1.MoveIdentifierRequestH\x00R\x0emoveIdentifier\x12G\n" +
+	"\rcreate_entity\x18\b \x01(\v2 .cbs.core.v1.CreateEntityRequestH\x00R\fcreateEntity\x12#\n" +
 	"\rreserved_iban\x18\n" +
 	" \x01(\tR\freservedIbanB\t\n" +
 	"\acommand\"\xe6\x02\n" +
@@ -5335,7 +5807,38 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x03day\x18\x03 \x01(\tR\x03day\x12\x1a\n" +
 	"\bbusiness\x18\x04 \x01(\bR\bbusiness\"C\n" +
 	"\x16SetCalendarDayResponse\x12)\n" +
-	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason*Q\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xf4\x01\n" +
+	"\x06Entity\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1b\n" +
+	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x18\n" +
+	"\acountry\x18\x04 \x01(\tR\acountry\x12/\n" +
+	"\x13functional_currency\x18\x05 \x01(\tR\x12functionalCurrency\x12\x16\n" +
+	"\x06status\x18\x06 \x01(\tR\x06status\x12\x1b\n" +
+	"\tbank_code\x18\a \x01(\tR\bbankCode\x12%\n" +
+	"\x0eaccount_digits\x18\b \x01(\x05R\raccountDigits\"\xfa\x01\n" +
+	"\x13CreateEntityRequest\x12,\n" +
+	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x18\n" +
+	"\acountry\x18\x04 \x01(\tR\acountry\x12/\n" +
+	"\x13functional_currency\x18\x05 \x01(\tR\x12functionalCurrency\x12\x1b\n" +
+	"\tbank_code\x18\x06 \x01(\tR\bbankCode\x12%\n" +
+	"\x0eaccount_digits\x18\a \x01(\x05R\raccountDigits\"b\n" +
+	"\x14CreateEntityResponse\x12)\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
+	"\vapproval_id\x18\x02 \x01(\tR\n" +
+	"approvalId\"\xb5\x01\n" +
+	"\x12CopyProductRequest\x12,\n" +
+	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12!\n" +
+	"\fproduct_code\x18\x02 \x01(\tR\vproductCode\x12(\n" +
+	"\x10from_entity_code\x18\x03 \x01(\tR\x0efromEntityCode\x12$\n" +
+	"\x0eto_entity_code\x18\x04 \x01(\tR\ftoEntityCode\"@\n" +
+	"\x13CopyProductResponse\x12)\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\x15\n" +
+	"\x13ListEntitiesRequest\"G\n" +
+	"\x14ListEntitiesResponse\x12/\n" +
+	"\bentities\x18\x01 \x03(\v2\x13.cbs.core.v1.EntityR\bentities*Q\n" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDIRECTION_DEBIT\x10\x01\x12\x14\n" +
@@ -5366,7 +5869,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\vAssetStatus\x12\x1c\n" +
 	"\x18ASSET_STATUS_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ASSET_STATUS_ACTIVE\x10\x01\x12\x19\n" +
-	"\x15ASSET_STATUS_DELISTED\x10\x022\xf9\x15\n" +
+	"\x15ASSET_STATUS_DELISTED\x10\x022\xfa\x17\n" +
 	"\vCoreService\x12P\n" +
 	"\vOpenAccount\x12\x1f.cbs.core.v1.OpenAccountRequest\x1a .cbs.core.v1.OpenAccountResponse\x12\\\n" +
 	"\x0fPostTransaction\x12#.cbs.core.v1.PostTransactionRequest\x1a$.cbs.core.v1.PostTransactionResponse\x12Y\n" +
@@ -5388,7 +5891,9 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x10RetireIdentifier\x12$.cbs.core.v1.RetireIdentifierRequest\x1a%.cbs.core.v1.RetireIdentifierResponse\x12Y\n" +
 	"\x0eMoveIdentifier\x12\".cbs.core.v1.MoveIdentifierRequest\x1a#.cbs.core.v1.MoveIdentifierResponse\x12G\n" +
 	"\bAddAsset\x12\x1c.cbs.core.v1.AddAssetRequest\x1a\x1d.cbs.core.v1.AddAssetResponse\x12Y\n" +
-	"\x0eSetAssetStatus\x12\".cbs.core.v1.SetAssetStatusRequest\x1a#.cbs.core.v1.SetAssetStatusResponse\x12R\n" +
+	"\x0eSetAssetStatus\x12\".cbs.core.v1.SetAssetStatusRequest\x1a#.cbs.core.v1.SetAssetStatusResponse\x12S\n" +
+	"\fCreateEntity\x12 .cbs.core.v1.CreateEntityRequest\x1a!.cbs.core.v1.CreateEntityResponse\x12P\n" +
+	"\vCopyProduct\x12\x1f.cbs.core.v1.CopyProductRequest\x1a .cbs.core.v1.CopyProductResponse\x12R\n" +
 	"\n" +
 	"GetAccount\x12\x1e.cbs.core.v1.GetAccountRequest\x1a\x1f.cbs.core.v1.GetAccountResponse\"\x03\x90\x02\x01\x12X\n" +
 	"\fListAccounts\x12 .cbs.core.v1.ListAccountsRequest\x1a!.cbs.core.v1.ListAccountsResponse\"\x03\x90\x02\x01\x12R\n" +
@@ -5399,7 +5904,8 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x10ListStuckIntents\x12$.cbs.core.v1.ListStuckIntentsRequest\x1a%.cbs.core.v1.ListStuckIntentsResponse\"\x03\x90\x02\x01\x12^\n" +
 	"\x0eListFailedJobs\x12\".cbs.core.v1.ListFailedJobsRequest\x1a#.cbs.core.v1.ListFailedJobsResponse\"\x03\x90\x02\x01\x12[\n" +
 	"\rListCalendars\x12!.cbs.core.v1.ListCalendarsRequest\x1a\".cbs.core.v1.ListCalendarsResponse\"\x03\x90\x02\x01\x12g\n" +
-	"\x11ResolveIdentifier\x12%.cbs.core.v1.ResolveIdentifierRequest\x1a&.cbs.core.v1.ResolveIdentifierResponse\"\x03\x90\x02\x01\x12s\n" +
+	"\x11ResolveIdentifier\x12%.cbs.core.v1.ResolveIdentifierRequest\x1a&.cbs.core.v1.ResolveIdentifierResponse\"\x03\x90\x02\x01\x12X\n" +
+	"\fListEntities\x12 .cbs.core.v1.ListEntitiesRequest\x1a!.cbs.core.v1.ListEntitiesResponse\"\x03\x90\x02\x01\x12s\n" +
 	"\x15ListIdentifierHistory\x12).cbs.core.v1.ListIdentifierHistoryRequest\x1a*.cbs.core.v1.ListIdentifierHistoryResponse\"\x03\x90\x02\x01B\x9e\x01\n" +
 	"\x0fcom.cbs.core.v1B\tCoreProtoP\x01Z2github.com/raphi011/cbs/api/gen/cbs/core/v1;corev1\xa2\x02\x03CCX\xaa\x02\vCbs.Core.V1\xca\x02\vCbs\\Core\\V1\xe2\x02\x17Cbs\\Core\\V1\\GPBMetadata\xea\x02\rCbs::Core::V1b\x06proto3"
 
@@ -5416,7 +5922,7 @@ func file_cbs_core_v1_core_proto_rawDescGZIP() []byte {
 }
 
 var file_cbs_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
+var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 82)
 var file_cbs_core_v1_core_proto_goTypes = []any{
 	(Direction)(0),                        // 0: cbs.core.v1.Direction
 	(PartyRole)(0),                        // 1: cbs.core.v1.PartyRole
@@ -5499,141 +6005,158 @@ var file_cbs_core_v1_core_proto_goTypes = []any{
 	(*ListCalendarsResponse)(nil),         // 78: cbs.core.v1.ListCalendarsResponse
 	(*SetCalendarDayRequest)(nil),         // 79: cbs.core.v1.SetCalendarDayRequest
 	(*SetCalendarDayResponse)(nil),        // 80: cbs.core.v1.SetCalendarDayResponse
-	(*timestamppb.Timestamp)(nil),         // 81: google.protobuf.Timestamp
+	(*Entity)(nil),                        // 81: cbs.core.v1.Entity
+	(*CreateEntityRequest)(nil),           // 82: cbs.core.v1.CreateEntityRequest
+	(*CreateEntityResponse)(nil),          // 83: cbs.core.v1.CreateEntityResponse
+	(*CopyProductRequest)(nil),            // 84: cbs.core.v1.CopyProductRequest
+	(*CopyProductResponse)(nil),           // 85: cbs.core.v1.CopyProductResponse
+	(*ListEntitiesRequest)(nil),           // 86: cbs.core.v1.ListEntitiesRequest
+	(*ListEntitiesResponse)(nil),          // 87: cbs.core.v1.ListEntitiesResponse
+	(*timestamppb.Timestamp)(nil),         // 88: google.protobuf.Timestamp
 }
 var file_cbs_core_v1_core_proto_depIdxs = []int32{
-	6,  // 0: cbs.core.v1.OpenAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,  // 1: cbs.core.v1.SetPartyStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	2,  // 2: cbs.core.v1.SetPartyStatusRequest.status:type_name -> cbs.core.v1.PartyStatus
-	6,  // 3: cbs.core.v1.BlockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,  // 4: cbs.core.v1.UnblockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,  // 5: cbs.core.v1.SetOverdraftLimitRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,  // 6: cbs.core.v1.PostManualAdjustmentRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	0,  // 7: cbs.core.v1.PostManualAdjustmentRequest.direction:type_name -> cbs.core.v1.Direction
-	6,  // 8: cbs.core.v1.SetPartyRoleRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	1,  // 9: cbs.core.v1.SetPartyRoleRequest.role:type_name -> cbs.core.v1.PartyRole
-	6,  // 10: cbs.core.v1.CloseAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,  // 11: cbs.core.v1.CompleteClosureRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,  // 12: cbs.core.v1.ChargeFeeRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	27, // 13: cbs.core.v1.ChargeFeeResponse.fee:type_name -> cbs.core.v1.FeeCharge
-	6,  // 14: cbs.core.v1.ApproveRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,  // 15: cbs.core.v1.RejectRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	7,  // 16: cbs.core.v1.PendingCommand.open_account:type_name -> cbs.core.v1.OpenAccountRequest
-	13, // 17: cbs.core.v1.PendingCommand.unblock_account:type_name -> cbs.core.v1.UnblockAccountRequest
-	15, // 18: cbs.core.v1.PendingCommand.set_overdraft_limit:type_name -> cbs.core.v1.SetOverdraftLimitRequest
-	17, // 19: cbs.core.v1.PendingCommand.post_manual_adjustment:type_name -> cbs.core.v1.PostManualAdjustmentRequest
-	19, // 20: cbs.core.v1.PendingCommand.set_party_role:type_name -> cbs.core.v1.SetPartyRoleRequest
-	21, // 21: cbs.core.v1.PendingCommand.close_account:type_name -> cbs.core.v1.CloseAccountRequest
-	45, // 22: cbs.core.v1.PendingCommand.move_identifier:type_name -> cbs.core.v1.MoveIdentifierRequest
-	81, // 23: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
-	81, // 24: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
-	32, // 25: cbs.core.v1.Approval.command:type_name -> cbs.core.v1.PendingCommand
-	33, // 26: cbs.core.v1.ListApprovalsResponse.approvals:type_name -> cbs.core.v1.Approval
-	6,  // 27: cbs.core.v1.PostTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	81, // 28: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	38, // 29: cbs.core.v1.PostTransactionResponse.balance:type_name -> cbs.core.v1.Balance
-	81, // 30: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
-	56, // 31: cbs.core.v1.Account.parties:type_name -> cbs.core.v1.AccountParty
-	27, // 32: cbs.core.v1.Account.fees:type_name -> cbs.core.v1.FeeCharge
-	40, // 33: cbs.core.v1.Account.identifiers:type_name -> cbs.core.v1.Identifier
-	6,  // 34: cbs.core.v1.AssignIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	40, // 35: cbs.core.v1.AssignIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
-	6,  // 36: cbs.core.v1.RetireIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	40, // 37: cbs.core.v1.RetireIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
-	6,  // 38: cbs.core.v1.MoveIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	40, // 39: cbs.core.v1.ResolveIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
-	81, // 40: cbs.core.v1.IdentifierChange.changed_at:type_name -> google.protobuf.Timestamp
-	49, // 41: cbs.core.v1.ListIdentifierHistoryResponse.changes:type_name -> cbs.core.v1.IdentifierChange
-	6,  // 42: cbs.core.v1.AddAssetRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	3,  // 43: cbs.core.v1.AddAssetRequest.class:type_name -> cbs.core.v1.AssetClass
-	4,  // 44: cbs.core.v1.AddAssetRequest.rounding:type_name -> cbs.core.v1.Rounding
-	6,  // 45: cbs.core.v1.SetAssetStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	5,  // 46: cbs.core.v1.SetAssetStatusRequest.status:type_name -> cbs.core.v1.AssetStatus
-	1,  // 47: cbs.core.v1.AccountParty.role:type_name -> cbs.core.v1.PartyRole
-	2,  // 48: cbs.core.v1.AccountParty.status:type_name -> cbs.core.v1.PartyStatus
-	39, // 49: cbs.core.v1.GetAccountResponse.account:type_name -> cbs.core.v1.Account
-	39, // 50: cbs.core.v1.ListAccountsResponse.accounts:type_name -> cbs.core.v1.Account
-	38, // 51: cbs.core.v1.GetBalanceResponse.balance:type_name -> cbs.core.v1.Balance
-	0,  // 52: cbs.core.v1.Entry.direction:type_name -> cbs.core.v1.Direction
-	81, // 53: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
-	64, // 54: cbs.core.v1.ListTransactionsResponse.entries:type_name -> cbs.core.v1.Entry
-	81, // 55: cbs.core.v1.StuckIntent.created_at:type_name -> google.protobuf.Timestamp
-	66, // 56: cbs.core.v1.ListStuckIntentsResponse.intents:type_name -> cbs.core.v1.StuckIntent
-	6,  // 57: cbs.core.v1.ResolveIntentRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	81, // 58: cbs.core.v1.FailedJob.failed_at:type_name -> google.protobuf.Timestamp
-	71, // 59: cbs.core.v1.ListFailedJobsResponse.jobs:type_name -> cbs.core.v1.FailedJob
-	6,  // 60: cbs.core.v1.RetryJobRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	81, // 61: cbs.core.v1.Calendar.closes_at:type_name -> google.protobuf.Timestamp
-	81, // 62: cbs.core.v1.Calendar.closed_at:type_name -> google.protobuf.Timestamp
-	76, // 63: cbs.core.v1.ListCalendarsResponse.calendars:type_name -> cbs.core.v1.Calendar
-	6,  // 64: cbs.core.v1.SetCalendarDayRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	7,  // 65: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
-	36, // 66: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
-	9,  // 67: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
-	11, // 68: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
-	13, // 69: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
-	15, // 70: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
-	17, // 71: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
-	19, // 72: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
-	21, // 73: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
-	23, // 74: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
-	28, // 75: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
-	30, // 76: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
-	69, // 77: cbs.core.v1.CoreService.ResolveIntent:input_type -> cbs.core.v1.ResolveIntentRequest
-	74, // 78: cbs.core.v1.CoreService.RetryJob:input_type -> cbs.core.v1.RetryJobRequest
-	79, // 79: cbs.core.v1.CoreService.SetCalendarDay:input_type -> cbs.core.v1.SetCalendarDayRequest
-	25, // 80: cbs.core.v1.CoreService.ChargeFee:input_type -> cbs.core.v1.ChargeFeeRequest
-	41, // 81: cbs.core.v1.CoreService.AssignIdentifier:input_type -> cbs.core.v1.AssignIdentifierRequest
-	43, // 82: cbs.core.v1.CoreService.RetireIdentifier:input_type -> cbs.core.v1.RetireIdentifierRequest
-	45, // 83: cbs.core.v1.CoreService.MoveIdentifier:input_type -> cbs.core.v1.MoveIdentifierRequest
-	52, // 84: cbs.core.v1.CoreService.AddAsset:input_type -> cbs.core.v1.AddAssetRequest
-	54, // 85: cbs.core.v1.CoreService.SetAssetStatus:input_type -> cbs.core.v1.SetAssetStatusRequest
-	57, // 86: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
-	59, // 87: cbs.core.v1.CoreService.ListAccounts:input_type -> cbs.core.v1.ListAccountsRequest
-	61, // 88: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
-	63, // 89: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
-	34, // 90: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
-	67, // 91: cbs.core.v1.CoreService.ListStuckIntents:input_type -> cbs.core.v1.ListStuckIntentsRequest
-	72, // 92: cbs.core.v1.CoreService.ListFailedJobs:input_type -> cbs.core.v1.ListFailedJobsRequest
-	77, // 93: cbs.core.v1.CoreService.ListCalendars:input_type -> cbs.core.v1.ListCalendarsRequest
-	47, // 94: cbs.core.v1.CoreService.ResolveIdentifier:input_type -> cbs.core.v1.ResolveIdentifierRequest
-	50, // 95: cbs.core.v1.CoreService.ListIdentifierHistory:input_type -> cbs.core.v1.ListIdentifierHistoryRequest
-	8,  // 96: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
-	37, // 97: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
-	10, // 98: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
-	12, // 99: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
-	14, // 100: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
-	16, // 101: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
-	18, // 102: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
-	20, // 103: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
-	22, // 104: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
-	24, // 105: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
-	29, // 106: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
-	31, // 107: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
-	70, // 108: cbs.core.v1.CoreService.ResolveIntent:output_type -> cbs.core.v1.ResolveIntentResponse
-	75, // 109: cbs.core.v1.CoreService.RetryJob:output_type -> cbs.core.v1.RetryJobResponse
-	80, // 110: cbs.core.v1.CoreService.SetCalendarDay:output_type -> cbs.core.v1.SetCalendarDayResponse
-	26, // 111: cbs.core.v1.CoreService.ChargeFee:output_type -> cbs.core.v1.ChargeFeeResponse
-	42, // 112: cbs.core.v1.CoreService.AssignIdentifier:output_type -> cbs.core.v1.AssignIdentifierResponse
-	44, // 113: cbs.core.v1.CoreService.RetireIdentifier:output_type -> cbs.core.v1.RetireIdentifierResponse
-	46, // 114: cbs.core.v1.CoreService.MoveIdentifier:output_type -> cbs.core.v1.MoveIdentifierResponse
-	53, // 115: cbs.core.v1.CoreService.AddAsset:output_type -> cbs.core.v1.AddAssetResponse
-	55, // 116: cbs.core.v1.CoreService.SetAssetStatus:output_type -> cbs.core.v1.SetAssetStatusResponse
-	58, // 117: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
-	60, // 118: cbs.core.v1.CoreService.ListAccounts:output_type -> cbs.core.v1.ListAccountsResponse
-	62, // 119: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
-	65, // 120: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
-	35, // 121: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
-	68, // 122: cbs.core.v1.CoreService.ListStuckIntents:output_type -> cbs.core.v1.ListStuckIntentsResponse
-	73, // 123: cbs.core.v1.CoreService.ListFailedJobs:output_type -> cbs.core.v1.ListFailedJobsResponse
-	78, // 124: cbs.core.v1.CoreService.ListCalendars:output_type -> cbs.core.v1.ListCalendarsResponse
-	48, // 125: cbs.core.v1.CoreService.ResolveIdentifier:output_type -> cbs.core.v1.ResolveIdentifierResponse
-	51, // 126: cbs.core.v1.CoreService.ListIdentifierHistory:output_type -> cbs.core.v1.ListIdentifierHistoryResponse
-	96, // [96:127] is the sub-list for method output_type
-	65, // [65:96] is the sub-list for method input_type
-	65, // [65:65] is the sub-list for extension type_name
-	65, // [65:65] is the sub-list for extension extendee
-	0,  // [0:65] is the sub-list for field type_name
+	6,   // 0: cbs.core.v1.OpenAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 1: cbs.core.v1.SetPartyStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	2,   // 2: cbs.core.v1.SetPartyStatusRequest.status:type_name -> cbs.core.v1.PartyStatus
+	6,   // 3: cbs.core.v1.BlockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 4: cbs.core.v1.UnblockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 5: cbs.core.v1.SetOverdraftLimitRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 6: cbs.core.v1.PostManualAdjustmentRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	0,   // 7: cbs.core.v1.PostManualAdjustmentRequest.direction:type_name -> cbs.core.v1.Direction
+	6,   // 8: cbs.core.v1.SetPartyRoleRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	1,   // 9: cbs.core.v1.SetPartyRoleRequest.role:type_name -> cbs.core.v1.PartyRole
+	6,   // 10: cbs.core.v1.CloseAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 11: cbs.core.v1.CompleteClosureRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 12: cbs.core.v1.ChargeFeeRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	27,  // 13: cbs.core.v1.ChargeFeeResponse.fee:type_name -> cbs.core.v1.FeeCharge
+	6,   // 14: cbs.core.v1.ApproveRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 15: cbs.core.v1.RejectRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	7,   // 16: cbs.core.v1.PendingCommand.open_account:type_name -> cbs.core.v1.OpenAccountRequest
+	13,  // 17: cbs.core.v1.PendingCommand.unblock_account:type_name -> cbs.core.v1.UnblockAccountRequest
+	15,  // 18: cbs.core.v1.PendingCommand.set_overdraft_limit:type_name -> cbs.core.v1.SetOverdraftLimitRequest
+	17,  // 19: cbs.core.v1.PendingCommand.post_manual_adjustment:type_name -> cbs.core.v1.PostManualAdjustmentRequest
+	19,  // 20: cbs.core.v1.PendingCommand.set_party_role:type_name -> cbs.core.v1.SetPartyRoleRequest
+	21,  // 21: cbs.core.v1.PendingCommand.close_account:type_name -> cbs.core.v1.CloseAccountRequest
+	45,  // 22: cbs.core.v1.PendingCommand.move_identifier:type_name -> cbs.core.v1.MoveIdentifierRequest
+	82,  // 23: cbs.core.v1.PendingCommand.create_entity:type_name -> cbs.core.v1.CreateEntityRequest
+	88,  // 24: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
+	88,  // 25: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
+	32,  // 26: cbs.core.v1.Approval.command:type_name -> cbs.core.v1.PendingCommand
+	33,  // 27: cbs.core.v1.ListApprovalsResponse.approvals:type_name -> cbs.core.v1.Approval
+	6,   // 28: cbs.core.v1.PostTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	88,  // 29: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	38,  // 30: cbs.core.v1.PostTransactionResponse.balance:type_name -> cbs.core.v1.Balance
+	88,  // 31: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
+	56,  // 32: cbs.core.v1.Account.parties:type_name -> cbs.core.v1.AccountParty
+	27,  // 33: cbs.core.v1.Account.fees:type_name -> cbs.core.v1.FeeCharge
+	40,  // 34: cbs.core.v1.Account.identifiers:type_name -> cbs.core.v1.Identifier
+	6,   // 35: cbs.core.v1.AssignIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	40,  // 36: cbs.core.v1.AssignIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
+	6,   // 37: cbs.core.v1.RetireIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	40,  // 38: cbs.core.v1.RetireIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
+	6,   // 39: cbs.core.v1.MoveIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	40,  // 40: cbs.core.v1.ResolveIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
+	88,  // 41: cbs.core.v1.IdentifierChange.changed_at:type_name -> google.protobuf.Timestamp
+	49,  // 42: cbs.core.v1.ListIdentifierHistoryResponse.changes:type_name -> cbs.core.v1.IdentifierChange
+	6,   // 43: cbs.core.v1.AddAssetRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	3,   // 44: cbs.core.v1.AddAssetRequest.class:type_name -> cbs.core.v1.AssetClass
+	4,   // 45: cbs.core.v1.AddAssetRequest.rounding:type_name -> cbs.core.v1.Rounding
+	6,   // 46: cbs.core.v1.SetAssetStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	5,   // 47: cbs.core.v1.SetAssetStatusRequest.status:type_name -> cbs.core.v1.AssetStatus
+	1,   // 48: cbs.core.v1.AccountParty.role:type_name -> cbs.core.v1.PartyRole
+	2,   // 49: cbs.core.v1.AccountParty.status:type_name -> cbs.core.v1.PartyStatus
+	39,  // 50: cbs.core.v1.GetAccountResponse.account:type_name -> cbs.core.v1.Account
+	39,  // 51: cbs.core.v1.ListAccountsResponse.accounts:type_name -> cbs.core.v1.Account
+	38,  // 52: cbs.core.v1.GetBalanceResponse.balance:type_name -> cbs.core.v1.Balance
+	0,   // 53: cbs.core.v1.Entry.direction:type_name -> cbs.core.v1.Direction
+	88,  // 54: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
+	64,  // 55: cbs.core.v1.ListTransactionsResponse.entries:type_name -> cbs.core.v1.Entry
+	88,  // 56: cbs.core.v1.StuckIntent.created_at:type_name -> google.protobuf.Timestamp
+	66,  // 57: cbs.core.v1.ListStuckIntentsResponse.intents:type_name -> cbs.core.v1.StuckIntent
+	6,   // 58: cbs.core.v1.ResolveIntentRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	88,  // 59: cbs.core.v1.FailedJob.failed_at:type_name -> google.protobuf.Timestamp
+	71,  // 60: cbs.core.v1.ListFailedJobsResponse.jobs:type_name -> cbs.core.v1.FailedJob
+	6,   // 61: cbs.core.v1.RetryJobRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	88,  // 62: cbs.core.v1.Calendar.closes_at:type_name -> google.protobuf.Timestamp
+	88,  // 63: cbs.core.v1.Calendar.closed_at:type_name -> google.protobuf.Timestamp
+	76,  // 64: cbs.core.v1.ListCalendarsResponse.calendars:type_name -> cbs.core.v1.Calendar
+	6,   // 65: cbs.core.v1.SetCalendarDayRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 66: cbs.core.v1.CreateEntityRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 67: cbs.core.v1.CopyProductRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	81,  // 68: cbs.core.v1.ListEntitiesResponse.entities:type_name -> cbs.core.v1.Entity
+	7,   // 69: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
+	36,  // 70: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
+	9,   // 71: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
+	11,  // 72: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
+	13,  // 73: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
+	15,  // 74: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
+	17,  // 75: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
+	19,  // 76: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
+	21,  // 77: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
+	23,  // 78: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
+	28,  // 79: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
+	30,  // 80: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
+	69,  // 81: cbs.core.v1.CoreService.ResolveIntent:input_type -> cbs.core.v1.ResolveIntentRequest
+	74,  // 82: cbs.core.v1.CoreService.RetryJob:input_type -> cbs.core.v1.RetryJobRequest
+	79,  // 83: cbs.core.v1.CoreService.SetCalendarDay:input_type -> cbs.core.v1.SetCalendarDayRequest
+	25,  // 84: cbs.core.v1.CoreService.ChargeFee:input_type -> cbs.core.v1.ChargeFeeRequest
+	41,  // 85: cbs.core.v1.CoreService.AssignIdentifier:input_type -> cbs.core.v1.AssignIdentifierRequest
+	43,  // 86: cbs.core.v1.CoreService.RetireIdentifier:input_type -> cbs.core.v1.RetireIdentifierRequest
+	45,  // 87: cbs.core.v1.CoreService.MoveIdentifier:input_type -> cbs.core.v1.MoveIdentifierRequest
+	52,  // 88: cbs.core.v1.CoreService.AddAsset:input_type -> cbs.core.v1.AddAssetRequest
+	54,  // 89: cbs.core.v1.CoreService.SetAssetStatus:input_type -> cbs.core.v1.SetAssetStatusRequest
+	82,  // 90: cbs.core.v1.CoreService.CreateEntity:input_type -> cbs.core.v1.CreateEntityRequest
+	84,  // 91: cbs.core.v1.CoreService.CopyProduct:input_type -> cbs.core.v1.CopyProductRequest
+	57,  // 92: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
+	59,  // 93: cbs.core.v1.CoreService.ListAccounts:input_type -> cbs.core.v1.ListAccountsRequest
+	61,  // 94: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
+	63,  // 95: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
+	34,  // 96: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
+	67,  // 97: cbs.core.v1.CoreService.ListStuckIntents:input_type -> cbs.core.v1.ListStuckIntentsRequest
+	72,  // 98: cbs.core.v1.CoreService.ListFailedJobs:input_type -> cbs.core.v1.ListFailedJobsRequest
+	77,  // 99: cbs.core.v1.CoreService.ListCalendars:input_type -> cbs.core.v1.ListCalendarsRequest
+	47,  // 100: cbs.core.v1.CoreService.ResolveIdentifier:input_type -> cbs.core.v1.ResolveIdentifierRequest
+	86,  // 101: cbs.core.v1.CoreService.ListEntities:input_type -> cbs.core.v1.ListEntitiesRequest
+	50,  // 102: cbs.core.v1.CoreService.ListIdentifierHistory:input_type -> cbs.core.v1.ListIdentifierHistoryRequest
+	8,   // 103: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
+	37,  // 104: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
+	10,  // 105: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
+	12,  // 106: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
+	14,  // 107: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
+	16,  // 108: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
+	18,  // 109: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
+	20,  // 110: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
+	22,  // 111: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
+	24,  // 112: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
+	29,  // 113: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
+	31,  // 114: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
+	70,  // 115: cbs.core.v1.CoreService.ResolveIntent:output_type -> cbs.core.v1.ResolveIntentResponse
+	75,  // 116: cbs.core.v1.CoreService.RetryJob:output_type -> cbs.core.v1.RetryJobResponse
+	80,  // 117: cbs.core.v1.CoreService.SetCalendarDay:output_type -> cbs.core.v1.SetCalendarDayResponse
+	26,  // 118: cbs.core.v1.CoreService.ChargeFee:output_type -> cbs.core.v1.ChargeFeeResponse
+	42,  // 119: cbs.core.v1.CoreService.AssignIdentifier:output_type -> cbs.core.v1.AssignIdentifierResponse
+	44,  // 120: cbs.core.v1.CoreService.RetireIdentifier:output_type -> cbs.core.v1.RetireIdentifierResponse
+	46,  // 121: cbs.core.v1.CoreService.MoveIdentifier:output_type -> cbs.core.v1.MoveIdentifierResponse
+	53,  // 122: cbs.core.v1.CoreService.AddAsset:output_type -> cbs.core.v1.AddAssetResponse
+	55,  // 123: cbs.core.v1.CoreService.SetAssetStatus:output_type -> cbs.core.v1.SetAssetStatusResponse
+	83,  // 124: cbs.core.v1.CoreService.CreateEntity:output_type -> cbs.core.v1.CreateEntityResponse
+	85,  // 125: cbs.core.v1.CoreService.CopyProduct:output_type -> cbs.core.v1.CopyProductResponse
+	58,  // 126: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
+	60,  // 127: cbs.core.v1.CoreService.ListAccounts:output_type -> cbs.core.v1.ListAccountsResponse
+	62,  // 128: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
+	65,  // 129: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
+	35,  // 130: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
+	68,  // 131: cbs.core.v1.CoreService.ListStuckIntents:output_type -> cbs.core.v1.ListStuckIntentsResponse
+	73,  // 132: cbs.core.v1.CoreService.ListFailedJobs:output_type -> cbs.core.v1.ListFailedJobsResponse
+	78,  // 133: cbs.core.v1.CoreService.ListCalendars:output_type -> cbs.core.v1.ListCalendarsResponse
+	48,  // 134: cbs.core.v1.CoreService.ResolveIdentifier:output_type -> cbs.core.v1.ResolveIdentifierResponse
+	87,  // 135: cbs.core.v1.CoreService.ListEntities:output_type -> cbs.core.v1.ListEntitiesResponse
+	51,  // 136: cbs.core.v1.CoreService.ListIdentifierHistory:output_type -> cbs.core.v1.ListIdentifierHistoryResponse
+	103, // [103:137] is the sub-list for method output_type
+	69,  // [69:103] is the sub-list for method input_type
+	69,  // [69:69] is the sub-list for extension type_name
+	69,  // [69:69] is the sub-list for extension extendee
+	0,   // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_cbs_core_v1_core_proto_init() }
@@ -5649,6 +6172,7 @@ func file_cbs_core_v1_core_proto_init() {
 		(*PendingCommand_SetPartyRole)(nil),
 		(*PendingCommand_CloseAccount)(nil),
 		(*PendingCommand_MoveIdentifier)(nil),
+		(*PendingCommand_CreateEntity)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -5656,7 +6180,7 @@ func file_cbs_core_v1_core_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_core_v1_core_proto_rawDesc), len(file_cbs_core_v1_core_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   75,
+			NumMessages:   82,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

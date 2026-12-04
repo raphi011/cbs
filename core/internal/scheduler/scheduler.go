@@ -45,27 +45,34 @@ type ChargeFee struct {
 	AccountID string `json:"account_id"`
 }
 
+// OpenInternalAccounts opens the internal accounts a tenant's entities lack.
+type OpenInternalAccounts struct {
+	TenantID string `json:"tenant_id"`
+}
+
 type (
 	recoverIntents struct{}
 	dispatch       struct{}
 )
 
-func (CloseDay) Kind() string        { return "close_day" }
-func (CompleteClosure) Kind() string { return "complete_closure" }
-func (ChargeFee) Kind() string       { return "charge_fee" }
-func (recoverIntents) Kind() string  { return "recover_intents" }
-func (dispatch) Kind() string        { return "dispatch" }
+func (CloseDay) Kind() string             { return "close_day" }
+func (CompleteClosure) Kind() string      { return "complete_closure" }
+func (ChargeFee) Kind() string            { return "charge_fee" }
+func (OpenInternalAccounts) Kind() string { return "open_internal_accounts" }
+func (recoverIntents) Kind() string       { return "recover_intents" }
+func (dispatch) Kind() string             { return "dispatch" }
 
-// One job per calendar and date, or per account, at a time. A discarded one
+// One job per calendar and date, per account or per tenant, at a time. A discarded one
 // counts: it waits for staff. A completed one does not.
 var perItem = river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
 	rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
 	rivertype.JobStateRetryable, rivertype.JobStateDiscarded,
 }}}
 
-func (CloseDay) InsertOpts() river.InsertOpts        { return perItem }
-func (CompleteClosure) InsertOpts() river.InsertOpts { return perItem }
-func (ChargeFee) InsertOpts() river.InsertOpts       { return perItem }
+func (CloseDay) InsertOpts() river.InsertOpts             { return perItem }
+func (CompleteClosure) InsertOpts() river.InsertOpts      { return perItem }
+func (ChargeFee) InsertOpts() river.InsertOpts            { return perItem }
+func (OpenInternalAccounts) InsertOpts() river.InsertOpts { return perItem }
 
 // A pass that fails is not repeated: the next one is.
 var perPass = river.InsertOpts{MaxAttempts: 1}
@@ -78,7 +85,8 @@ type Work interface {
 	// RecoverIntents is one pass of the intent recovery over all tenants.
 	RecoverIntents(ctx context.Context) error
 	// Due lists what is to do now, over all tenants.
-	Due(ctx context.Context) ([]CloseDay, []ChargeFee, []CompleteClosure, error)
+	Due(ctx context.Context) ([]CloseDay, []ChargeFee, []CompleteClosure, []OpenInternalAccounts, error)
+	InternalAccounts(ctx context.Context, job OpenInternalAccounts) error
 	CloseDay(ctx context.Context, job CloseDay) error
 	// key is the idempotency key of the job's command: the same on a retry.
 	Closure(ctx context.Context, job CompleteClosure, key string) error
@@ -99,7 +107,7 @@ func Start(ctx context.Context, pool *pgxpool.Pool, work Work, cfg Config) (stop
 		return logged(ctx, "intent recovery", work.RecoverIntents(ctx))
 	}))
 	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, _ *river.Job[dispatch]) error {
-		closes, charges, closures, err := work.Due(ctx)
+		closes, charges, closures, openings, err := work.Due(ctx)
 		var jobs []river.InsertManyParams
 		for _, c := range closes {
 			jobs = append(jobs, river.InsertManyParams{Args: c})
@@ -110,6 +118,9 @@ func Start(ctx context.Context, pool *pgxpool.Pool, work Work, cfg Config) (stop
 		for _, c := range closures {
 			jobs = append(jobs, river.InsertManyParams{Args: c})
 		}
+		for _, o := range openings {
+			jobs = append(jobs, river.InsertManyParams{Args: o})
+		}
 		if len(jobs) > 0 {
 			_, insertErr := river.ClientFromContext[pgx.Tx](ctx).InsertMany(ctx, jobs)
 			err = errors.Join(err, insertErr)
@@ -118,6 +129,9 @@ func Start(ctx context.Context, pool *pgxpool.Pool, work Work, cfg Config) (stop
 	}))
 	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, job *river.Job[CloseDay]) error {
 		return work.CloseDay(ctx, job.Args)
+	}))
+	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, job *river.Job[OpenInternalAccounts]) error {
+		return work.InternalAccounts(ctx, job.Args)
 	}))
 	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, job *river.Job[CompleteClosure]) error {
 		return work.Closure(ctx, job.Args, "scheduler:"+strconv.FormatInt(job.ID, 10))

@@ -15,3 +15,6 @@ UPDATE assets SET status = $2 WHERE asset_id = $1;
 
 -- name: Status :one
 SELECT status FROM assets WHERE asset_id = $1;
+
+-- name: Active :one
+SELECT EXISTS (SELECT 1 FROM assets WHERE code = $1 AND status = 'active');

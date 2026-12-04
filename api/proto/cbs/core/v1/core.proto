@@ -50,6 +50,8 @@ service CoreService {
   rpc MoveIdentifier(MoveIdentifierRequest) returns (MoveIdentifierResponse);
   rpc AddAsset(AddAssetRequest) returns (AddAssetResponse);
   rpc SetAssetStatus(SetAssetStatusRequest) returns (SetAssetStatusResponse);
+  rpc CreateEntity(CreateEntityRequest) returns (CreateEntityResponse);
+  rpc CopyProduct(CopyProductRequest) returns (CopyProductResponse);
 
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -76,6 +78,9 @@ service CoreService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc ResolveIdentifier(ResolveIdentifierRequest) returns (ResolveIdentifierResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListEntities(ListEntitiesRequest) returns (ListEntitiesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc ListIdentifierHistory(ListIdentifierHistoryRequest) returns (ListIdentifierHistoryResponse) {
@@ -120,15 +125,16 @@ enum PartyStatus {
 // active, and retired if the opening is rejected or the account is closed.
 message OpenAccountRequest {
   CommandMeta meta = 1;
-  string product_code = 2;
+  string product_code = 2; // of a product of the entity
   string party_id = 3; // the owner: the customer master's id, 1 to 255 bytes
+  string entity_code = 4;
 }
 
 message OpenAccountResponse {
   reserved 2;
   reserved "account_id";
 
-  string rejection_reason = 1; // product_not_found, asset_delisted, number_range_unavailable
+  string rejection_reason = 1; // entity_not_found, product_not_found, asset_delisted, number_range_unavailable
   string approval_id = 3;
   string iban = 4; // the account's, once it is active
 }
@@ -307,6 +313,7 @@ message PendingCommand {
     SetPartyRoleRequest set_party_role = 5;
     CloseAccountRequest close_account = 6;
     MoveIdentifierRequest move_identifier = 7;
+    CreateEntityRequest create_entity = 8;
   }
   // The IBAN the request of an opening reserved.
   string reserved_iban = 10;
@@ -315,7 +322,7 @@ message PendingCommand {
 message Approval {
   string approval_id = 1;
   string command_type = 2;
-  string account_id = 3; // empty for OpenAccount
+  string account_id = 3; // empty for OpenAccount and CreateEntity
   string status = 4; // pending, approved, rejected
   string maker = 5; // the subject of the maker's token
   google.protobuf.Timestamp requested_at = 6;
@@ -664,4 +671,56 @@ message SetCalendarDayRequest {
 
 message SetCalendarDayResponse {
   string rejection_reason = 1; // calendar_not_found, day_not_after_business_date
+}
+
+// A legal entity of the tenant: a bank with a licence of its own. Its books
+// balance on their own at the Ledger.
+message Entity {
+  string code = 1;
+  string entity_id = 2; // the Ledger's; empty until it answered
+  string name = 3; // empty, like the functional currency, for an entity from before the registry
+  string country = 4; // ISO 3166-1 alpha-2
+  string functional_currency = 5; // an asset code: the currency of the entity's GL feed
+  string status = 6; // creating, active
+  string bank_code = 7; // of its number range
+  int32 account_digits = 8;
+}
+
+// Needs a checker. Approved, the entity is created at the Ledger with its
+// number range: IBANs of the country with the bank code and an account part
+// of so many digits, from 1. It is creating until a job has opened its
+// internal accounts, one per code of the posting rules and active asset,
+// and active then. A job that keeps failing is in the failed-job queue.
+message CreateEntityRequest {
+  CommandMeta meta = 1;
+  string code = 2; // 1 to 255 bytes, unique in the tenant
+  string name = 3;
+  string country = 4;
+  string functional_currency = 5; // the code of an active asset
+  string bank_code = 6; // 1 to 12 digits or capital letters, unique in the tenant and country
+  int32 account_digits = 7; // 1 to 18
+}
+
+message CreateEntityResponse {
+  string rejection_reason = 1; // entity_code_exists, asset_not_found, bank_code_exists
+  string approval_id = 2;
+}
+
+// Gives an entity a product of another: version 1 with the code, kind,
+// asset and terms of the newest version there. Takes effect at once.
+message CopyProductRequest {
+  CommandMeta meta = 1;
+  string product_code = 2;
+  string from_entity_code = 3;
+  string to_entity_code = 4;
+}
+
+message CopyProductResponse {
+  string rejection_reason = 1; // entity_not_found, entity_not_active, product_not_found, product_exists
+}
+
+message ListEntitiesRequest {}
+
+message ListEntitiesResponse {
+  repeated Entity entities = 1; // by code
 }

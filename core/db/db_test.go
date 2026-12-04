@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/pressly/goose/v3"
 
 	"github.com/raphi011/cbs/core/coretest"
 	"github.com/raphi011/cbs/core/db"
@@ -198,5 +200,93 @@ func TestDropPartitions(t *testing.T) {
 	// Nothing old is left: nothing to do, whatever the relay does.
 	if dropped, err := db.DropPartitions(ctx, ownerDSN, before, 0); err != nil || len(dropped) != 0 {
 		t.Errorf("a second run: dropped %v, %v", dropped, err)
+	}
+}
+
+// A tenant from before the entity registry: migration 00016 gives it the
+// entity MAIN with what its number range says, and its product the entity
+// of the product's first version.
+func TestEntitiesMigration(t *testing.T) {
+	ctx := context.Background()
+	migrate := func(database string, to int64) error {
+		conn, err := sql.Open("pgx", coretest.DSN(database, "core_owner"))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = conn.Close() }()
+		provider, err := goose.NewProvider(goose.DialectPostgres, conn, db.Migrations())
+		if err != nil {
+			return err
+		}
+		_, err = provider.UpTo(ctx, to)
+		return err
+	}
+	const (
+		ranged, bare    = "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"
+		entity, product = "00000000-0000-7000-8000-00000000000e", "00000000-0000-7000-8000-00000000000f"
+	)
+	database := testdb.New(t, testdb.Template{
+		Name: "core-before-entities", Key: "00015", Owner: "core_owner",
+		Build: func(ctx context.Context, database string) error {
+			if err := migrate(database, 15); err != nil {
+				return err
+			}
+			owner, err := pgx.Connect(ctx, coretest.DSN(database, "core_owner"))
+			if err != nil {
+				return err
+			}
+			defer func() { _ = owner.Close(ctx) }()
+			for _, tenantID := range []string{ranged, bare} {
+				for _, statement := range []string{
+					`SELECT set_config('cbs.tenant_id', $1, false)`,
+					`INSERT INTO tenants VALUES ($1, 'active')`,
+					`INSERT INTO products VALUES ($1, '` + product + `', 'current_account', 'current_account')`,
+					`INSERT INTO product_versions (tenant_id, product_id, version, asset_id, entity_id, created_at)
+					 VALUES ($1, '` + product + `', 1, '` + product + `', '` + entity + `', now())`,
+				} {
+					if _, err := owner.Exec(ctx, statement, tenantID); err != nil {
+						return err
+					}
+				}
+			}
+			_, err = owner.Exec(ctx, `SELECT set_config('cbs.tenant_id', $1, false)`, ranged)
+			if err == nil {
+				_, err = owner.Exec(ctx, `INSERT INTO number_ranges VALUES ($1, $2, 'AT', '99999', 11)`, ranged, entity)
+			}
+			return err
+		},
+	})
+	if err := migrate(database, 16); err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		Code, EntityID, Status, ProductEntity string
+		Name, Country, Currency, BankCode     *string
+		Digits                                *int32
+	}
+	app := tenant.Router{Default: testdb.Pool(t, coretest.DSN(database, "core_app"))}
+	for tenantID, ranged := range map[string]bool{ranged: true, bare: false} {
+		parsed, err := id.Parse(tenantID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []row
+		err = app.InTx(tenant.With(ctx, parsed), func(tx pgx.Tx) (err error) {
+			rows, _ := tx.Query(ctx, `SELECT e.code, e.entity_id::text, e.status, p.entity_id::text, e.name, e.country, e.functional_currency, e.bank_code, e.account_digits
+				FROM entities e JOIN products p USING (tenant_id)`)
+			got, err = pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+			return err
+		})
+		if err != nil || len(got) != 1 {
+			t.Fatalf("tenant %s: %v, %v", tenantID, got, err)
+		}
+		g := got[0]
+		if g.Code != "MAIN" || g.EntityID != entity || g.Status != "active" || g.ProductEntity != entity || g.Name != nil || g.Currency != nil {
+			t.Errorf("tenant %s: %+v", tenantID, g)
+		}
+		if ranged != (g.Country != nil && *g.Country == "AT" && g.BankCode != nil && *g.BankCode == "99999" && g.Digits != nil && *g.Digits == 11) ||
+			!ranged && (g.Country != nil || g.BankCode != nil || g.Digits != nil) {
+			t.Errorf("tenant %s: the number range on the entity: %+v", tenantID, g)
+		}
 	}
 }

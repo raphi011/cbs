@@ -74,6 +74,7 @@ templ layout(title, user string) {
 					<a href="/"><strong>CBS console</strong></a>
 					if user != "" {
 						· <a href="/approvals">Approvals</a>
+						· <a href="/entities">Entities</a>
 						· <a href="/operations">Operations</a>
 					}
 				</span>
@@ -91,7 +92,7 @@ templ layout(title, user string) {
 	</html>
 }
 
-templ home(user, key, outcome string, failed bool, accounts []*corev1.Account) {
+templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, entities []*corev1.Entity) {
 	@layout("Accounts", user) {
 		if outcome != "" {
 			<p role="status" class={ templ.KV("failed", failed) }>{ outcome }</p>
@@ -148,6 +149,16 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account) {
 			<form method="post" action="/accounts" hx-disabled-elt="find button">
 				<input type="hidden" name="key" value={ key }/>
 				<label>
+					Entity
+					<select name="entity_code" required>
+						for _, e := range entities {
+							if e.Status == "active" {
+								<option>{ e.Code }</option>
+							}
+						}
+					</select>
+				</label>
+				<label>
 					Owner, party id
 					<input name="party_id" class="id" list="parties" maxlength="255" required/>
 				</label>
@@ -170,6 +181,98 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account) {
 					</select>
 				</label>
 				<button>Set</button>
+			</form>
+		</section>
+	}
+}
+
+templ entitiesPage(user, outcome string, failed bool, entities []*corev1.Entity) {
+	@layout("Entities", user) {
+		if outcome != "" {
+			<p role="status" class={ templ.KV("failed", failed) }>{ outcome }</p>
+		}
+		<section>
+			<h2>Legal entities</h2>
+			<table>
+				<tr>
+					<th>Code</th>
+					<th>Name</th>
+					<th>Country</th>
+					<th>Functional currency</th>
+					<th>Bank code</th>
+					<th>Status</th>
+					<th>Entity</th>
+				</tr>
+				for _, e := range entities {
+					<tr>
+						<td>{ e.Code }</td>
+						<td>{ e.Name }</td>
+						<td>{ e.Country }</td>
+						<td>{ e.FunctionalCurrency }</td>
+						<td class="id">{ e.BankCode }</td>
+						<td>{ e.Status }</td>
+						<td class="id">{ e.EntityId }</td>
+					</tr>
+				}
+			</table>
+		</section>
+		<section>
+			<h2>Create an entity</h2>
+			<p>A checker approves it. It is creating until its internal accounts are open, and has no product until one is copied to it.</p>
+			<form method="post" action="/entities" hx-disabled-elt="find button">
+				<input type="hidden" name="key" value={ newKey() }/>
+				<label>
+					Code
+					<input name="code" maxlength="255" required/>
+				</label>
+				<label>
+					Name
+					<input name="name" maxlength="255" required/>
+				</label>
+				<label>
+					Country
+					<input name="country" size="2" pattern="[A-Z]{2}" required/>
+				</label>
+				<label>
+					Functional currency, asset code
+					<input name="functional_currency" size="5" value="EUR" required/>
+				</label>
+				<label>
+					Bank code
+					<input name="bank_code" class="id" size="12" pattern="[0-9A-Z]{1,12}" required/>
+				</label>
+				<label>
+					Digits of the account part
+					<input name="account_digits" type="number" min="1" max="18" required/>
+				</label>
+				<button>Request the entity</button>
+			</form>
+		</section>
+		<section>
+			<h2>Copy a product</h2>
+			<form method="post" action="/entities/products" hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ newKey() }/>
+				<label>
+					Product code
+					<input name="product_code" value={ productCurrentAccount } maxlength="255" required/>
+				</label>
+				<label>
+					From
+					<select name="from_entity_code" required>
+						for _, e := range entities {
+							<option>{ e.Code }</option>
+						}
+					</select>
+				</label>
+				<label>
+					To
+					<select name="to_entity_code" required>
+						for _, e := range entities {
+							<option>{ e.Code }</option>
+						}
+					</select>
+				</label>
+				<button>Copy</button>
 			</form>
 		</section>
 	}

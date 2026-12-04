@@ -90,6 +90,11 @@ const (
 	// CoreServiceSetAssetStatusProcedure is the fully-qualified name of the CoreService's
 	// SetAssetStatus RPC.
 	CoreServiceSetAssetStatusProcedure = "/cbs.core.v1.CoreService/SetAssetStatus"
+	// CoreServiceCreateEntityProcedure is the fully-qualified name of the CoreService's CreateEntity
+	// RPC.
+	CoreServiceCreateEntityProcedure = "/cbs.core.v1.CoreService/CreateEntity"
+	// CoreServiceCopyProductProcedure is the fully-qualified name of the CoreService's CopyProduct RPC.
+	CoreServiceCopyProductProcedure = "/cbs.core.v1.CoreService/CopyProduct"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
 	// CoreServiceListAccountsProcedure is the fully-qualified name of the CoreService's ListAccounts
@@ -115,6 +120,9 @@ const (
 	// CoreServiceResolveIdentifierProcedure is the fully-qualified name of the CoreService's
 	// ResolveIdentifier RPC.
 	CoreServiceResolveIdentifierProcedure = "/cbs.core.v1.CoreService/ResolveIdentifier"
+	// CoreServiceListEntitiesProcedure is the fully-qualified name of the CoreService's ListEntities
+	// RPC.
+	CoreServiceListEntitiesProcedure = "/cbs.core.v1.CoreService/ListEntities"
 	// CoreServiceListIdentifierHistoryProcedure is the fully-qualified name of the CoreService's
 	// ListIdentifierHistory RPC.
 	CoreServiceListIdentifierHistoryProcedure = "/cbs.core.v1.CoreService/ListIdentifierHistory"
@@ -143,6 +151,8 @@ type CoreServiceClient interface {
 	MoveIdentifier(context.Context, *connect.Request[v1.MoveIdentifierRequest]) (*connect.Response[v1.MoveIdentifierResponse], error)
 	AddAsset(context.Context, *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error)
 	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
+	CreateEntity(context.Context, *connect.Request[v1.CreateEntityRequest]) (*connect.Response[v1.CreateEntityResponse], error)
+	CopyProduct(context.Context, *connect.Request[v1.CopyProductRequest]) (*connect.Response[v1.CopyProductResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
@@ -152,6 +162,7 @@ type CoreServiceClient interface {
 	ListFailedJobs(context.Context, *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error)
 	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
 	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
+	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 }
 
@@ -292,6 +303,18 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("SetAssetStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		createEntity: connect.NewClient[v1.CreateEntityRequest, v1.CreateEntityResponse](
+			httpClient,
+			baseURL+CoreServiceCreateEntityProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("CreateEntity")),
+			connect.WithClientOptions(opts...),
+		),
+		copyProduct: connect.NewClient[v1.CopyProductRequest, v1.CopyProductResponse](
+			httpClient,
+			baseURL+CoreServiceCopyProductProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("CopyProduct")),
+			connect.WithClientOptions(opts...),
+		),
 		getAccount: connect.NewClient[v1.GetAccountRequest, v1.GetAccountResponse](
 			httpClient,
 			baseURL+CoreServiceGetAccountProcedure,
@@ -355,6 +378,13 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listEntities: connect.NewClient[v1.ListEntitiesRequest, v1.ListEntitiesResponse](
+			httpClient,
+			baseURL+CoreServiceListEntitiesProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListEntities")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listIdentifierHistory: connect.NewClient[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse](
 			httpClient,
 			baseURL+CoreServiceListIdentifierHistoryProcedure,
@@ -388,6 +418,8 @@ type coreServiceClient struct {
 	moveIdentifier        *connect.Client[v1.MoveIdentifierRequest, v1.MoveIdentifierResponse]
 	addAsset              *connect.Client[v1.AddAssetRequest, v1.AddAssetResponse]
 	setAssetStatus        *connect.Client[v1.SetAssetStatusRequest, v1.SetAssetStatusResponse]
+	createEntity          *connect.Client[v1.CreateEntityRequest, v1.CreateEntityResponse]
+	copyProduct           *connect.Client[v1.CopyProductRequest, v1.CopyProductResponse]
 	getAccount            *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
 	listAccounts          *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
 	getBalance            *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
@@ -397,6 +429,7 @@ type coreServiceClient struct {
 	listFailedJobs        *connect.Client[v1.ListFailedJobsRequest, v1.ListFailedJobsResponse]
 	listCalendars         *connect.Client[v1.ListCalendarsRequest, v1.ListCalendarsResponse]
 	resolveIdentifier     *connect.Client[v1.ResolveIdentifierRequest, v1.ResolveIdentifierResponse]
+	listEntities          *connect.Client[v1.ListEntitiesRequest, v1.ListEntitiesResponse]
 	listIdentifierHistory *connect.Client[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse]
 }
 
@@ -505,6 +538,16 @@ func (c *coreServiceClient) SetAssetStatus(ctx context.Context, req *connect.Req
 	return c.setAssetStatus.CallUnary(ctx, req)
 }
 
+// CreateEntity calls cbs.core.v1.CoreService.CreateEntity.
+func (c *coreServiceClient) CreateEntity(ctx context.Context, req *connect.Request[v1.CreateEntityRequest]) (*connect.Response[v1.CreateEntityResponse], error) {
+	return c.createEntity.CallUnary(ctx, req)
+}
+
+// CopyProduct calls cbs.core.v1.CoreService.CopyProduct.
+func (c *coreServiceClient) CopyProduct(ctx context.Context, req *connect.Request[v1.CopyProductRequest]) (*connect.Response[v1.CopyProductResponse], error) {
+	return c.copyProduct.CallUnary(ctx, req)
+}
+
 // GetAccount calls cbs.core.v1.CoreService.GetAccount.
 func (c *coreServiceClient) GetAccount(ctx context.Context, req *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return c.getAccount.CallUnary(ctx, req)
@@ -550,6 +593,11 @@ func (c *coreServiceClient) ResolveIdentifier(ctx context.Context, req *connect.
 	return c.resolveIdentifier.CallUnary(ctx, req)
 }
 
+// ListEntities calls cbs.core.v1.CoreService.ListEntities.
+func (c *coreServiceClient) ListEntities(ctx context.Context, req *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error) {
+	return c.listEntities.CallUnary(ctx, req)
+}
+
 // ListIdentifierHistory calls cbs.core.v1.CoreService.ListIdentifierHistory.
 func (c *coreServiceClient) ListIdentifierHistory(ctx context.Context, req *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error) {
 	return c.listIdentifierHistory.CallUnary(ctx, req)
@@ -578,6 +626,8 @@ type CoreServiceHandler interface {
 	MoveIdentifier(context.Context, *connect.Request[v1.MoveIdentifierRequest]) (*connect.Response[v1.MoveIdentifierResponse], error)
 	AddAsset(context.Context, *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error)
 	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
+	CreateEntity(context.Context, *connect.Request[v1.CreateEntityRequest]) (*connect.Response[v1.CreateEntityResponse], error)
+	CopyProduct(context.Context, *connect.Request[v1.CopyProductRequest]) (*connect.Response[v1.CopyProductResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
@@ -587,6 +637,7 @@ type CoreServiceHandler interface {
 	ListFailedJobs(context.Context, *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error)
 	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
 	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
+	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 }
 
@@ -723,6 +774,18 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("SetAssetStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceCreateEntityHandler := connect.NewUnaryHandler(
+		CoreServiceCreateEntityProcedure,
+		svc.CreateEntity,
+		connect.WithSchema(coreServiceMethods.ByName("CreateEntity")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceCopyProductHandler := connect.NewUnaryHandler(
+		CoreServiceCopyProductProcedure,
+		svc.CopyProduct,
+		connect.WithSchema(coreServiceMethods.ByName("CopyProduct")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceGetAccountHandler := connect.NewUnaryHandler(
 		CoreServiceGetAccountProcedure,
 		svc.GetAccount,
@@ -786,6 +849,13 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceListEntitiesHandler := connect.NewUnaryHandler(
+		CoreServiceListEntitiesProcedure,
+		svc.ListEntities,
+		connect.WithSchema(coreServiceMethods.ByName("ListEntities")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceListIdentifierHistoryHandler := connect.NewUnaryHandler(
 		CoreServiceListIdentifierHistoryProcedure,
 		svc.ListIdentifierHistory,
@@ -837,6 +907,10 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceAddAssetHandler.ServeHTTP(w, r)
 		case CoreServiceSetAssetStatusProcedure:
 			coreServiceSetAssetStatusHandler.ServeHTTP(w, r)
+		case CoreServiceCreateEntityProcedure:
+			coreServiceCreateEntityHandler.ServeHTTP(w, r)
+		case CoreServiceCopyProductProcedure:
+			coreServiceCopyProductHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
 		case CoreServiceListAccountsProcedure:
@@ -855,6 +929,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceListCalendarsHandler.ServeHTTP(w, r)
 		case CoreServiceResolveIdentifierProcedure:
 			coreServiceResolveIdentifierHandler.ServeHTTP(w, r)
+		case CoreServiceListEntitiesProcedure:
+			coreServiceListEntitiesHandler.ServeHTTP(w, r)
 		case CoreServiceListIdentifierHistoryProcedure:
 			coreServiceListIdentifierHistoryHandler.ServeHTTP(w, r)
 		default:
@@ -950,6 +1026,14 @@ func (UnimplementedCoreServiceHandler) SetAssetStatus(context.Context, *connect.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetAssetStatus is not implemented"))
 }
 
+func (UnimplementedCoreServiceHandler) CreateEntity(context.Context, *connect.Request[v1.CreateEntityRequest]) (*connect.Response[v1.CreateEntityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.CreateEntity is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) CopyProduct(context.Context, *connect.Request[v1.CopyProductRequest]) (*connect.Response[v1.CopyProductResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.CopyProduct is not implemented"))
+}
+
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.GetAccount is not implemented"))
 }
@@ -984,6 +1068,10 @@ func (UnimplementedCoreServiceHandler) ListCalendars(context.Context, *connect.R
 
 func (UnimplementedCoreServiceHandler) ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ResolveIdentifier is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListEntities is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error) {

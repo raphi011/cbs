@@ -73,6 +73,8 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 		return "CloseAccount", c.CloseAccount.GetAccountId()
 	case *corev1.PendingCommand_MoveIdentifier:
 		return "MoveIdentifier", c.MoveIdentifier.GetToAccountId()
+	case *corev1.PendingCommand_CreateEntity:
+		return "CreateEntity", ""
 	}
 	return "", ""
 }
@@ -82,12 +84,14 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 // with the account's row locked, when the checker approves.
 func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool) (a accounts.Account, rejection string, err error) {
 	commandType, accountText := describe(cmd)
+	if commandType == "CreateEntity" {
+		rejection, err := checkEntity(ctx, tx, cmd.GetCreateEntity())
+		return a, rejection, err
+	}
 	if commandType == "OpenAccount" {
-		product, err := products.Latest(ctx, tx, cmd.GetOpenAccount().GetProductCode())
-		if errors.Is(err, products.ErrNotFound) {
-			return a, "product_not_found", nil
-		} else if err != nil {
-			return a, "", err
+		product, rejection, err := productOf(ctx, tx, cmd.GetOpenAccount())
+		if err != nil || rejection != "" {
+			return a, rejection, err
 		}
 		// The Ledger opens no account in a delisted asset, and has no
 		// rejection to say so.
@@ -210,12 +214,15 @@ func (s *Service) OpenAccount(ctx context.Context, req *connect.Request[corev1.O
 	if m.GetProductCode() == "" {
 		return nil, invalid("product_code: must be set")
 	}
+	if err := text("entity_code", m.GetEntityCode()); err != nil {
+		return nil, err
+	}
 	if err := text("party_id", m.GetPartyId()); err != nil {
 		return nil, err
 	}
 	resp := &corev1.OpenAccountResponse{}
 	pending := &corev1.PendingCommand{Command: &corev1.PendingCommand_OpenAccount{OpenAccount: m}}
-	err := s.request(ctx, req, m.GetMeta(), commandlog.Hash("OpenAccount", m.GetProductCode(), m.GetPartyId()), resp, nil, pending,
+	err := s.request(ctx, req, m.GetMeta(), commandlog.Hash("OpenAccount", m.GetProductCode(), m.GetPartyId(), m.GetEntityCode()), resp, nil, pending,
 		func(rejection, approvalID string) {
 			resp.RejectionReason, resp.ApprovalId, resp.Iban = rejection, approvalID, pending.GetReservedIban()
 		})
@@ -427,9 +434,14 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 	p.executes, _ = describe(cmd)
 	actor := authz.From(ctx).Subject
 	switch c := cmd.GetCommand().(type) {
+	case *corev1.PendingCommand_CreateEntity:
+		created, err := beginEntity(ctx, tx, tenantID, c.CreateEntity, ledgerMeta)
+		created.executes = p.executes
+		return created, err
 	case *corev1.PendingCommand_OpenAccount:
-		product, err := products.Latest(ctx, tx, c.OpenAccount.GetProductCode())
-		if err != nil {
+		product, rejection, err := productOf(ctx, tx, c.OpenAccount)
+		if err != nil || rejection != "" {
+			p.rejection = rejection
 			return p, err
 		}
 		iban := cmd.GetReservedIban()

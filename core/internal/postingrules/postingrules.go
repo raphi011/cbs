@@ -50,3 +50,9 @@ func CreateInternalAccount(ctx context.Context, db store.DBTX, a InternalAccount
 func CreateRule(ctx context.Context, db store.DBTX, r NewRule) error {
 	return store.New(db).InsertRule(ctx, r)
 }
+
+// Missing lists the internal accounts the rules name that an entity the
+// Ledger has lacks in an active asset.
+func Missing(ctx context.Context, db store.DBTX) ([]store.MissingRow, error) {
+	return store.New(db).Missing(ctx)
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/calendar"
+	"github.com/raphi011/cbs/core/internal/entities"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/core/internal/postingrules"
@@ -39,8 +40,9 @@ var LedgerOperations = []string{
 // The template a tenant starts from. The tenant owns the data afterwards.
 const (
 	ProductCurrentAccount = "current_account"
-	TypeDeposit           = "DEPOSIT"    // cash in: debit cash clearing, credit the customer
-	TypeWithdrawal        = "WITHDRAWAL" // cash out: the reverse
+	EntityMain            = entities.Main // the entity a tenant starts with
+	TypeDeposit           = "DEPOSIT"     // cash in: debit cash clearing, credit the customer
+	TypeWithdrawal        = "WITHDRAWAL"  // cash out: the reverse
 	cashClearing          = "cash_clearing"
 	adjustments           = "adjustments" // the other side of a manual adjustment
 	feeIncome             = "fee_income"  // the other side of a fee
@@ -74,9 +76,9 @@ type Bootstrap struct {
 // the calendar's zone, which Core records with its cut-off, the
 // asset EUR, the entity MAIN, a cash clearing account, one for manual
 // adjustments and one for fee income; in Core the tenant, the asset, the
-// entity's number range, the product with its fee and the posting rules of
+// entity with its number range, the product with its fee and the posting rules of
 // deposits, withdrawals, adjustments and fees. A tenant
-// that has the product is left as it is. A run that stopped half way can be
+// that has the entity is left as it is. A run that stopped half way can be
 // repeated on the same day; later the Ledger refuses the other calendar date.
 func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	b.Clock = cmp.Or[clock.Clock](b.Clock, clock.System{})
@@ -119,9 +121,9 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	router := &tenant.Router{Default: pool}
 	var done bool
 	err = router.InTx(ctx, func(tx pgx.Tx) error {
-		_, err := products.Latest(ctx, tx, ProductCurrentAccount)
+		_, err := entities.ByCode(ctx, tx, entities.Main)
 		done = err == nil
-		if errors.Is(err, products.ErrNotFound) {
+		if errors.Is(err, entities.ErrNotFound) {
 			return nil
 		}
 		return err
@@ -147,7 +149,7 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	if err != nil {
 		return fmt.Errorf("ledger: asset: %w", err)
 	}
-	entity, err := ledger.CreateEntity(ctx, connect.NewRequest(&ledgerv1.CreateEntityRequest{Meta: meta("entity"), Code: "MAIN"}))
+	entity, err := ledger.CreateEntity(ctx, connect.NewRequest(&ledgerv1.CreateEntityRequest{Meta: meta("entity"), Code: entities.Main}))
 	if err != nil {
 		return fmt.Errorf("ledger: entity: %w", err)
 	}
@@ -188,10 +190,18 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		if err := assets.Create(ctx, tx, b.TenantID, "EUR", assetID); err != nil {
 			return err
 		}
+		name, country, currency, bankCode, digits := entities.Main, ibanCountry, "EUR", ibanBankCode, int32(ibanAccountDigits)
+		err := entities.Create(ctx, tx, entities.Created{
+			TenantID: b.TenantID, Code: entities.Main, EntityID: &entityID, Name: &name, Country: &country,
+			FunctionalCurrency: &currency, BankCode: &bankCode, AccountDigits: &digits,
+		})
+		if err != nil {
+			return err
+		}
 		if err := identifiers.CreateRange(ctx, tx, b.TenantID, entityID, ibanCountry, ibanBankCode, ibanAccountDigits); err != nil {
 			return err
 		}
-		err := products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, terms, b.Clock.Now())
+		err = products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, terms, b.Clock.Now())
 		if err != nil {
 			return err
 		}

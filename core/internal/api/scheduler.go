@@ -21,9 +21,11 @@ import (
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/calendar"
 	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/entities"
 	"github.com/raphi011/cbs/core/internal/fees"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/outbox"
+	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/readaudit"
 	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/core/internal/tenants"
@@ -43,14 +45,17 @@ func (s *Service) RecoverIntents(ctx context.Context) error {
 }
 
 // Due lists, over all active tenants, the calendars whose business date has
-// reached its cut-off, the accounts that may owe a fee and the accounts
-// that are closing.
-func (s *Service) Due(ctx context.Context) (closes []scheduler.CloseDay, charges []scheduler.ChargeFee, closures []scheduler.CompleteClosure, err error) {
+// reached its cut-off, the accounts that may owe a fee, the accounts that
+// are closing, and the tenants with an entity that lacks an internal account
+// or waits to become active.
+func (s *Service) Due(ctx context.Context) (
+	closes []scheduler.CloseDay, charges []scheduler.ChargeFee, closures []scheduler.CompleteClosure, openings []scheduler.OpenInternalAccounts, err error,
+) {
 	now := s.clock.Now()
 	for _, pool := range s.router.Pools() {
 		tenantIDs, err := tenants.ListActive(ctx, pool)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		for _, tenantID := range tenantIDs {
 			if s.router.Pool(tenantID) != pool {
@@ -81,17 +86,28 @@ func (s *Service) Due(ctx context.Context) (closes []scheduler.CloseDay, charges
 					charges = append(charges, scheduler.ChargeFee{TenantID: tenantID.String(), AccountID: accountID.String()})
 				}
 				closing, err := accounts.ListClosing(ctx, tx)
+				if err != nil {
+					return err
+				}
 				for _, accountID := range closing {
 					closures = append(closures, scheduler.CompleteClosure{TenantID: tenantID.String(), AccountID: accountID.String()})
+				}
+				unfinished, err := entities.Unfinished(ctx, tx)
+				if err != nil {
+					return err
+				}
+				missing, err := postingrules.Missing(ctx, tx)
+				if len(unfinished)+len(missing) > 0 {
+					openings = append(openings, scheduler.OpenInternalAccounts{TenantID: tenantID.String()})
 				}
 				return err
 			})
 			if err != nil {
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 		}
 	}
-	return closes, charges, closures, nil
+	return closes, charges, closures, openings, nil
 }
 
 // CloseDay closes the job's business date at the Ledger and moves Core's

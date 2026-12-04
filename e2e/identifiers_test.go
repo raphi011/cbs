@@ -46,7 +46,7 @@ func validIBAN(s string) bool {
 // the request reserved.
 func (e *env) requestIBAN(partyID string) (approvalID, iban string) {
 	e.t.Helper()
-	resp := call(e.t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, PartyId: partyID})
+	resp := call(e.t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: partyID})
 	if resp.RejectionReason != "" || resp.ApprovalId == "" || !validIBAN(resp.Iban) {
 		e.t.Fatalf("open account: %v", resp)
 	}
@@ -251,7 +251,7 @@ func TestNumberRange(t *testing.T) {
 	for i := range n {
 		wg.Go(func() {
 			resp, err := e.c.OpenAccount(ctx, connect.NewRequest(&corev1.OpenAccountRequest{
-				Meta: &corev1.CommandMeta{IdempotencyKey: fmt.Sprint("race-", i)}, ProductCode: coreapp.ProductCurrentAccount, PartyId: party,
+				Meta: &corev1.CommandMeta{IdempotencyKey: fmt.Sprint("race-", i)}, ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party,
 			}))
 			if err == nil {
 				ibans[i] = resp.Msg.Iban
@@ -275,7 +275,7 @@ func TestNumberRange(t *testing.T) {
 	if _, last := e.requestIBAN(party); !strings.HasSuffix(last, "9999999999999999") {
 		t.Errorf("the last IBAN of the range is %s", last)
 	}
-	resp := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, PartyId: party})
+	resp := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party})
 	if resp.RejectionReason != "number_range_unavailable" || resp.ApprovalId != "" || resp.Iban != "" {
 		t.Errorf("an opening beyond the range: %v", resp)
 	}
@@ -606,7 +606,7 @@ func TestAssets(t *testing.T) {
 		t.Fatal(got)
 	}
 	e.wantEvents("the first asset delisted", eur, ev("asset.status_changed", changed("EUR", eur, "delisted")))
-	open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, PartyId: party}
+	open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party}
 	if got := call(t, e.c.OpenAccount, open); got.RejectionReason != "asset_delisted" || got.ApprovalId != "" || got.Iban != "" {
 		t.Errorf("an opening in a delisted asset: %v", got)
 	}

@@ -211,6 +211,7 @@ var kinds = map[string]kind{
 	"ChargeFee":            {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyChargeFee},
 	"AddAsset":             {send(ledgerv1connect.LedgerServiceClient.CreateAsset), applyAddAsset},
 	"SetAssetStatus":       {send(ledgerv1connect.LedgerServiceClient.SetAssetStatus), applySetAssetStatus},
+	"CreateEntity":         {send(ledgerv1connect.LedgerServiceClient.CreateEntity), applyCreateEntity},
 }
 
 // prepared is what a command decided before any Ledger call.

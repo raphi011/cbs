@@ -113,6 +113,11 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	mux.HandleFunc("POST /accounts/{id}", a.session(a.post))
 	mux.HandleFunc("POST /accounts/{id}/{action}", a.session(a.act))
 	mux.HandleFunc("POST /parties", a.session(a.partyStatus))
+	mux.HandleFunc("GET /entities", a.session(func(w http.ResponseWriter, r *http.Request) {
+		a.showEntities(w, r, http.StatusOK, "", false)
+	}))
+	mux.HandleFunc("POST /entities", a.session(a.createEntity))
+	mux.HandleFunc("POST /entities/products", a.session(a.copyProduct))
 	mux.HandleFunc("GET /approvals", a.session(func(w http.ResponseWriter, r *http.Request) {
 		a.showApprovals(w, r, http.StatusOK, decision{})
 	}))
@@ -322,7 +327,61 @@ func (a *App) showHome(w http.ResponseWriter, r *http.Request, status int, key, 
 		_, outcome = problem(r.Context(), err)
 		failed = true
 	}
-	render(w, r, status, home(signedIn(r.Context()).email, key, outcome, failed, accounts))
+	var entities []*corev1.Entity
+	listed, err := a.core.ListEntities(r.Context(), connect.NewRequest(&corev1.ListEntitiesRequest{}))
+	switch {
+	case err == nil:
+		entities = listed.Msg.Entities
+	case outcome == "":
+		_, outcome = problem(r.Context(), err)
+		failed = true
+	}
+	render(w, r, status, home(signedIn(r.Context()).email, key, outcome, failed, accounts, entities))
+}
+
+func (a *App) showEntities(w http.ResponseWriter, r *http.Request, status int, outcome string, failed bool) {
+	list, err := a.core.ListEntities(r.Context(), connect.NewRequest(&corev1.ListEntitiesRequest{}))
+	if err != nil {
+		status, text := problem(r.Context(), err)
+		a.showHome(w, r, status, newKey(), text, true)
+		return
+	}
+	render(w, r, status, entitiesPage(signedIn(r.Context()).email, outcome, failed, list.Msg.Entities))
+}
+
+// createEntity asks for an entity; it exists once a checker approves.
+func (a *App) createEntity(w http.ResponseWriter, r *http.Request) {
+	digits, _ := strconv.Atoi(r.PostFormValue("account_digits")) // not a number: 0, which Core refuses
+	field := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
+	rejection, _, err := send(r.Context(), a.core.CreateEntity, &corev1.CreateEntityRequest{
+		Meta: meta(r), Code: field("code"), Name: field("name"), Country: field("country"),
+		FunctionalCurrency: field("functional_currency"), BankCode: field("bank_code"), AccountDigits: int32(digits),
+	})
+	switch {
+	case err != nil:
+		status, text := problem(r.Context(), err)
+		a.showEntities(w, r, status, text, true)
+	case rejection != "":
+		a.showEntities(w, r, http.StatusOK, "Not created: "+rejection, true)
+	default:
+		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
+	}
+}
+
+func (a *App) copyProduct(w http.ResponseWriter, r *http.Request) {
+	rejection, _, err := send(r.Context(), a.core.CopyProduct, &corev1.CopyProductRequest{
+		Meta: meta(r), ProductCode: strings.TrimSpace(r.PostFormValue("product_code")),
+		FromEntityCode: r.PostFormValue("from_entity_code"), ToEntityCode: r.PostFormValue("to_entity_code"),
+	})
+	switch {
+	case err != nil:
+		status, text := problem(r.Context(), err)
+		a.showEntities(w, r, status, text, true)
+	case rejection != "":
+		a.showEntities(w, r, http.StatusOK, "Not copied: "+rejection, true)
+	default:
+		a.showEntities(w, r, http.StatusOK, "Product copied.", false)
+	}
 }
 
 func (a *App) find(w http.ResponseWriter, r *http.Request) {
@@ -354,6 +413,7 @@ func send[Req, Resp any](ctx context.Context, command func(context.Context, *con
 func (a *App) open(w http.ResponseWriter, r *http.Request) {
 	rejection, _, err := send(r.Context(), a.core.OpenAccount, &corev1.OpenAccountRequest{
 		Meta: meta(r), ProductCode: productCurrentAccount, PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
+		EntityCode: r.PostFormValue("entity_code"),
 	})
 	switch {
 	case err != nil:
@@ -653,7 +713,11 @@ func details(c *corev1.PendingCommand) string {
 	}
 	switch c := c.GetCommand().(type) {
 	case *corev1.PendingCommand_OpenAccount:
-		return "open a " + c.OpenAccount.GetProductCode() + " for party " + c.OpenAccount.GetPartyId()
+		return "open a " + c.OpenAccount.GetProductCode() + " of " + c.OpenAccount.GetEntityCode() + " for party " + c.OpenAccount.GetPartyId()
+	case *corev1.PendingCommand_CreateEntity:
+		m := c.CreateEntity
+		return "create the entity " + m.GetCode() + ": " + m.GetName() + ", " + m.GetCountry() + ", functional currency " +
+			m.GetFunctionalCurrency() + ", bank code " + m.GetBankCode() + ", " + strconv.Itoa(int(m.GetAccountDigits())) + " digits"
 	case *corev1.PendingCommand_UnblockAccount:
 		return "lift the block on " + which(c.UnblockAccount.GetDebits(), c.UnblockAccount.GetCredits())
 	case *corev1.PendingCommand_SetOverdraftLimit:
