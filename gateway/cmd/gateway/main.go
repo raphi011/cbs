@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/raphi011/cbs/gateway/db"
+	"github.com/raphi011/cbs/gateway/internal/edge"
 	"github.com/raphi011/cbs/gateway/internal/relay"
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
@@ -69,6 +70,20 @@ const usage = `usage: gateway <command>
              gateway.webhooks.attempts counts attempts by outcome; alert on
              outcome "parked".
 
+  edge       serve the public API (cbs.gateway.v1): a tenant's own systems
+             add, list and disable their endpoints, list their parked
+             streams and replay them. The caller sends a bearer token of
+             the identity provider from the client-credentials grant; its
+             tenant and scopes are what "admin add-credential" gave its
+             subject. Flags, each with an environment variable as its
+             default:
+               -addr         GATEWAY_EDGE_ADDR    listen address, loopback only (127.0.0.1:8083)
+               -oidc-issuer  GATEWAY_OIDC_ISSUER  the identity provider
+               -allow-private-endpoints           take endpoints that are http or at a private
+                                                  address as well: dev only
+             Secrets come from the environment only:
+               GATEWAY_APP_DSN  connection string for gateway_app
+
   maintain   apply the migrations of the Gateway's database, as
              GATEWAY_OWNER_DSN.
 
@@ -86,6 +101,15 @@ const usage = `usage: gateway <command>
                public-key
                     the id and the public key, in base64, of
                     GATEWAY_SIGNING_KEY_FILE: what a receiver verifies with
+             and on the credentials of the edge, as GATEWAY_OWNER_DSN:
+               add-credential <tenant id> <subject> <scope,scope>
+                    the subject is the "sub" of the client's token; the
+                    scopes are webhooks:read, webhooks:write and
+                    webhooks:restricted. A subject has one credential for
+                    good.
+               list-credentials <tenant id>
+               revoke-credential <subject>
+                    for good, from the next request on
 `
 
 func main() {
@@ -108,6 +132,8 @@ func run(ctx context.Context, args []string) error {
 		return runRelay(ctx, args[1:])
 	case "webhooks":
 		return runWebhooks(ctx, args[1:])
+	case "edge":
+		return runEdge(ctx, args[1:])
 	case "maintain":
 		dsn, err := env("GATEWAY_OWNER_DSN")
 		if err != nil {
@@ -176,7 +202,10 @@ func runAdmin(ctx context.Context, args []string) error {
 	}
 	flags := flag.NewFlagSet("gateway admin "+args[0], flag.ContinueOnError)
 	restricted, allowPrivate := new(bool), new(bool)
-	want := map[string]int{"add-endpoint": 2, "list-endpoints": 1, "disable-endpoint": 2, "parked": 1, "replay": 3, "public-key": 0}
+	want := map[string]int{
+		"add-endpoint": 2, "list-endpoints": 1, "disable-endpoint": 2, "parked": 1, "replay": 3, "public-key": 0,
+		"add-credential": 3, "list-credentials": 1, "revoke-credential": 1,
+	}
 	n, ok := want[args[0]]
 	if !ok {
 		fmt.Fprint(os.Stderr, usage)
@@ -203,6 +232,9 @@ func runAdmin(ctx context.Context, args []string) error {
 		}
 		fmt.Println(signer.KeyID(), base64.StdEncoding.EncodeToString(signer.Public()))
 		return nil
+	}
+	if strings.HasSuffix(args[0], "-credential") || args[0] == "list-credentials" {
+		return runCredentials(ctx, args[0], flags.Args())
 	}
 	tenantID, err := id.Parse(flags.Arg(0))
 	if err != nil {
@@ -268,6 +300,72 @@ func runAdmin(ctx context.Context, args []string) error {
 		return queue.Replay(ctx, tenantID, endpointID, flags.Arg(2))
 	}
 	return nil
+}
+
+// runCredentials is the admin commands on the edge's credentials, which only
+// the owner role writes.
+func runCredentials(ctx context.Context, command string, args []string) error {
+	dsn, err := env("GATEWAY_OWNER_DSN")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if command == "revoke-credential" {
+		return edge.Revoke(ctx, pool, args[0])
+	}
+	tenantID, err := id.Parse(args[0])
+	if err != nil {
+		return fmt.Errorf("admin %s: tenant id: %w", command, err)
+	}
+	if command == "add-credential" {
+		return edge.AddCredential(ctx, pool, args[1], tenantID, strings.Split(args[2], ","))
+	}
+	credentials, err := edge.Credentials(ctx, pool, tenantID)
+	for _, c := range credentials {
+		revoked := "-"
+		if c.RevokedAt != nil {
+			revoked = c.RevokedAt.UTC().Format(time.RFC3339)
+		}
+		fmt.Printf("%s scopes=%s created=%s revoked=%s\n", c.Subject, strings.Join(c.Scopes, ","), c.CreatedAt.UTC().Format(time.RFC3339), revoked)
+	}
+	return err
+}
+
+func runEdge(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("gateway edge", flag.ContinueOnError)
+	addr := flags.String("addr", cmp.Or(os.Getenv("GATEWAY_EDGE_ADDR"), "127.0.0.1:8083"), "listen address, loopback only")
+	issuer := flags.String("oidc-issuer", os.Getenv("GATEWAY_OIDC_ISSUER"), "the identity provider")
+	allowPrivate := flags.Bool("allow-private-endpoints", false, "take endpoints that are http or at a private address as well: dev only")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("edge: unexpected argument %q", flags.Arg(0))
+	}
+	if *issuer == "" {
+		return errors.New("edge: -oidc-issuer is required")
+	}
+	dsn, err := env("GATEWAY_APP_DSN")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	shutdown, err := telemetry.Setup(ctx, "gateway", os.Stderr)
+	if err != nil {
+		return err
+	}
+	err = edge.Run(ctx, pool, edge.Config{Addr: *addr, Issuer: *issuer, Clock: clock.System{}, AllowPrivate: *allowPrivate})
+	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return errors.Join(err, shutdown(flush))
 }
 
 func runRelay(ctx context.Context, args []string) error {

@@ -40,6 +40,9 @@ const (
 	signatureScheme = "v1a,"
 )
 
+// ErrURL says that an address is not the URL of an endpoint.
+var ErrURL = errors.New("webhooks: not the URL of an endpoint")
+
 // ErrTarget says that an endpoint is not https at a public address.
 var ErrTarget = errors.New("webhooks: an endpoint must be https at a public address")
 
@@ -70,7 +73,7 @@ func public(a netip.Addr) bool {
 func checkURL(raw string, allowPrivate bool) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" {
-		return fmt.Errorf("webhooks: %q is not the URL of an endpoint", raw)
+		return fmt.Errorf("%w: %q", ErrURL, raw)
 	}
 	if u.Scheme != "https" && (u.Scheme != "http" || !allowPrivate) {
 		return ErrTarget

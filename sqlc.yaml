@@ -435,14 +435,45 @@ sql:
               import: github.com/raphi011/cbs/platform/money
               type: Amount
               pointer: true
-  # The Gateway: one package, as the Ledger.
+  # The Gateway: one package per module, as Core.
   - engine: postgresql
     schema: gateway/db/migrations
-    queries: gateway/db/queries
+    queries: gateway/db/queries/webhooks
     gen:
       go:
         package: store
         out: gateway/internal/webhooks/store
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+        overrides:
+          - db_type: uuid
+            go_type:
+              import: github.com/raphi011/cbs/platform/id
+              type: ID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/raphi011/cbs/platform/id
+              type: ID
+              pointer: true
+          - db_type: pg_catalog.numeric
+            go_type:
+              import: github.com/raphi011/cbs/platform/money
+              type: Amount
+          - db_type: pg_catalog.numeric
+            nullable: true
+            go_type:
+              import: github.com/raphi011/cbs/platform/money
+              type: Amount
+              pointer: true
+  - engine: postgresql
+    schema: gateway/db/migrations
+    queries: gateway/db/queries/edge
+    gen:
+      go:
+        package: store
+        out: gateway/internal/edge/store
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         omit_unused_structs: true

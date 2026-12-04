@@ -83,6 +83,43 @@ func TokenAs(clientID, clientSecret, email string) (token, subject string, err e
 	return answer.IDToken, claims.Subject, nil
 }
 
+// The machine clients of Dex, for the Gateway's edge.
+const (
+	ChannelID, ChannelSecret           = "channel-a", "channel-a-dev-secret"
+	OtherChannelID, OtherChannelSecret = "channel-b", "channel-b-dev-secret"
+)
+
+// ClientToken is a machine's access token from Dex (the client-credentials
+// grant) and its subject, which the Gateway's edge knows the credential by.
+func ClientToken(clientID, clientSecret string) (token, subject string, err error) {
+	req, _ := http.NewRequest(http.MethodPost, Issuer+"/token", strings.NewReader("grant_type=client_credentials"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(clientID, clientSecret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("dex (is the one from `make up` running?): %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var answer struct {
+		AccessToken string `json:"access_token"`
+	}
+	var claims struct {
+		Subject string `json:"sub"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return "", "", fmt.Errorf("dex: token for client %s: HTTP %d: %w", clientID, resp.StatusCode, err)
+	}
+	// Read without checking the signature: the edge checks it.
+	if part := strings.Split(answer.AccessToken, "."); len(part) == 3 {
+		payload, _ := base64.RawURLEncoding.DecodeString(part[1])
+		_ = json.Unmarshal(payload, &claims)
+	}
+	if claims.Subject == "" {
+		return "", "", fmt.Errorf("dex: no access token for client %s: HTTP %d (a Dex from before step 3, chunk 4? `make up`)", clientID, resp.StatusCode)
+	}
+	return answer.AccessToken, claims.Subject, nil
+}
+
 // Stack is a running Ledger and Core. Stop ends them.
 type Stack struct {
 	CoreAddr string

@@ -20,8 +20,12 @@ services:
 
   # The identity provider of staff in dev and CI (compose/dex/config.yaml).
   dex:
-    image: ghcr.io/dexidp/dex:v2.41.1
+    image: ghcr.io/dexidp/dex:v2.46.1
     command: ["dex", "serve", "/etc/dex/config.yaml"]
+    # The client-credentials grant, for the credentials of the Gateway's
+    # edge: off by default in this version.
+    environment:
+      DEX_CLIENT_CREDENTIAL_GRANT_ENABLED_BY_DEFAULT: "true"
     ports:
       - "127.0.0.1:5556:5556"
     volumes:

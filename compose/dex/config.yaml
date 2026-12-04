@@ -22,6 +22,15 @@ staticClients:
     secret: not-console-dev-secret
     redirectURIs:
       - http://127.0.0.1:8082/never
+  # Machine credentials of tenants at the Gateway's edge (client-credentials
+  # grant). Which tenant and scopes one has is the Gateway's data
+  # (gateway admin add-credential); a client without a row there is refused.
+  - id: channel-a
+    name: A tenant's channel
+    secret: channel-a-dev-secret
+  - id: channel-b
+    name: Another tenant's channel
+    secret: channel-b-dev-secret
 # Core gives maker and checker their role (core admin set-staff-role).
 # outsider can sign in and has no role. demo and demo-checker are the staff of
 # `make demo-core`, so that a demo does not take maker and checker away from
