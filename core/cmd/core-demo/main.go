@@ -12,6 +12,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/raphi011/cbs/devstack"
 )
@@ -25,7 +27,9 @@ func main() {
 }
 
 func run() error {
-	stack, err := devstack.Start(map[string]string{devstack.Demo: "maker", devstack.DemoChecker: "checker"})
+	stack, err := devstack.Start(map[string]string{devstack.Demo: "maker", devstack.DemoChecker: "checker"},
+		// An intent is stuck within seconds, not minutes.
+		"-recovery-interval", "1s", "-recovery-age", "1s", "-recovery-attempts", "2")
 	if err != nil {
 		return err
 	}
@@ -95,7 +99,7 @@ func run() error {
 	if _, err := call("SetPartyStatus", map[string]any{"partyId": "customer-1", "status": "PARTY_STATUS_VERIFIED"}, true); err != nil {
 		return err
 	}
-	requested, err := call("OpenAccount", map[string]any{"productCode": "current_account", "partyId": "customer-1"}, true)
+	requested, err := call("OpenAccount", map[string]any{"productCode": "current_account", "entityCode": "MAIN", "partyId": "customer-1"}, true)
 	approval := str(requested, "approvalId")
 	if err != nil || approval == "" {
 		return errors.Join(err, errors.New("no approval id"))
@@ -135,6 +139,34 @@ func run() error {
 	}
 	if entries, _ := list["entries"].([]any); len(entries) != 2 || str(entries[0], "balanceAfter") != "7500" {
 		return fmt.Errorf("entries %v, want the withdrawal and the deposit", list["entries"])
+	}
+
+	devstack.Step("the Ledger is down: a deposit gets no answer, and recovery gives up on its intent")
+	stack.StopLedger()
+	if _, err := call("PostTransaction", map[string]any{"typeCode": "DEPOSIT", "accountId": account, "amount": "100"}, true); err == nil || !strings.Contains(err.Error(), "unavailable") {
+		return fmt.Errorf("a deposit without the Ledger: %v, want unavailable", err)
+	}
+	var stuck []any
+	for deadline := time.Now().Add(30 * time.Second); len(stuck) == 0; time.Sleep(500 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return errors.New("the intent did not get stuck")
+		}
+		queue, err := call("ListStuckIntents", map[string]any{}, false)
+		if err != nil {
+			return err
+		}
+		stuck, _ = queue["intents"].([]any)
+	}
+	devstack.Step("the Ledger is back: it never saw the deposit, so the maker resolves the intent as failed and enters the deposit again")
+	if err := stack.StartLedger(); err != nil {
+		return err
+	}
+	resolved, err := call("ResolveIntent", map[string]any{"intentId": str(stuck[0], "intentId")}, true)
+	if err != nil || str(resolved, "resolution") != "failed" {
+		return errors.Join(err, fmt.Errorf("resolution %q, want failed", str(resolved, "resolution")))
+	}
+	if err := post("DEPOSIT", account, "100", "", "7600"); err != nil {
+		return err
 	}
 
 	// approved sends a command that needs a checker and has the checker approve it.

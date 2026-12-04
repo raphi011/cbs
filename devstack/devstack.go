@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -134,6 +135,9 @@ type Stack struct {
 	env   []string
 	dsn   map[string]string // by the name of its variable
 	stops []func()
+
+	startLedger func() (stop func(), err error)
+	stopLedger  func()
 }
 
 func Step(what string) { fmt.Println("== " + what) }
@@ -169,33 +173,48 @@ func (s *Stack) Build(pkg string) (string, error) {
 // Serve starts a service, waits until it listens on addr, and leaves it
 // running until Stop. A service with no addr listens nowhere.
 func (s *Stack) Serve(addr, binary string, args ...string) error {
+	_, err := s.serve(addr, binary, args...)
+	return err
+}
+
+// serve is Serve, and returns what stops the service before Stop does.
+func (s *Stack) serve(addr, binary string, args ...string) (stop func(), err error) {
 	c := s.command(binary, args...)
 	if err := c.Start(); err != nil {
-		return err
+		return nil, err
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- c.Wait() }()
-	stop := func() {
+	stop = sync.OnceFunc(func() {
 		_ = c.Process.Signal(syscall.SIGTERM)
 		if err := <-exited; err != nil {
 			fmt.Fprintf(os.Stderr, "%s did not stop cleanly: %v\n", binary, err)
 		}
-	}
+	})
 	if addr == "" {
 		s.stops = append(s.stops, stop)
-		return nil
+		return stop, nil
 	}
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if conn, err := net.Dial("tcp", addr); err == nil {
 			_ = conn.Close()
 			s.stops = append(s.stops, stop)
-			return nil
+			return stop, nil
 		}
 		if time.Now().After(deadline) {
 			stop()
-			return fmt.Errorf("%s did not start listening", binary)
+			return nil, fmt.Errorf("%s did not start listening", binary)
 		}
 	}
+}
+
+// StopLedger ends the Ledger, and StartLedger serves it again on the same
+// address: an outage, for a demo of what Core does without an answer.
+func (s *Stack) StopLedger() { s.stopLedger() }
+
+func (s *Stack) StartLedger() (err error) {
+	s.stopLedger, err = s.startLedger()
+	return err
 }
 
 // Relay starts the gateway's relay to the broker of `make up`. It publishes
@@ -282,8 +301,8 @@ func (s *Stack) Stop() {
 // Start migrates both databases, creates a tenant, gives the dev users in
 // staff (email to role) their role in it, and serves the Ledger and Core on
 // free loopback ports. A user has one tenant: the one of the last Start
-// that named them.
-func Start(staff map[string]string) (s *Stack, err error) {
+// that named them. coreArgs are further arguments of `core serve`.
+func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 	dir, err := os.MkdirTemp("", "cbs-dev")
 	if err != nil {
 		return nil, err
@@ -356,7 +375,10 @@ func Start(staff map[string]string) (s *Stack, err error) {
 	fmt.Println("   tenant", s.TenantID)
 
 	Step("ledger serve on " + ledgerAddr + ", for callers with a certificate of the dev CA")
-	if err := s.Serve(ledgerAddr, ledger, "serve", "-addr", ledgerAddr, "-root-key-file", keyFile, "-root-dir", filepath.Join(dir, "roots")); err != nil {
+	s.startLedger = func() (func(), error) {
+		return s.serve(ledgerAddr, ledger, "serve", "-addr", ledgerAddr, "-root-key-file", keyFile, "-root-dir", filepath.Join(dir, "roots"))
+	}
+	if err := s.StartLedger(); err != nil {
 		return nil, err
 	}
 	Step("core admin bootstrap-tenant (calendar, EUR, entity, internal accounts, product with a monthly fee of 5.00, posting rules)")
@@ -374,7 +396,7 @@ func Start(staff map[string]string) (s *Stack, err error) {
 		}
 	}
 	Step("core serve on " + s.CoreAddr)
-	if err := s.Serve(s.CoreAddr, core, "serve", "-addr", s.CoreAddr); err != nil {
+	if err := s.Serve(s.CoreAddr, core, append([]string{"serve", "-addr", s.CoreAddr}, coreArgs...)...); err != nil {
 		return nil, err
 	}
 	return s, nil

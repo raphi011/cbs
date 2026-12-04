@@ -327,8 +327,16 @@ func TestTLS(t *testing.T) {
 		"a certificate of another CA":      calendar(client(otherCA, "core"), "other"),
 		"a caller that is not on the list": calendar(client(dir, "stranger"), "stranger"),
 	} {
-		if want := map[bool]connect.Code{true: connect.CodePermissionDenied, false: connect.CodeUnavailable}[what == "a caller that is not on the list"]; got != want {
-			t.Errorf("%s: code %v, want %v", what, got, want)
+		// TLS 1.3 checks the client's certificate after the client's side of
+		// the handshake is done. The client reads the alert (unavailable), or
+		// its request write loses to the server's close: a broken pipe, which
+		// connect reports as canceled.
+		ok := got == connect.CodeUnavailable || got == connect.CodeCanceled
+		if what == "a caller that is not on the list" {
+			ok = got == connect.CodePermissionDenied
+		}
+		if !ok {
+			t.Errorf("%s: code %v", what, got)
 		}
 	}
 	if code := calendar(core, "core"); code != 0 {

@@ -88,6 +88,9 @@ func run(ctx context.Context, args []string) error {
 	tlsKey := flags.String("ledger-tls-key", os.Getenv("CORE_LEDGER_TLS_KEY"), "PEM file with its key")
 	issuer := flags.String("oidc-issuer", os.Getenv("CORE_OIDC_ISSUER"), "URL of the OpenID Connect issuer of staff tokens")
 	audience := flags.String("oidc-audience", os.Getenv("CORE_OIDC_AUDIENCE"), "audience of the tokens: the console's client id")
+	recoveryInterval := flags.Duration("recovery-interval", 0, "serve: between passes of the intent recovery (default 30s)")
+	recoveryAge := flags.Duration("recovery-age", 0, "serve: how long an intent is pending before recovery takes it (default 1m)")
+	recoveryAttempts := flags.Int("recovery-attempts", 0, "serve: failed passes after which an intent is stuck (default 10)")
 	cutOff := flags.String("cut-off", "", "bootstrap-tenant: when a business date ends, HH:MM up to 24:00")
 	zone := flags.String("zone", "", "bootstrap-tenant: IANA time zone of the cut-off")
 	monthlyFee := flags.String("monthly-fee", "", "bootstrap-tenant: the current account's monthly fee, in the asset's smallest unit")
@@ -109,7 +112,9 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files, OIDCIssuer: *issuer, OIDCAudience: *audience})
+		a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files, OIDCIssuer: *issuer, OIDCAudience: *audience,
+			RecoveryInterval: *recoveryInterval, RecoveryAge: *recoveryAge, RecoveryAttempts: *recoveryAttempts,
+		})
 		if err != nil {
 			return err
 		}

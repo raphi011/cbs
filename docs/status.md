@@ -39,9 +39,7 @@ Review: of step 3, chunks 1 and 5 were reviewed by a second agent; nothing else 
 
 ## Next
 
-1. CI is red on `main`: `TestTLS` in `ledger/app` failed in the run of 2026-12-04 (`gh run list`). It passes locally.
-2. Step 3, chunk 6: suspense and the simulated rail. The rail resolves identifiers through `ResolveIdentifier`, so the Gateway needs a credential at Core first (G149).
-3. Left over from step 2's "Done when": a stuck intent in `make demo-core` (G94), and the pages never opened in a browser (G84, G95).
+1. Step 3, chunk 6: suspense and the simulated rail. The rail resolves identifiers through `ResolveIdentifier`, so the Gateway needs a credential at Core first (G149).
 
 ## Local setup
 
@@ -124,7 +122,7 @@ How the code is and why, by id; code comments cite these ids. "(the user's answe
 - C52 An account is `opening` between the intent and the Ledger's answer, then `active`. `accounts.Get` does not find it while `opening`. `account_state_history` has both rows.
 - C53 A posting rule (`posting_rules`) has one customer side and one internal account by code; the internal account is found for the account's asset and entity. `PostTransaction` posts two postings. Transfers between customers and rules with more postings are not built.
 - C54 The bootstrap template: calendar at today's date, asset `EUR` (scale 2, half even), entity `MAIN`, an unchecked `cash_clearing` account, product `current_account` version 1, rules `DEPOSIT` and `WITHDRAWAL` with GL codes `1000` and `2000`. Ledger keys are fixed (`core-bootstrap:<step>`), so a run that stopped half way can be repeated on the same day; a tenant that has the product is left alone.
-- C55 `core serve`: flags `-addr` (`CORE_ADDR`, default `127.0.0.1:8081`) and `-ledger-url` (`CORE_LEDGER_URL`, default `http://127.0.0.1:8080`); `CORE_APP_DSN` and `CORE_OWNER_DSN` from the environment. `app.New` refuses a listen address that is not loopback.
+- C55 `core serve`: flags `-addr` (`CORE_ADDR`, default `127.0.0.1:8081`) and `-ledger-url` (`CORE_LEDGER_URL`, default `http://127.0.0.1:8080`); `-recovery-interval`, `-recovery-age` and `-recovery-attempts` (defaults 30 s, 1 min, 10), which `make demo-core` sets to seconds to show a stuck intent; `CORE_APP_DSN` and `CORE_OWNER_DSN` from the environment. `app.New` refuses a listen address that is not loopback.
 - C56 `GetBalance` takes one account. `ListTransactions` returns the account's postings from the Ledger, newest first, without type code or counterparty.
 - C57 Amounts in the console are shown and typed as integers in the asset's smallest unit, and the page says so (C50). A scale in the console's configuration would copy reference data. Not confirmed by the user.
 - C58 Console: `hx-boost` on the body sends links and forms through htmx; without JavaScript the same forms work. Status: 200 for an accepted or rejected command, 422 for a request Core calls malformed (with Core's text), 404 for an unknown account, 409 for a key Core has seen with another payload, 502 when Core does not answer. htmx is configured to show a page with an error status.
@@ -355,7 +353,7 @@ What is missing, untested or undecided. Delete an entry when it is closed.
 - G42 Every `make run` creates a tenant and moves maker and checker to it (C71), so the accounts of an earlier run are out of the console's reach.
 - G43 The account page shows the newest 100 postings; there is no link to older ones.
 - G44 If Core answers neither the command nor the page load after it, the console shows the start page and the form's key is gone. The command is then completed by Core's recovery, not by sending the form again.
-- G45 No test starts the `console` binary or `make run`, and the tests speak plain HTTP. htmx's part (boosted forms, redirects) and a clean stop on an interrupt were checked by hand in a browser, on parts of the maker's path only: limit, adjustment, party role and completion, the checker's and the outsider's pages and sign-out never were (nor G84, G95).
+- G45 No test starts the `console` binary or `make run`, and the tests speak plain HTTP. htmx's part (boosted forms, redirects) and a clean stop on an interrupt were checked by hand in a browser: sign-in and sign-out, the maker's opening, deposit, closure request and fee charge, the checker's approvals and refusal, `/operations` and the fee section with a charged row. Never: limit, adjustment, party role and completion, the outsider's pages, `/entities` (and G95).
 - G47 The product code and the two type codes are constants of the console; Core has no query for products or posting rules.
 - G48 The loopback check exists four times (`ledger/app`, `core/app`, `console/app`, `gateway/internal/edge`).
 - G49 Certificates and the CA are read once at start: rotating one needs a restart. A dev certificate is valid for a day, so a `make run` left up longer loses the Ledger.
@@ -387,7 +385,6 @@ What is missing, untested or undecided. Delete an entry when it is closed.
 - G81 A cut-off other than 24:00 and a zone other than UTC are covered by `TestCutOff` only; no end-to-end test bootstraps with them, and the flags are run by nobody.
 - G82 River's client id contains the host name and is in its log lines and in `river_leader` and `river_job.attempted_by`.
 - G83 The day close leaves no `command_log` row (D49): its trace in Core is `calendars.closed_at`, the job's row for River's retention, and a log line; at the Ledger, the `commands` row with the actor `core:scheduler`.
-- G84 `/operations` was not opened in a browser; `TestConsoleOperations` speaks plain HTTP.
 - G85 `Dispatch` stops at the first failure, River's jobs do not: one tenant's failed day close delays the others in the tests' and the simulator's path only. `Due` reads every tenant in one pass without a limit.
 - G86 That a `close_day` job for a date that is no longer current does nothing has no test: the mutation that drops the check survived. It shows only when such a job is retried while the calendar is more than a day behind; the job then sends the fixed key with another next date and fails with `already_exists`, and closes nothing wrong. A test needs a stale job, which only River's timing produces.
 - G87 A fee of an active account that the Ledger refuses (a block, a `defer` or `partial` fee whose funds went between the balance query and the booking) leaves the row open and the job failed. River's retries or staff charge it; after that nothing asks again until the next month's row is due, because `fees.Due` looks for a missing row, and for open amounts only on closing accounts. `ChargeFee` then collects the open amount first.
@@ -396,8 +393,7 @@ What is missing, untested or undecided. Delete an entry when it is closed.
 - G90 The days an account became active and closing are days of the wall clock in the calendar's zone, while "the month has ended" is by business date. Where the two differ, around a month end with the day close behind, has no test.
 - G92 No command changes a product's terms: fee and option come from the bootstrap, and a change is SQL.
 - G93 No reversal of a fee and no goodwill refund besides a manual adjustment; a waived amount cannot be charged later.
-- G94 The stuck-intent part of step 2's "Done when" is not in `make demo-core`: it needs a fault on the link to the Ledger.
-- G95 Console: the fee section of the account page was not opened in a browser; `TestConsoleFees` speaks plain HTTP. The `charge_fee` label on `/operations` has no test.
+- G95 Console: `/operations` was opened in a browser with empty lists only; a stuck intent or a failed job as a row was not seen there, and `make run` has no fault to produce one. The `charge_fee` label on `/operations` has no test.
 - G96 `fees.Due` scans every account of a product with a fee, with its state history, on every dispatch, in every tenant, without a limit (as G85).
 - G97 That the `complete_closure` job waits for the closing fee has no test: the mutation that drops its `nextFee` check survived. `Dispatch` runs the fees before the closures, and `CompleteClosure` checks again and refuses with `fees_due`, so the job's check only saves a rejected command in the command log when River runs the closure job before the fee job.
 - G99 A day without an outbox partition fails every command that has an event, and the recovery of such a command with it. Partitions exist for 90 days after the last `core maintain`; nothing checks or alerts before they run out (the Ledger's monitor does that for its months).
@@ -454,6 +450,8 @@ What is missing, untested or undecided. Delete an entry when it is closed.
 - S3 No foreign key from `postings` to `transactions`. Can be added later.
 - S5 Creating a partition takes `ACCESS EXCLUSIVE` on the parent for an instant. Relevant to `maintain` under load (step 10).
 - S6 `id.Parse` accepts upper-case hex. Harmless so far: hashes take the 16 bytes of an id, never its text.
+- G157 `make demo-core` shows one resolution of a stuck intent: the Ledger was stopped and never saw the command, so it is `failed`. The other, an executed command whose answer was lost (`confirmed`), needs a fault between the two and is in `TestStuckIntent` only.
+- G158 Every `make run` and demo has a field key of its own and the databases of all of them. The Ledger's monitor of a later run logs `chain does not verify ... metadata or header hash differs` every minute for a tenant of an earlier run. The cause is by reading (verification opens the sealed fields with the run's keys), not proven. `make down && make up` ends it.
 
 ## Tool facts
 
@@ -483,7 +481,7 @@ Behaviour of the tools that was checked by hand.
 - Checked: with forced row-level security and no tenant set, `UPDATE` and `DELETE` fail on the policy's `current_setting` before the permission check. A grant test has to set a tenant.
 - Checked: `depguard` knows `$test` in `files`, and a method expression on a generated Connect client interface (`LedgerServiceClient.OpenAccount`) works as a function value.
 - Checked: after a boosted form whose answer is a 303, htmx 2 puts the redirect's target in the address bar. `http.CrossOriginProtection` passes a request without `Sec-Fetch-Site` and `Origin`, which is how the tests post.
-- Checked: `http.Server` with `Protocols.SetHTTP2`, a `TLSConfig` and `ServeTLS(listener, "", "")` serves a Connect client in gRPC mode over TLS. A TLS 1.3 client without a certificate completes its side of the handshake and fails on the first request.
+- Checked: `http.Server` with `Protocols.SetHTTP2`, a `TLSConfig` and `ServeTLS(listener, "", "")` serves a Connect client in gRPC mode over TLS. A TLS 1.3 client without a certificate completes its side of the handshake and fails on the first request: with the server's alert (Connect code `unavailable`), or, when its write of the request loses to the server's close, with a broken pipe or a reset, which Connect reports as `canceled` (about one call in six with two processors).
 - Checked: a tracer taken from `otel.Tracer` before `SetTracerProvider` records once the provider is set (`TestTrace` sets it before the services start; the interceptor takes its tracer when the handler is built).
 - Checked: Dex's `sub` for a static user is stable across restarts (`CglkZXYtbWFrZXISBWxvY2Fs` for user id `dev-maker`), and the password grant returns an ID token for a confidential static client when `oauth2.passwordConnector` is `local`.
 - Checked: the last character of an RS256 signature in base64url carries four padding bits, so changing it can leave the signature as it was. A test that forges a signature changes a character further in.
