@@ -409,15 +409,16 @@ message RetireIdentifierRequest {
 }
 
 message RetireIdentifierResponse {
-  // identifier_not_found, identifier_not_assigned (it is reserved for an
-  // opening that waits for its checker)
+  // identifier_not_found, identifier_not_assigned (it is reserved: its
+  // account is not active yet, or its opening waits for its checker)
   string rejection_reason = 1;
   Identifier identifier = 2;
 }
 
 // Needs a checker. Points an identifier to another account, which must be
 // active, and makes it active there: also a retired one, such as that of a
-// closed account for its successor. The history keeps what it pointed to.
+// closed account for its successor. A reserved one stays with its account.
+// The history keeps what it pointed to.
 message MoveIdentifierRequest {
   CommandMeta meta = 1;
   string type = 2;
@@ -427,7 +428,7 @@ message MoveIdentifierRequest {
 
 message MoveIdentifierResponse {
   // account_not_found, account_not_active, identifier_not_found,
-  // identifier_not_assigned, same_account
+  // identifier_not_assigned (it is reserved), same_account
   string rejection_reason = 1;
   string approval_id = 2;
 }

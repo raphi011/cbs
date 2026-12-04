@@ -2863,8 +2863,8 @@ func (x *RetireIdentifierRequest) GetValue() string {
 
 type RetireIdentifierResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// identifier_not_found, identifier_not_assigned (it is reserved for an
-	// opening that waits for its checker)
+	// identifier_not_found, identifier_not_assigned (it is reserved: its
+	// account is not active yet, or its opening waits for its checker)
 	RejectionReason string      `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"`
 	Identifier      *Identifier `protobuf:"bytes,2,opt,name=identifier,proto3" json:"identifier,omitempty"`
 	unknownFields   protoimpl.UnknownFields
@@ -2917,7 +2917,8 @@ func (x *RetireIdentifierResponse) GetIdentifier() *Identifier {
 
 // Needs a checker. Points an identifier to another account, which must be
 // active, and makes it active there: also a retired one, such as that of a
-// closed account for its successor. The history keeps what it pointed to.
+// closed account for its successor. A reserved one stays with its account.
+// The history keeps what it pointed to.
 type MoveIdentifierRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
@@ -2989,7 +2990,7 @@ func (x *MoveIdentifierRequest) GetToAccountId() string {
 type MoveIdentifierResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// account_not_found, account_not_active, identifier_not_found,
-	// identifier_not_assigned, same_account
+	// identifier_not_assigned (it is reserved), same_account
 	RejectionReason string `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"`
 	ApprovalId      string `protobuf:"bytes,2,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields

@@ -163,14 +163,13 @@ func (s *Service) RetireIdentifier(ctx context.Context, req *connect.Request[cor
 				resp.RejectionReason = "identifier_not_found"
 			case err != nil:
 				return prepared{}, err
-			case i.AccountID == nil && i.Status == identifiers.Reserved:
+			case i.Status == identifiers.Reserved:
+				// It names no account yet. Retired here, a pending account
+				// could become active without the IBAN its opening answered with.
 				resp.RejectionReason = "identifier_not_assigned"
 			case i.AccountID != nil:
 				// The account before the identifier, as every command locks them.
-				if _, err := accounts.Lock(ctx, tx, *i.AccountID); errors.Is(err, accounts.ErrNotFound) {
-					resp.RejectionReason = "identifier_not_assigned" // the opening is under way
-					break
-				} else if err != nil {
+				if _, err := accounts.Lock(ctx, tx, *i.AccountID); err != nil {
 					return prepared{}, err
 				}
 				locked, err := identifiers.Lock(ctx, tx, m.GetType(), m.GetValue())
@@ -185,16 +184,14 @@ func (s *Service) RetireIdentifier(ctx context.Context, req *connect.Request[cor
 			if resp.RejectionReason != "" {
 				return prepared{accountID: i.AccountID, rejection: resp.RejectionReason}, nil
 			}
-			if was := i.Status; was != identifiers.Retired {
+			if i.Status == identifiers.Active {
 				from := origin(ctx, req.Header(), m.GetMeta())
 				i.Status = identifiers.Retired
 				if err := identifiers.Set(ctx, tx, s.change(tenantID, from), i.Type, i.Value, i.AccountID, i.Status); err != nil {
 					return prepared{}, err
 				}
-				if was == identifiers.Active {
-					if err := s.retired(ctx, tx, tenantID, i, from); err != nil {
-						return prepared{}, err
-					}
+				if err := s.retired(ctx, tx, tenantID, i, from); err != nil {
+					return prepared{}, err
 				}
 			}
 			resp.Identifier = toIdentifier(i)

@@ -159,7 +159,9 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 			return a, "identifier_not_found", nil
 		case err != nil:
 			return a, "", err
-		case i.AccountID == nil:
+		// Reserved: moved away, a pending account could become active
+		// without the IBAN its opening answered with.
+		case i.AccountID == nil || i.Status == identifiers.Reserved:
 			return a, "identifier_not_assigned", nil
 		case *i.AccountID == a.AccountID:
 			return a, "same_account", nil

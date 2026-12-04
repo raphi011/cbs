@@ -385,12 +385,14 @@ func TestAssignRetireMove(t *testing.T) {
 	if got := e.assign(pending, "legacy", "P-1"); got.RejectionReason != "" || got.Identifier.Status != "reserved" {
 		t.Errorf("a legacy number for a pending account: %v", got)
 	}
-	// Nor has retiring one that never named the account.
-	if got := e.assign(pending, "legacy", "P-2"); got.RejectionReason != "" {
-		t.Errorf("a second legacy number for a pending account: %v", got)
-	}
-	if got := e.retire("legacy", "P-2"); got.RejectionReason != "" || got.Identifier.Status != "retired" {
-		t.Errorf("retiring a reserved identifier: %v", got)
+	// It stays with the account until that is active: retired or moved
+	// away, the account could become active without its IBAN.
+	reserved := e.account(pending).Identifiers[0].Value
+	for _, i := range [][2]string{{"legacy", "P-1"}, {"iban", reserved}} {
+		if got := e.retire(i[0], i[1]); got.RejectionReason != "identifier_not_assigned" {
+			t.Errorf("retiring the reserved %s: %v", i[0], got)
+		}
+		e.wantIdentifier("after the refused retirement", i[0], i[1], "reserved", pending, "pending")
 	}
 	if got := e.events(pending); len(got) != 1 {
 		t.Errorf("events of the pending account: %v", got)
@@ -402,6 +404,7 @@ func TestAssignRetireMove(t *testing.T) {
 	}{
 		"to the account it names":            {e.move("iban", main, account), "same_account"},
 		"an IBAN that waits for its checker": {e.move("iban", waiting, successor), "identifier_not_assigned"},
+		"the IBAN of a pending account":      {e.move("iban", reserved, successor), "identifier_not_assigned"},
 		"an identifier that does not exist":  {e.move("legacy", "nobody's", successor), "identifier_not_found"},
 		"to an account that does not exist":  {e.move("iban", main, e.tenant.String()), "account_not_found"},
 		"to an account that is not active":   {e.move("iban", main, pending), "account_not_active"},
