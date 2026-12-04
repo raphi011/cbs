@@ -20,6 +20,7 @@ The book holds no build order or step numbers: everything about building it is u
 - `docs/decisions.md`: why the code is as it is where it does not say, and the rules for the repository and the databases (tools `T`, entities `E`, legal questions `L`, build decisions `C` and `D`, schema `S`, hash form and locks `R`). The book's own decisions are cited as "book D2".
 - `docs/gaps.md`: what is missing or untested (`G`), by area.
 - `docs/dev.md`: local setup, the benchmark, tool behaviour checked by hand.
+- `docs/concepts.md`: the ideas a system that holds money is built on (exact amounts, double entry, idempotency, dual writes, the hash chain and others), each with its problem, its rule and where the code does it. A living document: when work brings up a concept it lacks, add it in the same change.
 
 Search the reference files by id or keyword when you touch an area. Finishing a chunk includes, in the same change: tick it in `roadmap.md` and rewrite "Now"; cut the next step into chunks when it becomes current; add the chunk's gaps and those decisions whose reason the code does not show (what the code does is not a decision to list). Delete an entry that stops being true instead of marking it closed, and never renumber: code comments cite the ids.
 
