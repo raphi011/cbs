@@ -25,7 +25,7 @@ One Go module, three services, each with a database of its own and no access to 
 
 - `ledger/`: postings, holds, balances, the hash chain, the business date. Takes internal ids only; knows nothing of products, parties or identifiers. Core is its only caller.
 - `core/`: accounts, products, parties, approvals, identifiers, entities, fees, the scheduler, the outbox. One module per group of tables under `core/internal/`, each with its own sqlc `store` that only that module imports. `core/internal/api` runs every command: intent, Ledger call, outcome.
-- `gateway/`: the relay (write-ahead log to the broker), webhooks, the public edge.
+- `gateway/`: the relay (write-ahead log to the broker), webhooks, the public edge, the simulated rail. It calls Core at Core's listener for services.
 - `console/`: back-office UI (templ, htmx). A client of Core's API with no database.
 - `platform/`: shared code without business logic. `api/proto`: the contracts; `api/gen` is generated and committed.
 - `e2e/`: tests over real services. `devstack/`: starts the services as processes for `make run` and the demos.

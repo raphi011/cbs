@@ -9,7 +9,7 @@ DECLARE
 BEGIN
     FOREACH t IN ARRAY ARRAY[
         'products', 'product_versions', 'accounts', 'account_ledger_accounts',
-        'account_state_history', 'internal_accounts', 'posting_rules', 'intents', 'command_log'
+        'account_state_history', 'internal_accounts', 'posting_rule_legs', 'intents', 'command_log'
     ] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
@@ -24,7 +24,7 @@ $$;
 GRANT SELECT ON tenants TO core_app;
 
 -- Mutable tables.
-GRANT SELECT, INSERT, UPDATE ON products, accounts, account_ledger_accounts, internal_accounts, posting_rules, intents
+GRANT SELECT, INSERT, UPDATE ON products, accounts, account_ledger_accounts, internal_accounts, posting_rule_legs, intents
     TO core_app;
 
 -- Append-only tables: no UPDATE, DELETE or TRUNCATE.

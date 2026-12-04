@@ -77,17 +77,21 @@ CREATE TABLE internal_accounts (
     UNIQUE (tenant_id, ledger_account_id)
 );
 
--- A type code names the internal account on the other side of the customer's
--- posting, and the GL codes of both sides.
-CREATE TABLE posting_rules (
+-- A type code names the legs of its transaction: at most one on the
+-- customer's account, the others on internal accounts by code, found for the
+-- asset and entity of the posting. Every leg has the command's amount, so a
+-- rule has as many debits as credits.
+CREATE TABLE posting_rule_legs (
     tenant_id             uuid NOT NULL,
     type_code             text NOT NULL,
-    customer_direction    text NOT NULL CHECK (customer_direction IN ('D', 'C')),
-    internal_account_code text NOT NULL,
-    gl_debit              text NOT NULL,
-    gl_credit             text NOT NULL,
-    PRIMARY KEY (tenant_id, type_code)
+    leg                   int  NOT NULL CHECK (leg >= 1),
+    direction             text NOT NULL CHECK (direction IN ('D', 'C')),
+    internal_account_code text, -- NULL: the customer's account
+    gl_code               text NOT NULL,
+    PRIMARY KEY (tenant_id, type_code, leg)
 );
+CREATE UNIQUE INDEX posting_rule_legs_customer ON posting_rule_legs (tenant_id, type_code)
+    WHERE internal_account_code IS NULL;
 
 -- Written before the Ledger is called, completed after it answered. The
 -- Ledger call carries the key 'core:' || intent_id, so repeating it is safe.

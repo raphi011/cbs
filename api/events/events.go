@@ -30,6 +30,8 @@ var Types = map[string]string{
 	"account_identifier_retired":  "account.identifier_retired",
 	"asset_added":                 "asset.added",
 	"asset_status_changed":        "asset.status_changed",
+	"suspense_item_opened":        "suspense.item_opened",
+	"suspense_item_cleared":       "suspense.item_cleared",
 	"transaction_posted":          "transaction.posted",
 	"transaction_reversed":        "transaction.reversed",
 	"transaction_rejected":        "transaction.rejected",

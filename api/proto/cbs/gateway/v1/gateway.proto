@@ -97,3 +97,101 @@ message ReplayRequest {
 }
 
 message ReplayResponse {}
+
+// The simulated rail: a scheme that exists in this process only, for dev
+// and tests. It stands where a real rail's file exchange and callbacks
+// would be. The listener is loopback only and has no credential: the
+// tenant is in the request's header.
+//
+// The rail is in one asset and settles for one entity, both configuration.
+// Every message is taken once per reference: a second delivery changes
+// nothing. The messages are worked after the call returns; GetPayment says
+// how far a payment is.
+service SimRailService {
+  // Deliver takes a file of the scheme's messages, in any order: a message
+  // that needs an earlier one waits for it.
+  rpc Deliver(DeliverRequest) returns (DeliverResponse);
+  // SendPayment is a customer's payment out: a hold on the account, until
+  // the scheme accepts or rejects it.
+  rpc SendPayment(SendPaymentRequest) returns (SendPaymentResponse);
+  // not_found for a reference the rail has not seen.
+  rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message DeliverRequest {
+  repeated RailMessage messages = 1; // at most 1000
+}
+
+message DeliverResponse {
+  int32 duplicates = 1; // payments in the file that the rail already had
+}
+
+message RailMessage {
+  oneof kind {
+    PaymentIn payment_in = 1;
+    // The scheme took a payment out: the hold is captured.
+    PaymentAnswer accept = 2;
+    // The scheme or the receiving bank did not: the hold is released, or
+    // what was captured is credited again.
+    PaymentAnswer reject = 3;
+    // The receiving bank sent a settled payment back. Booked as a reject.
+    PaymentAnswer return = 4;
+    Settle settle = 5;
+  }
+}
+
+// A payment for one of the tenant's accounts, in the rail's asset.
+message PaymentIn {
+  string ref = 1; // the end-to-end reference: 1 to 100 bytes, unique at the rail
+  string identifier_type = 2; // iban if empty
+  string identifier = 3;
+  string amount = 4; // greater than 0
+  string counterparty_name = 5;
+  string reference_text = 6;
+}
+
+message PaymentAnswer {
+  string ref = 1; // of a payment out
+}
+
+// The scheme settled a cycle: every posting on the rail's settlement
+// account that no cycle has yet is in this one, and the two totals move
+// between the settlement account and the nostro mirror.
+message Settle {
+  string cycle = 1; // 1 to 100 bytes
+}
+
+message SendPaymentRequest {
+  string ref = 1; // as PaymentIn.ref
+  // The account that pays, as the customer named it. The payment is
+  // refused if it names no active account of the rail's asset and entity.
+  string identifier_type = 2; // iban if empty
+  string identifier = 3;
+  string amount = 4; // greater than 0
+  string counterparty_name = 5; // the receiver
+  string reference_text = 6;
+}
+
+message SendPaymentResponse {
+  bool duplicate = 1;
+}
+
+message GetPaymentRequest {
+  string ref = 1;
+}
+
+message GetPaymentResponse {
+  string direction = 1; // in, out
+  // in: received, posted, rejected (sent back at the rail, nothing booked),
+  // suspense. out: requested, refused (no hold), held, released, captured,
+  // failed (the capture was refused), returned, suspense (it came back and
+  // the account takes nothing). From suspense: applied or returned, as the
+  // item was cleared.
+  string status = 2;
+  string reason = 3; // of rejected, refused and failed
+  string account_id = 4; // Core's account, once known
+  string suspense_item_id = 5;
+  string amount = 6;
+}

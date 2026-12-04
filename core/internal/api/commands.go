@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
@@ -15,7 +15,6 @@ import (
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
-	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/fees"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/intents"
@@ -23,8 +22,8 @@ import (
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
 	"github.com/raphi011/cbs/core/internal/readaudit"
+	"github.com/raphi011/cbs/core/internal/suspense"
 	"github.com/raphi011/cbs/platform/id"
-	"github.com/raphi011/cbs/platform/money"
 )
 
 func (s *Service) PostTransaction(ctx context.Context, req *connect.Request[corev1.PostTransactionRequest]) (*connect.Response[corev1.PostTransactionResponse], error) {
@@ -33,24 +32,21 @@ func (s *Service) PostTransaction(ctx context.Context, req *connect.Request[core
 	if err != nil {
 		return nil, err
 	}
-	if m.GetTypeCode() == "" {
-		return nil, invalid("type_code: must be set")
+	if err := positive("amount", m.GetAmount()); err != nil {
+		return nil, err
 	}
-	if amount, err := money.Parse(m.GetAmount()); err != nil || amount.Sign() <= 0 {
-		return nil, invalid("amount: must be an integer greater than 0 in canonical form")
+	if err := date("value_date", m.GetValueDate()); err != nil {
+		return nil, err
 	}
-	if m.GetValueDate() != "" {
-		if _, err := time.Parse(time.DateOnly, m.GetValueDate()); err != nil {
-			return nil, invalid("value_date: not a date in the form YYYY-MM-DD")
-		}
+	if err := booking(ctx, m.GetTypeCode(), m.GetDetails()); err != nil {
+		return nil, err
 	}
 	resp := &corev1.PostTransactionResponse{}
-	hash := commandlog.Hash("PostTransaction", m.GetTypeCode(), accountID.String(), m.GetAmount(), m.GetValueDate())
+	hash := hashWith(m.GetDetails(), "PostTransaction", m.GetTypeCode(), accountID.String(), m.GetAmount(), m.GetValueDate())
 	err = s.run(ctx, req.Header(), m.GetMeta(), "PostTransaction", hash, resp,
 		func(tx pgx.Tx, _ id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
 			p, err := func() (prepared, error) {
-				// A manual adjustment and a fee have commands of their own.
-				if slices.Contains(reservedCodes, m.GetTypeCode()) {
+				if reserved(m.GetTypeCode()) {
 					return prepared{rejection: "type_code_reserved"}, nil
 				}
 				account, err := accounts.Get(ctx, tx, accountID)
@@ -62,7 +58,11 @@ func (s *Service) PostTransaction(ctx context.Context, req *connect.Request[core
 				case account.Status != accounts.StatusActive:
 					return prepared{rejection: "account_not_active"}, nil
 				}
-				return posting(ctx, tx, account, m.GetTypeCode(), m.GetAmount(), m.GetValueDate(), ledgerMeta)
+				p, err := posting(ctx, tx, account, m.GetTypeCode(), m.GetAmount(), m.GetValueDate(), ledgerMeta)
+				if r, ok := p.ledgerRequest.(*ledgerv1.PostTransactionRequest); ok {
+					r.Metadata = metadata(m.GetDetails())
+				}
+				return p, err
 			}()
 			p.accountID, resp.RejectionReason = &accountID, p.rejection
 			return p, err
@@ -73,30 +73,68 @@ func (s *Service) PostTransaction(ctx context.Context, req *connect.Request[core
 	return connect.NewResponse(resp), nil
 }
 
+// reserved reports whether a type code has a command of its own, such as a
+// manual adjustment or a fee: the commands that take any type code refuse it.
+func reserved(typeCode string) bool { return slices.Contains(reservedCodes, typeCode) }
+
 // posting builds the Ledger transaction of a type code on an account: the
-// customer's posting and the one on the rule's internal account.
+// legs of its rule, the customer's one on the account.
 func posting(ctx context.Context, tx pgx.Tx, account accounts.Account, typeCode, amount, valueDate string, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
-	rule, err := postingrules.Resolve(ctx, tx, typeCode, account.AssetID, account.EntityID)
+	postings, rejection, err := legs(ctx, tx, typeCode, account.AssetID, account.EntityID, &account.LedgerAccountID, nil, amount, valueDate)
+	if err != nil || rejection != "" {
+		return prepared{rejection: rejection}, err
+	}
+	return prepared{ledgerRequest: &ledgerv1.PostTransactionRequest{Meta: ledgerMeta, TypeCode: typeCode, Postings: postings}}, nil
+}
+
+// suspenseLeg is the one posting a suspense command makes on the suspense
+// account of its item.
+type suspenseLeg struct{ code, direction string }
+
+// legs are the postings of a type code for an asset and entity, each with
+// the amount. customer is the ledger account of the rule's customer leg; a
+// rule must have that leg if and only if customer is given. Only a suspense
+// command posts to a suspense account, and then exactly its one leg: every
+// other way there would move that account without an item.
+func legs(ctx context.Context, tx pgx.Tx, typeCode string, assetID, entityID id.ID, customer *id.ID, on *suspenseLeg, amount, valueDate string) (postings []*ledgerv1.PostingInput, rejection string, err error) {
+	rule, err := postingrules.Resolve(ctx, tx, typeCode, assetID, entityID)
 	if errors.Is(err, postingrules.ErrNotFound) {
-		return prepared{rejection: "type_code_unknown"}, nil
+		return nil, "type_code_unknown", nil
 	}
 	if err != nil {
-		return prepared{}, err
+		return nil, "", err
 	}
-	customer, other := ledgerv1.Direction_DIRECTION_CREDIT, ledgerv1.Direction_DIRECTION_DEBIT
-	if rule.CustomerDirection == postingrules.Debit {
-		customer, other = other, customer
-	}
-	input := func(ledgerAccountID id.ID, d ledgerv1.Direction) *ledgerv1.PostingInput {
-		return &ledgerv1.PostingInput{
-			AccountId: ledgerAccountID.String(), EntityId: account.EntityID.String(), AssetId: account.AssetID.String(),
-			Direction: d, Amount: amount, ValueDate: valueDate,
+	hasCustomer, onSuspense := false, 0
+	for _, leg := range rule {
+		p := &ledgerv1.PostingInput{
+			AccountId: leg.LedgerAccountID.String(), EntityId: entityID.String(), AssetId: assetID.String(),
+			Direction: ledgerv1.Direction_DIRECTION_CREDIT, Amount: amount, ValueDate: valueDate,
 		}
+		if leg.Direction == postingrules.Debit {
+			p.Direction = ledgerv1.Direction_DIRECTION_DEBIT
+		}
+		switch {
+		case leg.Customer && customer == nil:
+			return nil, "type_code_needs_account", nil
+		case leg.Customer:
+			hasCustomer, p.AccountId = true, customer.String()
+		case !strings.HasPrefix(leg.Code, suspense.AccountCode("")):
+		case on == nil:
+			return nil, "type_code_reserved", nil
+		case leg.Code != on.code || leg.Direction != on.direction:
+			return nil, "type_code_not_for_suspense", nil
+		default:
+			onSuspense++
+		}
+		postings = append(postings, p)
 	}
-	return prepared{ledgerRequest: &ledgerv1.PostTransactionRequest{
-		Meta: ledgerMeta, TypeCode: typeCode,
-		Postings: []*ledgerv1.PostingInput{input(account.LedgerAccountID, customer), input(rule.LedgerAccountID, other)},
-	}}, nil
+	switch {
+	case customer != nil && !hasCustomer:
+		return nil, "type_code_not_for_account", nil
+	case on != nil && onSuspense != 1:
+		return nil, "type_code_not_for_suspense", nil
+	}
+	return postings, "", nil
 }
 
 func applyPostTransaction(ctx context.Context, _ *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {

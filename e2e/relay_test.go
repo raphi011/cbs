@@ -51,10 +51,7 @@ type gateway struct {
 func startGateway(e *env) *gateway {
 	t := e.t
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "gateway")
-	if out, err := exec.Command("go", "build", "-o", bin, "github.com/raphi011/cbs/gateway/cmd/gateway").CombinedOutput(); err != nil {
-		t.Fatalf("build the gateway: %v\n%s", err, out)
-	}
+	bin := gatewayBinary(t)
 	g := &gateway{}
 	run, stop := context.WithCancel(ctx)
 	var done sync.WaitGroup
@@ -110,6 +107,37 @@ func startGateway(e *env) *gateway {
 		})
 	}
 	return g
+}
+
+func gatewayBinary(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "gateway")
+	if out, err := exec.Command("go", "build", "-o", bin, "github.com/raphi011/cbs/gateway/cmd/gateway").CombinedOutput(); err != nil {
+		t.Fatalf("build the gateway: %v\n%s", err, out)
+	}
+	return bin
+}
+
+// deleteTopics removes a test's topics when it ends: the broker of `make up`
+// has room for few.
+func deleteTopics(t *testing.T, topics ...string) {
+	t.Cleanup(func() {
+		admin, err := kgo.NewClient(kgo.SeedBrokers(broker))
+		if err != nil {
+			return
+		}
+		defer admin.Close()
+		req := kmsg.NewPtrDeleteTopicsRequest()
+		req.TopicNames, req.TimeoutMillis = topics, 10_000
+		for _, topic := range topics {
+			rt := kmsg.NewDeleteTopicsRequestTopic()
+			rt.Topic = kmsg.StringPtr(topic)
+			req.Topics = append(req.Topics, rt)
+		}
+		if _, err := req.RequestWith(ctx, admin); err != nil {
+			t.Logf("delete the test's topics: %v", err)
+		}
+	})
 }
 
 // published is what a topic holds: per message key, the events in the order
@@ -188,23 +216,7 @@ func TestRelay(t *testing.T) {
 	public, restricted := "cbs."+e.tenant.String()+".events", "cbs."+e.tenant.String()+".events.restricted"
 	other := e.newTenant()
 	topics := []string{public, restricted, "cbs." + other.String() + ".events", "cbs." + other.String() + ".events.restricted"}
-	t.Cleanup(func() {
-		admin, err := kgo.NewClient(kgo.SeedBrokers(broker))
-		if err != nil {
-			return
-		}
-		defer admin.Close()
-		req := kmsg.NewPtrDeleteTopicsRequest()
-		req.TopicNames, req.TimeoutMillis = topics, 10_000
-		for _, topic := range topics {
-			rt := kmsg.NewDeleteTopicsRequestTopic()
-			rt.Topic = kmsg.StringPtr(topic)
-			req.Topics = append(req.Topics, rt)
-		}
-		if _, err := req.RequestWith(ctx, admin); err != nil {
-			t.Logf("delete the test's topics: %v", err)
-		}
-	})
+	deleteTopics(t, topics...)
 
 	// Core's accounts, and where they are at the Ledger.
 	const accounts = 3

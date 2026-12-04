@@ -74,6 +74,7 @@ templ layout(title, user string) {
 					<a href="/"><strong>CBS console</strong></a>
 					if user != "" {
 						· <a href="/approvals">Approvals</a>
+						· <a href="/suspense">Suspense</a>
 						· <a href="/entities">Entities</a>
 						· <a href="/operations">Operations</a>
 					}
@@ -275,6 +276,51 @@ templ entitiesPage(user, outcome string, failed bool, entities []*corev1.Entity)
 				<button>Copy</button>
 			</form>
 		</section>
+	}
+}
+
+templ suspensePage(user, outcome string, failed bool, items []*corev1.SuspenseItem) {
+	@layout("Suspense", user) {
+		<h2>Suspense</h2>
+		if outcome != "" {
+			<p role="status" class={ templ.KV("failed", failed) }>{ outcome }</p>
+		}
+		if len(items) == 0 {
+			<p>No open items.</p>
+		} else {
+			<p>Funds that arrived and could not be applied, the oldest first. A checker approves what is done with an item.</p>
+			<table>
+				<tr>
+					<th>Reason</th>
+					<th class="num">Amount</th>
+					<th>Reference</th>
+					<th>From</th>
+					<th>For</th>
+					<th>Opened at</th>
+					<th>Item</th>
+					<th></th>
+				</tr>
+				for _, i := range items {
+					<tr>
+						<td>{ suspenseReason(i.Reason) }</td>
+						<td class="num">{ i.Amount }</td>
+						<td>{ i.Details.GetEndToEndRef() }</td>
+						<td>{ i.Details.GetCounterpartyName() }</td>
+						<td class="id">{ i.Details.GetIdentifier() }</td>
+						<td>{ timestamp(i.OpenedAt) }</td>
+						<td class="id">{ i.ItemId }</td>
+						<td>
+							<form method="post" action={ templ.URL("/suspense/" + i.ItemId) } hx-disabled-elt="find button">
+								<input type="hidden" name="key" value={ newKey() }/>
+								<input name="account_id" class="id" size="36" placeholder="account" aria-label="Account to apply the item to"/>
+								<button name="resolution" value="apply">apply</button>
+								<button name="resolution" value="return">send back</button>
+							</form>
+						</td>
+					</tr>
+				}
+			</table>
+		}
 	}
 }
 

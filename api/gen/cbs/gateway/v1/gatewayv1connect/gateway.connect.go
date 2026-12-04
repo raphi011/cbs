@@ -23,6 +23,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// WebhookServiceName is the fully-qualified name of the WebhookService service.
 	WebhookServiceName = "cbs.gateway.v1.WebhookService"
+	// SimRailServiceName is the fully-qualified name of the SimRailService service.
+	SimRailServiceName = "cbs.gateway.v1.SimRailService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -47,6 +49,14 @@ const (
 	WebhookServiceListParkedProcedure = "/cbs.gateway.v1.WebhookService/ListParked"
 	// WebhookServiceReplayProcedure is the fully-qualified name of the WebhookService's Replay RPC.
 	WebhookServiceReplayProcedure = "/cbs.gateway.v1.WebhookService/Replay"
+	// SimRailServiceDeliverProcedure is the fully-qualified name of the SimRailService's Deliver RPC.
+	SimRailServiceDeliverProcedure = "/cbs.gateway.v1.SimRailService/Deliver"
+	// SimRailServiceSendPaymentProcedure is the fully-qualified name of the SimRailService's
+	// SendPayment RPC.
+	SimRailServiceSendPaymentProcedure = "/cbs.gateway.v1.SimRailService/SendPayment"
+	// SimRailServiceGetPaymentProcedure is the fully-qualified name of the SimRailService's GetPayment
+	// RPC.
+	SimRailServiceGetPaymentProcedure = "/cbs.gateway.v1.SimRailService/GetPayment"
 )
 
 // WebhookServiceClient is a client for the cbs.gateway.v1.WebhookService service.
@@ -245,4 +255,138 @@ func (UnimplementedWebhookServiceHandler) ListParked(context.Context, *connect.R
 
 func (UnimplementedWebhookServiceHandler) Replay(context.Context, *connect.Request[v1.ReplayRequest]) (*connect.Response[v1.ReplayResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.gateway.v1.WebhookService.Replay is not implemented"))
+}
+
+// SimRailServiceClient is a client for the cbs.gateway.v1.SimRailService service.
+type SimRailServiceClient interface {
+	// Deliver takes a file of the scheme's messages, in any order: a message
+	// that needs an earlier one waits for it.
+	Deliver(context.Context, *connect.Request[v1.DeliverRequest]) (*connect.Response[v1.DeliverResponse], error)
+	// SendPayment is a customer's payment out: a hold on the account, until
+	// the scheme accepts or rejects it.
+	SendPayment(context.Context, *connect.Request[v1.SendPaymentRequest]) (*connect.Response[v1.SendPaymentResponse], error)
+	// not_found for a reference the rail has not seen.
+	GetPayment(context.Context, *connect.Request[v1.GetPaymentRequest]) (*connect.Response[v1.GetPaymentResponse], error)
+}
+
+// NewSimRailServiceClient constructs a client for the cbs.gateway.v1.SimRailService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSimRailServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SimRailServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	simRailServiceMethods := v1.File_cbs_gateway_v1_gateway_proto.Services().ByName("SimRailService").Methods()
+	return &simRailServiceClient{
+		deliver: connect.NewClient[v1.DeliverRequest, v1.DeliverResponse](
+			httpClient,
+			baseURL+SimRailServiceDeliverProcedure,
+			connect.WithSchema(simRailServiceMethods.ByName("Deliver")),
+			connect.WithClientOptions(opts...),
+		),
+		sendPayment: connect.NewClient[v1.SendPaymentRequest, v1.SendPaymentResponse](
+			httpClient,
+			baseURL+SimRailServiceSendPaymentProcedure,
+			connect.WithSchema(simRailServiceMethods.ByName("SendPayment")),
+			connect.WithClientOptions(opts...),
+		),
+		getPayment: connect.NewClient[v1.GetPaymentRequest, v1.GetPaymentResponse](
+			httpClient,
+			baseURL+SimRailServiceGetPaymentProcedure,
+			connect.WithSchema(simRailServiceMethods.ByName("GetPayment")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// simRailServiceClient implements SimRailServiceClient.
+type simRailServiceClient struct {
+	deliver     *connect.Client[v1.DeliverRequest, v1.DeliverResponse]
+	sendPayment *connect.Client[v1.SendPaymentRequest, v1.SendPaymentResponse]
+	getPayment  *connect.Client[v1.GetPaymentRequest, v1.GetPaymentResponse]
+}
+
+// Deliver calls cbs.gateway.v1.SimRailService.Deliver.
+func (c *simRailServiceClient) Deliver(ctx context.Context, req *connect.Request[v1.DeliverRequest]) (*connect.Response[v1.DeliverResponse], error) {
+	return c.deliver.CallUnary(ctx, req)
+}
+
+// SendPayment calls cbs.gateway.v1.SimRailService.SendPayment.
+func (c *simRailServiceClient) SendPayment(ctx context.Context, req *connect.Request[v1.SendPaymentRequest]) (*connect.Response[v1.SendPaymentResponse], error) {
+	return c.sendPayment.CallUnary(ctx, req)
+}
+
+// GetPayment calls cbs.gateway.v1.SimRailService.GetPayment.
+func (c *simRailServiceClient) GetPayment(ctx context.Context, req *connect.Request[v1.GetPaymentRequest]) (*connect.Response[v1.GetPaymentResponse], error) {
+	return c.getPayment.CallUnary(ctx, req)
+}
+
+// SimRailServiceHandler is an implementation of the cbs.gateway.v1.SimRailService service.
+type SimRailServiceHandler interface {
+	// Deliver takes a file of the scheme's messages, in any order: a message
+	// that needs an earlier one waits for it.
+	Deliver(context.Context, *connect.Request[v1.DeliverRequest]) (*connect.Response[v1.DeliverResponse], error)
+	// SendPayment is a customer's payment out: a hold on the account, until
+	// the scheme accepts or rejects it.
+	SendPayment(context.Context, *connect.Request[v1.SendPaymentRequest]) (*connect.Response[v1.SendPaymentResponse], error)
+	// not_found for a reference the rail has not seen.
+	GetPayment(context.Context, *connect.Request[v1.GetPaymentRequest]) (*connect.Response[v1.GetPaymentResponse], error)
+}
+
+// NewSimRailServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSimRailServiceHandler(svc SimRailServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	simRailServiceMethods := v1.File_cbs_gateway_v1_gateway_proto.Services().ByName("SimRailService").Methods()
+	simRailServiceDeliverHandler := connect.NewUnaryHandler(
+		SimRailServiceDeliverProcedure,
+		svc.Deliver,
+		connect.WithSchema(simRailServiceMethods.ByName("Deliver")),
+		connect.WithHandlerOptions(opts...),
+	)
+	simRailServiceSendPaymentHandler := connect.NewUnaryHandler(
+		SimRailServiceSendPaymentProcedure,
+		svc.SendPayment,
+		connect.WithSchema(simRailServiceMethods.ByName("SendPayment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	simRailServiceGetPaymentHandler := connect.NewUnaryHandler(
+		SimRailServiceGetPaymentProcedure,
+		svc.GetPayment,
+		connect.WithSchema(simRailServiceMethods.ByName("GetPayment")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/cbs.gateway.v1.SimRailService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SimRailServiceDeliverProcedure:
+			simRailServiceDeliverHandler.ServeHTTP(w, r)
+		case SimRailServiceSendPaymentProcedure:
+			simRailServiceSendPaymentHandler.ServeHTTP(w, r)
+		case SimRailServiceGetPaymentProcedure:
+			simRailServiceGetPaymentHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSimRailServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSimRailServiceHandler struct{}
+
+func (UnimplementedSimRailServiceHandler) Deliver(context.Context, *connect.Request[v1.DeliverRequest]) (*connect.Response[v1.DeliverResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.gateway.v1.SimRailService.Deliver is not implemented"))
+}
+
+func (UnimplementedSimRailServiceHandler) SendPayment(context.Context, *connect.Request[v1.SendPaymentRequest]) (*connect.Response[v1.SendPaymentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.gateway.v1.SimRailService.SendPayment is not implemented"))
+}
+
+func (UnimplementedSimRailServiceHandler) GetPayment(context.Context, *connect.Request[v1.GetPaymentRequest]) (*connect.Response[v1.GetPaymentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.gateway.v1.SimRailService.GetPayment is not implemented"))
 }

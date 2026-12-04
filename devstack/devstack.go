@@ -129,6 +129,9 @@ func ClientToken(clientID, clientSecret string) (token, subject string, err erro
 // Stack is a running Ledger and Core. Stop ends them.
 type Stack struct {
 	CoreAddr string
+	// ServiceAddr is Core's listener for the platform's services: the
+	// Gateway's rail adapter, with a certificate of the run's CA.
+	ServiceAddr string
 	TenantID string // bootstrapped at both services
 
 	dir   string // binaries, the root key and the roots; removed by Stop
@@ -258,6 +261,23 @@ func (s *Stack) Relay() error {
 	return s.Serve("", gateway, "relay")
 }
 
+// SimRailAddr is where SimRail serves the simulated scheme.
+const SimRailAddr = "127.0.0.1:8084"
+
+// SimRail migrates the Gateway's database and starts the simulated rail
+// against Core's listener for services. It needs Relay: Core's events tell
+// it of cleared suspense items.
+func (s *Stack) SimRail() error {
+	gateway, err := s.Build("./gateway/cmd/gateway")
+	if err != nil {
+		return err
+	}
+	if err := s.command(gateway, "maintain").Run(); err != nil {
+		return fmt.Errorf("gateway maintain: %w", err)
+	}
+	return s.Serve(SimRailAddr, gateway, "simrail", "-addr", SimRailAddr)
+}
+
 // deleteTopics deletes the two topics the relay made for the stack's tenant
 // (relay.Topics in the gateway), at the broker the relay writes to.
 func (s *Stack) deleteTopics() error {
@@ -308,9 +328,10 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 		return nil, err
 	}
 	s = &Stack{dir: dir, env: os.Environ(), dsn: map[string]string{}}
+	started := s // `return nil, err` sets s to nil before this runs
 	defer func() {
 		if err != nil {
-			s.Stop()
+			started.Stop()
 		}
 	}()
 	keyFile := filepath.Join(dir, "root.key")
@@ -324,12 +345,16 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 	if s.CoreAddr, err = freeAddr(); err != nil {
 		return nil, err
 	}
+	if s.ServiceAddr, err = freeAddr(); err != nil {
+		return nil, err
+	}
 
 	// The dev roles of compose/initdb, unless the environment says otherwise.
 	for name, dsn := range map[string]string{
 		"LEDGER_OWNER_DSN": "ledger_owner@cbs_ledger", "LEDGER_APP_DSN": "ledger_app@cbs_ledger",
 		"CORE_OWNER_DSN": "core_owner@cbs_core", "CORE_APP_DSN": "core_app@cbs_core",
 		"GATEWAY_LEDGER_RELAY_DSN": "ledger_relay@cbs_ledger", "GATEWAY_CORE_RELAY_DSN": "core_relay@cbs_core",
+		"GATEWAY_OWNER_DSN": "gateway_owner@cbs_gateway", "GATEWAY_APP_DSN": "gateway_app@cbs_gateway",
 	} {
 		if s.dsn[name] = os.Getenv(name); s.dsn[name] == "" {
 			role, database, _ := strings.Cut(dsn, "@")
@@ -337,17 +362,24 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 			s.env = append(s.env, name+"="+s.dsn[name])
 		}
 	}
-	if err := mtls.WriteDevCA(dir, "ledger", "core"); err != nil {
+	if err := mtls.WriteDevCA(dir, "ledger", "core", "gateway"); err != nil {
 		return nil, err
 	}
-	ledgerTLS, coreTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core")
+	ledgerTLS, coreTLS, gatewayTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core"), mtls.DevFiles(dir, "gateway")
 	keys := "demo:" + randomHex()
 	s.env = append(s.env, "LEDGER_FIELD_KEYS="+keys, "GATEWAY_FIELD_KEYS="+keys,
 		"LEDGER_TLS_CA="+ledgerTLS.CA, "LEDGER_TLS_CERT="+ledgerTLS.Cert, "LEDGER_TLS_KEY="+ledgerTLS.Key,
 		// What Core calls, and nothing else.
-		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,SetAssetStatus,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings,CloseDay,ListHolds,GetCommand",
+		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,SetAssetStatus,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings,CloseDay,ListHolds,GetCommand,DefineMetadataField,CreateHold,CaptureHold,ReleaseHold",
 		"CORE_LEDGER_URL=https://"+ledgerAddr,
 		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key,
+		// The Gateway's rail adapter at Core: what it calls, and the type codes it books.
+		"CORE_SERVICE_ADDR="+s.ServiceAddr,
+		"CORE_SERVICE_TLS_CA="+coreTLS.CA, "CORE_SERVICE_TLS_CERT="+coreTLS.Cert, "CORE_SERVICE_TLS_KEY="+coreTLS.Key,
+		"CORE_SERVICE_ALLOW=gateway=ResolveIdentifier,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem",
+		"CORE_SERVICE_TYPE_CODES=gateway=SIMRAIL_",
+		"GATEWAY_CORE_URL=https://"+s.ServiceAddr,
+		"GATEWAY_CORE_TLS_CA="+gatewayTLS.CA, "GATEWAY_CORE_TLS_CERT="+gatewayTLS.Cert, "GATEWAY_CORE_TLS_KEY="+gatewayTLS.Key,
 		"CORE_OIDC_ISSUER="+Issuer, "CORE_OIDC_AUDIENCE="+ClientID, "CONSOLE_OIDC_CLIENT_SECRET="+ClientSecret)
 
 	Step("build the ledger and core binaries")

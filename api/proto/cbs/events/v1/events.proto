@@ -27,7 +27,7 @@ message Event {
   int32 schema_version = 3;
   string tenant_id = 4;
   // What the event is about: an account at Core, an account at the Ledger,
-  // a hold, a calendar, an asset, or an intent that names no account. Empty for a
+  // a hold, a calendar, an asset, a suspense item, or an intent that names no account. Empty for a
   // transaction.rejected that is about no account.
   string aggregate_id = 5;
   // Core's events and the hold events count the events of the aggregate
@@ -61,6 +61,8 @@ message Event {
     AccountIdentifierRetired account_identifier_retired = 33; // account.identifier_retired
     AssetAdded asset_added = 34; // asset.added
     AssetStatusChanged asset_status_changed = 35; // asset.status_changed
+    SuspenseItemOpened suspense_item_opened = 36; // suspense.item_opened
+    SuspenseItemCleared suspense_item_cleared = 37; // suspense.item_cleared
 
     // The Ledger's events. account_id in them is the ledger account id,
     // which account.opened gives as ledger_account_id.
@@ -213,6 +215,27 @@ message AssetStatusChanged {
   string asset_id = 1;
   string code = 2;
   string status = 3; // active, delisted
+}
+
+// Funds arrived that could not be applied, and are on the suspense account
+// of the reason. The aggregate is the item.
+message SuspenseItemOpened {
+  string item_id = 1;
+  string reason = 2; // unknown_account, closed_account
+  string asset_id = 3;
+  string entity_id = 4;
+  string amount = 5;
+  string transaction_id = 6; // at the Ledger
+  string end_to_end_ref = 7; // the rail's reference of the payment
+}
+
+// The item's amount left suspense.
+message SuspenseItemCleared {
+  string item_id = 1;
+  string resolution = 2; // applied, returned
+  string account_id = 3; // Core's account it was applied to; empty for a return
+  string transaction_id = 4; // at the Ledger
+  string end_to_end_ref = 5;
 }
 
 // A transaction was booked. There is one event per account it posts to,

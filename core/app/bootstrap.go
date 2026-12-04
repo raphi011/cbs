@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/core/internal/api"
 	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/calendar"
@@ -22,6 +24,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
 	"github.com/raphi011/cbs/core/internal/products/currentaccount"
+	"github.com/raphi011/cbs/core/internal/suspense"
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
@@ -35,7 +38,18 @@ import (
 var LedgerOperations = []string{
 	"CreateCalendar", "CreateAsset", "SetAssetStatus", "CreateEntity", "OpenAccount", "SetAccountConstraints", "CloseAccount",
 	"PostTransaction", "GetBalances", "ListPostings", "CloseDay", "ListHolds", "GetCommand",
+	"DefineMetadataField", "CreateHold", "CaptureHold", "ReleaseHold",
 }
+
+// RailOperations are the operations of Core that a rail adapter calls: what
+// the allow-list of Core's service listener has to grant the Gateway's
+// certificate. RailTypeCodes is the prefix of the type codes of the
+// simulated rail, for the same listener.
+var RailOperations = []string{
+	"ResolveIdentifier", "PostTransaction", "PostInternalTransaction", "CreateHold", "CaptureHold", "ReleaseHold", "OpenSuspenseItem",
+}
+
+const RailTypeCodes = "SIMRAIL_"
 
 // The template a tenant starts from. The tenant owns the data afterwards.
 const (
@@ -49,6 +63,23 @@ const (
 	glCash, glDeposits    = "1000", "2000"
 	glAdjustments         = "2990"
 	glFeeIncome           = "4000"
+
+	// The simulated rail. A payment in is a credit from its settlement
+	// account, a payment out a capture to it; the scheme's settlement moves
+	// the day's total between that account and the nostro mirror.
+	TypeRailCredit    = "SIMRAIL_CREDIT"     // payment in: debit settlement, credit the customer
+	TypeRailDebit     = "SIMRAIL_DEBIT"      // payment out: the reverse
+	TypeRailReturn    = "SIMRAIL_RETURN"     // a payment out that came back: as a payment in
+	TypeRailSettleIn  = "SIMRAIL_SETTLE_IN"  // debit nostro, credit settlement
+	TypeRailSettleOut = "SIMRAIL_SETTLE_OUT" // the reverse
+	// TypeRailSuspense and a reason in capitals: a payment in that cannot be
+	// applied, from settlement to the suspense account of the reason.
+	TypeRailSuspense = "SIMRAIL_SUSPENSE_"
+	railSettlement   = "simrail_settlement"
+	railNostro       = "simrail_nostro"
+	glNostro         = "1100"
+	glRailSettlement = "1200"
+	glSuspense       = "2900"
 	// The number range of the entity MAIN: IBANs of a bank code that no
 	// bank has, with an account part of 11 digits.
 	ibanCountry, ibanBankCode, ibanAccountDigits = "AT", "99999", 11
@@ -75,9 +106,11 @@ type Bootstrap struct {
 // post to a current account: in the Ledger a calendar at today's date in
 // the calendar's zone, which Core records with its cut-off, the
 // asset EUR, the entity MAIN, a cash clearing account, one for manual
-// adjustments and one for fee income; in Core the tenant, the asset, the
-// entity with its number range, the product with its fee and the posting rules of
-// deposits, withdrawals, adjustments and fees. A tenant
+// adjustments, one for fee income, the simulated rail's settlement account
+// and nostro mirror and a suspense account per reason, and the metadata
+// fields of a payment; in Core the tenant, the asset, the entity with its
+// number range, the product with its fee and the posting rules of deposits,
+// withdrawals, adjustments, fees, the rail and suspense. A tenant
 // that has the entity is left as it is. A run that stopped half way can be
 // repeated on the same day; later the Ledger refuses the other calendar date.
 func BootstrapTenant(ctx context.Context, b Bootstrap) error {
@@ -153,31 +186,39 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	if err != nil {
 		return fmt.Errorf("ledger: entity: %w", err)
 	}
-	// Unchecked: an internal account has no balance constraint.
-	clearing, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
-		Meta: meta(cashClearing), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
-	}))
-	if err != nil {
-		return fmt.Errorf("ledger: %s: %w", cashClearing, err)
+	for field, class := range map[string]ledgerv1.Classification{
+		api.MetaEndToEndRef: ledgerv1.Classification_CLASSIFICATION_NON_PERSONAL, api.MetaAnswersRef: ledgerv1.Classification_CLASSIFICATION_NON_PERSONAL,
+		api.MetaSuspenseItem: ledgerv1.Classification_CLASSIFICATION_NON_PERSONAL, api.MetaCounterpartyName: ledgerv1.Classification_CLASSIFICATION_PERSONAL,
+		api.MetaReferenceText: ledgerv1.Classification_CLASSIFICATION_PERSONAL, api.MetaIdentifier: ledgerv1.Classification_CLASSIFICATION_PERSONAL,
+	} {
+		_, err := ledger.DefineMetadataField(ctx, connect.NewRequest(&ledgerv1.DefineMetadataFieldRequest{
+			Meta: meta("metadata:" + field), Field: field, Type: ledgerv1.MetadataType_METADATA_TYPE_STRING, Classification: class,
+		}))
+		if err != nil {
+			return fmt.Errorf("ledger: metadata field %s: %w", field, err)
+		}
 	}
-	adjusting, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
-		Meta: meta(adjustments), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
-	}))
-	if err != nil {
-		return fmt.Errorf("ledger: %s: %w", adjustments, err)
-	}
-	income, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
-		Meta: meta(feeIncome), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
-	}))
-	if err != nil {
-		return fmt.Errorf("ledger: %s: %w", feeIncome, err)
-	}
-	var calendarID, assetID, entityID, clearingID, adjustingID, incomeID id.ID
+	var calendarID, assetID, entityID id.ID
 	for text, to := range map[string]*id.ID{
 		ledgerCalendar.Msg.GetCalendarId(): &calendarID, asset.Msg.GetAssetId(): &assetID, entity.Msg.GetEntityId(): &entityID,
-		clearing.Msg.GetAccountId(): &clearingID, adjusting.Msg.GetAccountId(): &adjustingID, income.Msg.GetAccountId(): &incomeID,
 	} {
 		if *to, err = id.Parse(text); err != nil {
+			return err
+		}
+	}
+	internal := map[string]id.ID{cashClearing: {}, adjustments: {}, feeIncome: {}, railSettlement: {}, railNostro: {}}
+	for _, reason := range suspense.Reasons {
+		internal[suspense.AccountCode(reason)] = id.ID{}
+	}
+	for code := range internal {
+		// Unchecked: an internal account has no balance constraint.
+		opened, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
+			Meta: meta(code), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
+		}))
+		if err != nil {
+			return fmt.Errorf("ledger: %s: %w", code, err)
+		}
+		if internal[code], err = id.Parse(opened.Msg.GetAccountId()); err != nil {
 			return err
 		}
 	}
@@ -204,23 +245,37 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		if err != nil {
 			return err
 		}
-		for code, ledgerAccountID := range map[string]id.ID{cashClearing: clearingID, adjustments: adjustingID, feeIncome: incomeID} {
-			err = postingrules.CreateInternalAccount(ctx, tx, postingrules.InternalAccount{
+		for code, ledgerAccountID := range internal {
+			err = postingrules.CreateInternalAccount(ctx, tx, postingrules.InternalAccountRow{
 				TenantID: b.TenantID, Code: code, AssetID: assetID, EntityID: entityID, LedgerAccountID: ledgerAccountID,
 			})
 			if err != nil {
 				return err
 			}
 		}
-		for _, rule := range []postingrules.NewRule{
-			{TypeCode: TypeDeposit, CustomerDirection: postingrules.Credit, InternalAccountCode: cashClearing, GlDebit: glCash, GlCredit: glDeposits},
-			{TypeCode: TypeWithdrawal, CustomerDirection: postingrules.Debit, InternalAccountCode: cashClearing, GlDebit: glDeposits, GlCredit: glCash},
-			{TypeCode: postingrules.AdjustmentCredit, CustomerDirection: postingrules.Credit, InternalAccountCode: adjustments, GlDebit: glAdjustments, GlCredit: glDeposits},
-			{TypeCode: postingrules.AdjustmentDebit, CustomerDirection: postingrules.Debit, InternalAccountCode: adjustments, GlDebit: glDeposits, GlCredit: glAdjustments},
-			{TypeCode: postingrules.Fee, CustomerDirection: postingrules.Debit, InternalAccountCode: feeIncome, GlDebit: glDeposits, GlCredit: glFeeIncome},
-		} {
-			rule.TenantID = b.TenantID
-			if err := postingrules.CreateRule(ctx, tx, rule); err != nil {
+		// The customer's leg first: its posting is the first of the transaction.
+		const debit, credit = postingrules.Debit, postingrules.Credit
+		customer, account := postingrules.Customer, postingrules.Internal
+		rules := map[string][]postingrules.NewLeg{
+			TypeDeposit:                   {customer(credit, glDeposits), account(debit, cashClearing, glCash)},
+			TypeWithdrawal:                {customer(debit, glDeposits), account(credit, cashClearing, glCash)},
+			postingrules.AdjustmentCredit: {customer(credit, glDeposits), account(debit, adjustments, glAdjustments)},
+			postingrules.AdjustmentDebit:  {customer(debit, glDeposits), account(credit, adjustments, glAdjustments)},
+			postingrules.Fee:              {customer(debit, glDeposits), account(credit, feeIncome, glFeeIncome)},
+			TypeRailCredit:                {customer(credit, glDeposits), account(debit, railSettlement, glRailSettlement)},
+			TypeRailDebit:                 {customer(debit, glDeposits), account(credit, railSettlement, glRailSettlement)},
+			TypeRailReturn:                {customer(credit, glDeposits), account(debit, railSettlement, glRailSettlement)},
+			TypeRailSettleIn:              {account(debit, railNostro, glNostro), account(credit, railSettlement, glRailSettlement)},
+			TypeRailSettleOut:             {account(debit, railSettlement, glRailSettlement), account(credit, railNostro, glNostro)},
+		}
+		for _, reason := range suspense.Reasons {
+			held, open := suspense.AccountCode(reason), TypeRailSuspense+strings.ToUpper(reason)
+			rules[open] = []postingrules.NewLeg{account(debit, railSettlement, glRailSettlement), account(credit, held, glSuspense)}
+			rules[suspense.ReturnTypeCode(open)] = []postingrules.NewLeg{account(debit, held, glSuspense), account(credit, railSettlement, glRailSettlement)}
+			rules[suspense.ApplyTypeCode(reason)] = []postingrules.NewLeg{customer(credit, glDeposits), account(debit, held, glSuspense)}
+		}
+		for typeCode, legs := range rules {
+			if err := postingrules.CreateRule(ctx, tx, b.TenantID, typeCode, legs...); err != nil {
 				return err
 			}
 		}

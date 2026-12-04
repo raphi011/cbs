@@ -34,37 +34,119 @@ func (q *Queries) InsertInternalAccount(ctx context.Context, arg InsertInternalA
 	return err
 }
 
-const insertRule = `-- name: InsertRule :exec
-INSERT INTO posting_rules (tenant_id, type_code, customer_direction, internal_account_code, gl_debit, gl_credit)
+const insertLeg = `-- name: InsertLeg :exec
+INSERT INTO posting_rule_legs (tenant_id, type_code, leg, direction, internal_account_code, gl_code)
 VALUES ($1, $2, $3, $4, $5, $6)
 `
 
-type InsertRuleParams struct {
+type InsertLegParams struct {
 	TenantID            id.ID
 	TypeCode            string
-	CustomerDirection   string
-	InternalAccountCode string
-	GlDebit             string
-	GlCredit            string
+	Leg                 int32
+	Direction           string
+	InternalAccountCode *string
+	GlCode              string
 }
 
-func (q *Queries) InsertRule(ctx context.Context, arg InsertRuleParams) error {
-	_, err := q.db.Exec(ctx, insertRule,
+func (q *Queries) InsertLeg(ctx context.Context, arg InsertLegParams) error {
+	_, err := q.db.Exec(ctx, insertLeg,
 		arg.TenantID,
 		arg.TypeCode,
-		arg.CustomerDirection,
+		arg.Leg,
+		arg.Direction,
 		arg.InternalAccountCode,
-		arg.GlDebit,
-		arg.GlCredit,
+		arg.GlCode,
 	)
 	return err
 }
 
+const internalAccounts = `-- name: InternalAccounts :many
+SELECT code, asset_id, entity_id, ledger_account_id FROM internal_accounts
+WHERE starts_with(code, $1::text) ORDER BY code, asset_id, entity_id
+`
+
+type InternalAccountsRow struct {
+	Code            string
+	AssetID         id.ID
+	EntityID        id.ID
+	LedgerAccountID id.ID
+}
+
+// The internal accounts whose code starts with the prefix.
+func (q *Queries) InternalAccounts(ctx context.Context, prefix string) ([]InternalAccountsRow, error) {
+	rows, err := q.db.Query(ctx, internalAccounts, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InternalAccountsRow
+	for rows.Next() {
+		var i InternalAccountsRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.AssetID,
+			&i.EntityID,
+			&i.LedgerAccountID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const legs = `-- name: Legs :many
+SELECT l.direction, l.internal_account_code, i.ledger_account_id
+FROM posting_rule_legs l
+LEFT JOIN internal_accounts i ON i.tenant_id = l.tenant_id AND i.code = l.internal_account_code
+    AND i.asset_id = $1 AND i.entity_id = $2
+WHERE l.type_code = $3
+ORDER BY l.leg
+`
+
+type LegsParams struct {
+	AssetID  id.ID
+	EntityID id.ID
+	TypeCode string
+}
+
+type LegsRow struct {
+	Direction           string
+	InternalAccountCode *string
+	LedgerAccountID     *id.ID
+}
+
+// The legs of a type code in order, each internal one with its ledger
+// account for the asset and entity, if the entity has it.
+func (q *Queries) Legs(ctx context.Context, arg LegsParams) ([]LegsRow, error) {
+	rows, err := q.db.Query(ctx, legs, arg.AssetID, arg.EntityID, arg.TypeCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LegsRow
+	for rows.Next() {
+		var i LegsRow
+		if err := rows.Scan(&i.Direction, &i.InternalAccountCode, &i.LedgerAccountID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const missing = `-- name: Missing :many
-SELECT e.entity_id::uuid AS entity_id, a.asset_id::uuid AS asset_id, r.code
+SELECT e.entity_id::uuid AS entity_id, a.asset_id::uuid AS asset_id, r.code::text AS code
 FROM entities e
 CROSS JOIN assets a
-CROSS JOIN (SELECT DISTINCT internal_account_code AS code FROM posting_rules) r
+CROSS JOIN (SELECT DISTINCT internal_account_code AS code FROM posting_rule_legs
+            WHERE internal_account_code IS NOT NULL) r
 WHERE e.entity_id IS NOT NULL AND a.status = 'active'
   AND NOT EXISTS (SELECT 1 FROM internal_accounts i
                   WHERE i.code = r.code AND i.asset_id = a.asset_id AND i.entity_id = e.entity_id)
@@ -97,29 +179,4 @@ func (q *Queries) Missing(ctx context.Context) ([]MissingRow, error) {
 		return nil, err
 	}
 	return items, nil
-}
-
-const resolve = `-- name: Resolve :one
-SELECT r.customer_direction, i.ledger_account_id
-FROM posting_rules r
-JOIN internal_accounts i ON i.tenant_id = r.tenant_id AND i.code = r.internal_account_code
-WHERE r.type_code = $1 AND i.asset_id = $2 AND i.entity_id = $3
-`
-
-type ResolveParams struct {
-	TypeCode string
-	AssetID  id.ID
-	EntityID id.ID
-}
-
-type ResolveRow struct {
-	CustomerDirection string
-	LedgerAccountID   id.ID
-}
-
-func (q *Queries) Resolve(ctx context.Context, arg ResolveParams) (ResolveRow, error) {
-	row := q.db.QueryRow(ctx, resolve, arg.TypeCode, arg.AssetID, arg.EntityID)
-	var i ResolveRow
-	err := row.Scan(&i.CustomerDirection, &i.LedgerAccountID)
-	return i, err
 }

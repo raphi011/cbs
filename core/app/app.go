@@ -6,6 +6,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -35,6 +36,16 @@ type Config struct {
 	// LedgerTLS is Core's certificate for the Ledger and the CA of the
 	// Ledger's. Nil: the Ledger is called without TLS.
 	LedgerTLS *mtls.Files
+
+	// ServiceAddr, if set, is a second listener, for the platform's own
+	// services such as the Gateway with its rail adapters. It accepts only
+	// callers with a certificate of ServiceTLS's CA. ServiceAllow says which
+	// caller may call which operation, ServiceTypeCodes the prefixes of the
+	// type codes each may book. The tenant header of such a caller is trusted.
+	ServiceAddr      string
+	ServiceTLS       *mtls.Files
+	ServiceAllow     mtls.Allow
+	ServiceTypeCodes mtls.Allow
 
 	// Callers are staff with a token of this OpenID Connect issuer, made
 	// out to this audience: the console's client id.
@@ -70,6 +81,9 @@ type App struct {
 	service  *api.Service
 	listener net.Listener
 	server   *http.Server
+	// For the platform's services; nil without Config.ServiceAddr.
+	serviceListener net.Listener
+	serviceServer   *http.Server
 }
 
 // New checks the configuration, connects to the database and opens the
@@ -86,6 +100,18 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return nil, fmt.Errorf("core: listen address %q is not a loopback address", cfg.Addr)
+	}
+	var serviceTLS *tls.Config
+	switch {
+	case cfg.ServiceAddr == "" && (cfg.ServiceTLS != nil || len(cfg.ServiceAllow) > 0 || len(cfg.ServiceTypeCodes) > 0):
+		return nil, errors.New("core: service TLS, allow-list and type codes need a service listen address")
+	case cfg.ServiceAddr == "":
+	case cfg.ServiceTLS == nil || len(cfg.ServiceAllow) == 0:
+		return nil, errors.New("core: the service listener needs TLS, and an allow-list: without one it refuses every caller")
+	default:
+		if serviceTLS, err = cfg.ServiceTLS.Server(); err != nil {
+			return nil, fmt.Errorf("core: %w", err)
+		}
 	}
 	cfg.Clock = cmp.Or[clock.Clock](cfg.Clock, clock.System{})
 	if cfg.LedgerHTTP, err = ledgerHTTP(cfg.LedgerHTTP, cfg.LedgerTLS); err != nil {
@@ -128,10 +154,20 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true) // gRPC without TLS
-	return &App{
+	a := &App{
 		cfg: cfg, pool: pool, service: service, listener: listener,
 		server: &http.Server{Handler: mux, Protocols: protocols, ReadHeaderTimeout: 10 * time.Second},
-	}, nil
+	}
+	if serviceTLS != nil {
+		if a.serviceListener, err = net.Listen("tcp", cfg.ServiceAddr); err != nil {
+			a.Close()
+			return nil, err
+		}
+		services := http.NewServeMux()
+		services.Handle(service.ServiceHandler(cfg.ServiceTypeCodes, connect.WithInterceptors(telemetry.Interceptor())))
+		a.serviceServer = &http.Server{Handler: cfg.ServiceAllow.Handler(services), TLSConfig: serviceTLS, ReadHeaderTimeout: 10 * time.Second}
+	}
+	return a, nil
 }
 
 // ledgerHTTP is the client for the calls to the Ledger: the one given, or
@@ -154,9 +190,21 @@ func ledgerHTTP(given connect.HTTPClient, files *mtls.Files) (connect.HTTPClient
 // Addr is the address the App listens on.
 func (a *App) Addr() string { return a.listener.Addr().String() }
 
-// Close releases the listener and the pool of an App that is not running.
+// ServiceAddr is the address the App listens on for the platform's
+// services, or "" if it has no such listener.
+func (a *App) ServiceAddr() string {
+	if a.serviceListener == nil {
+		return ""
+	}
+	return a.serviceListener.Addr().String()
+}
+
+// Close releases the listeners and the pool of an App that is not running.
 func (a *App) Close() {
 	_ = a.listener.Close()
+	if a.serviceListener != nil {
+		_ = a.serviceListener.Close()
+	}
 	a.pool.Close()
 }
 
@@ -164,6 +212,13 @@ func (a *App) Close() {
 // least minAge. Run does it on a schedule.
 func (a *App) Recover(ctx context.Context, minAge time.Duration) (completed int, err error) {
 	return a.service.Recover(ctx, minAge)
+}
+
+// SuspenseControl compares what a tenant's suspense items say its suspense
+// accounts hold with their balances at the Ledger, and returns the
+// differences as text.
+func (a *App) SuspenseControl(ctx context.Context, tenantID id.ID) ([]string, error) {
+	return a.service.SuspenseControl(ctx, tenantID)
 }
 
 // Dispatch does once, and at once, what the scheduler's jobs do when they
@@ -224,11 +279,25 @@ func (a *App) Run(ctx context.Context) error {
 		if err := a.server.Shutdown(grace); err != nil {
 			_ = a.server.Close()
 		}
+		if a.serviceServer != nil {
+			if err := a.serviceServer.Shutdown(grace); err != nil {
+				_ = a.serviceServer.Close()
+			}
+		}
 		// A job that is cut off is run again: each can be repeated.
 		if err := stopJobs(grace); err != nil {
 			slog.ErrorContext(ctx, "core: scheduler did not stop", "error", err)
 		}
 	})
+	if a.serviceServer != nil {
+		jobs.Go(func() {
+			// Without it the rails are cut off: Core ends as a whole.
+			if err := a.serviceServer.ServeTLS(a.serviceListener, "", ""); !errors.Is(err, http.ErrServerClosed) {
+				slog.ErrorContext(ctx, "core: service listener failed", "error", err)
+				cancel()
+			}
+		})
+	}
 	err = a.server.Serve(a.listener)
 	cancel()
 	jobs.Wait()

@@ -158,6 +158,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/entities/store
               desc: only core/internal/entities imports its store
+        core-store-suspense:
+          files:
+            - "!**/core/internal/suspense/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/suspense/store
+              desc: only core/internal/suspense imports its store
         gateway-store-webhooks:
           files:
             - "!**/gateway/internal/webhooks/**"
@@ -170,6 +176,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/gateway/internal/edge/store
               desc: only gateway/internal/edge imports its store
+        gateway-store-simrail:
+          files:
+            - "!**/gateway/internal/adapters/simrail/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/gateway/internal/adapters/simrail/store
+              desc: only gateway/internal/adapters/simrail imports its store
         # Test databases are for tests.
         test-helpers:
           files:

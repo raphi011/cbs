@@ -13,13 +13,19 @@ import "google/protobuf/timestamp.proto";
 // Without an accepted token a call is unauthenticated; without a role, or
 // with a role that may not call the operation, permission_denied.
 //
+// A second listener takes the platform's own services, such as the Gateway
+// with its rail adapters, by their certificate (mutual TLS). An allow-list
+// names the operations of each and the prefixes of the type codes it may
+// book; the tenant is in the request's header. The actor of what a service
+// does is the name in its certificate.
+//
 // A command is executed once per idempotency key. A refusal that depends on
 // the state of an account is a normal response with rejection_reason set; it
 // is stored and replayed like any other. A malformed request is an error.
 //
 // Some commands need a checker: OpenAccount, UnblockAccount,
-// SetOverdraftLimit, PostManualAdjustment, SetPartyRole, CloseAccount and
-// MoveIdentifier.
+// SetOverdraftLimit, PostManualAdjustment, SetPartyRole, CloseAccount,
+// MoveIdentifier, CreateEntity and ClearSuspenseItem.
 // Such a command checks the state, records an approval and answers with its
 // id; nothing else changes. Approve, by someone other than its maker,
 // executes it; Reject ends it.
@@ -52,6 +58,12 @@ service CoreService {
   rpc SetAssetStatus(SetAssetStatusRequest) returns (SetAssetStatusResponse);
   rpc CreateEntity(CreateEntityRequest) returns (CreateEntityResponse);
   rpc CopyProduct(CopyProductRequest) returns (CopyProductResponse);
+  rpc CreateHold(CreateHoldRequest) returns (CreateHoldResponse);
+  rpc CaptureHold(CaptureHoldRequest) returns (CaptureHoldResponse);
+  rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
+  rpc PostInternalTransaction(PostInternalTransactionRequest) returns (PostInternalTransactionResponse);
+  rpc OpenSuspenseItem(OpenSuspenseItemRequest) returns (OpenSuspenseItemResponse);
+  rpc ClearSuspenseItem(ClearSuspenseItemRequest) returns (ClearSuspenseItemResponse);
 
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -84,6 +96,9 @@ service CoreService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc ListIdentifierHistory(ListIdentifierHistoryRequest) returns (ListIdentifierHistoryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListSuspenseItems(ListSuspenseItemsRequest) returns (ListSuspenseItemsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -291,7 +306,7 @@ message ApproveResponse {
   // approved command was refused.
   string rejection_reason = 1;
   string account_id = 2; // the account the command was on, or opened
-  string transaction_id = 3; // of a manual adjustment
+  string transaction_id = 3; // of a manual adjustment, or of the clearing of a suspense item
 }
 
 message RejectRequest {
@@ -314,6 +329,7 @@ message PendingCommand {
     CloseAccountRequest close_account = 6;
     MoveIdentifierRequest move_identifier = 7;
     CreateEntityRequest create_entity = 8;
+    ClearSuspenseItemRequest clear_suspense_item = 9;
   }
   // The IBAN the request of an opening reserved.
   string reserved_iban = 10;
@@ -322,7 +338,7 @@ message PendingCommand {
 message Approval {
   string approval_id = 1;
   string command_type = 2;
-  string account_id = 3; // empty for OpenAccount and CreateEntity
+  string account_id = 3; // empty for OpenAccount, CreateEntity and the return of a suspense item
   string status = 4; // pending, approved, rejected
   string maker = 5; // the subject of the maker's token
   google.protobuf.Timestamp requested_at = 6;
@@ -345,11 +361,25 @@ message PostTransactionRequest {
   string account_id = 3;
   string amount = 4; // greater than 0
   string value_date = 5; // optional; the business date if empty
+  PaymentDetails details = 6; // optional
+}
+
+// What a rail knows of a payment. It is stored with the transaction at the
+// Ledger: the two references as they are, the other three as personal data.
+// Every field is optional and has at most 255 bytes.
+message PaymentDetails {
+  string end_to_end_ref = 1; // the rail's reference of the payment
+  string answers_ref = 2; // the end-to-end reference of the payment this one answers: a return names its original
+  string counterparty_name = 3;
+  string reference_text = 4;
+  string identifier = 5; // the identifier the payment named the account by
 }
 
 message PostTransactionResponse {
   // account_not_found, account_not_active, type_code_unknown,
-  // type_code_reserved, or a reason of the Ledger such as insufficient_funds.
+  // type_code_reserved, type_code_not_for_account (its rule has no posting
+  // on a customer's account), or a reason of the Ledger such as
+  // insufficient_funds.
   string rejection_reason = 1;
   string transaction_id = 2;
   google.protobuf.Timestamp booked_at = 3;
@@ -456,6 +486,8 @@ message ResolveIdentifierResponse {
   string account_status = 2; // pending, active, closing, closed
   string asset_id = 3; // the one asset the account takes
   bool block_credits = 4;
+  string asset_code = 5; // of that asset
+  string entity_code = 6; // of the account's entity
 }
 
 // One state of an identifier: what it pointed to from changed_at on.
@@ -723,4 +755,156 @@ message ListEntitiesRequest {}
 
 message ListEntitiesResponse {
   repeated Entity entities = 1; // by code
+}
+
+// Holds are a rail's: an outgoing payment is a hold on the customer, then a
+// capture to the rail's settlement account or a release. Staff have none of
+// the three commands.
+
+// An authorisation hold: it counts in pending_debit and lowers available.
+message CreateHoldRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string amount = 3; // greater than 0
+  google.protobuf.Timestamp expires_at = 4; // optional; the Ledger then releases it by itself
+  string external_ref = 5; // optional; the rail's reference
+}
+
+message CreateHoldResponse {
+  // account_not_found, account_not_active, or a reason of the Ledger such as
+  // insufficient_funds.
+  string rejection_reason = 1;
+  string hold_id = 2;
+  Balance balance = 3; // of the account with the hold
+}
+
+// Books the type code's transaction for the amount and ends the hold; what
+// the hold had beyond the amount is released. The rule must debit the
+// customer's account.
+message CaptureHoldRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string hold_id = 3;
+  string amount = 4; // greater than 0, at most the hold
+  string type_code = 5;
+  PaymentDetails details = 6; // optional
+}
+
+message CaptureHoldResponse {
+  // account_not_found, account_not_active, account_closed, type_code_unknown,
+  // type_code_reserved, type_code_not_for_account, type_code_not_for_capture
+  // (its rule does not debit the customer), or a reason of the Ledger such
+  // as hold_not_found or capture_exceeds_hold.
+  string rejection_reason = 1;
+  string transaction_id = 2;
+  google.protobuf.Timestamp booked_at = 3;
+  Balance balance = 4; // of the account after the transaction
+}
+
+message ReleaseHoldRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string hold_id = 3;
+}
+
+message ReleaseHoldResponse {
+  string rejection_reason = 1; // account_not_found, or a reason of the Ledger such as hold_not_found
+  Balance balance = 2; // of the account without the hold
+}
+
+// A transaction between the tenant's own accounts, such as a rail's
+// settlement account and its nostro mirror. The rule of the type code must
+// have no posting on a customer's account.
+message PostInternalTransactionRequest {
+  CommandMeta meta = 1;
+  string type_code = 2;
+  string asset_code = 3;
+  string entity_code = 4;
+  string amount = 5; // greater than 0
+  string value_date = 6; // optional; the business date if empty
+  PaymentDetails details = 7; // optional
+}
+
+message PostInternalTransactionResponse {
+  // asset_not_found, entity_not_found, type_code_unknown,
+  // type_code_reserved, type_code_needs_account, or a reason of the Ledger.
+  string rejection_reason = 1;
+  string transaction_id = 2;
+  google.protobuf.Timestamp booked_at = 3;
+}
+
+// Why funds that arrived could not be applied. Each reason has a suspense
+// account of its own per asset and entity.
+enum SuspenseReason {
+  SUSPENSE_REASON_UNSPECIFIED = 0;
+  SUSPENSE_REASON_UNKNOWN_ACCOUNT = 1;
+  SUSPENSE_REASON_CLOSED_ACCOUNT = 2;
+}
+
+// Books funds that cannot be applied to the suspense account of the reason
+// and opens an item for them. The rule of the type code must credit that
+// account once and post to no customer's account. The balance of a suspense
+// account is the sum of its open items.
+message OpenSuspenseItemRequest {
+  CommandMeta meta = 1;
+  SuspenseReason reason = 2;
+  string type_code = 3;
+  string asset_code = 4;
+  string entity_code = 5;
+  string amount = 6; // greater than 0
+  PaymentDetails details = 7; // end_to_end_ref must be set
+}
+
+message OpenSuspenseItemResponse {
+  // asset_not_found, entity_not_found, type_code_unknown,
+  // type_code_reserved, type_code_not_for_suspense, or a reason of the Ledger.
+  string rejection_reason = 1;
+  string item_id = 2;
+  string transaction_id = 3;
+}
+
+// Needs a checker. Approved, the item's amount leaves suspense: to an active
+// account of the item's asset and entity (type code SUSPENSE_APPLY_ and the
+// reason), or back to where it came from (the type code that opened the
+// item and _RETURN), which is the rail's cue to return the payment.
+message ClearSuspenseItemRequest {
+  CommandMeta meta = 1;
+  string item_id = 2;
+  oneof resolution {
+    string apply_to_account_id = 3;
+    bool return_to_sender = 4; // must be true
+  }
+}
+
+message ClearSuspenseItemResponse {
+  // suspense_item_not_found, suspense_item_not_open, account_not_found,
+  // account_not_active, asset_mismatch, entity_mismatch
+  string rejection_reason = 1;
+  string approval_id = 2;
+}
+
+message SuspenseItem {
+  string item_id = 1;
+  SuspenseReason reason = 2;
+  string status = 3; // opening, open, clearing, cleared, failed (the Ledger refused the opening)
+  string asset_id = 4;
+  string entity_id = 5;
+  string amount = 6;
+  string type_code = 7; // of the transaction that opened it
+  PaymentDetails details = 8;
+  string opened_transaction_id = 9;
+  google.protobuf.Timestamp opened_at = 10;
+  string resolution = 11; // applied or returned; set from clearing on
+  string applied_account_id = 12;
+  string cleared_transaction_id = 13;
+  string cleared_by = 14; // the checker
+  google.protobuf.Timestamp cleared_at = 15;
+}
+
+message ListSuspenseItemsRequest {
+  string status = 1; // open if empty
+}
+
+message ListSuspenseItemsResponse {
+  repeated SuspenseItem items = 1; // the oldest 100: the age of an open item is what matters
 }

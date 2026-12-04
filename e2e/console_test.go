@@ -638,3 +638,42 @@ func TestConsoleEntities(t *testing.T) {
 		t.Errorf("an opening in the new entity: at %s:\n%s", at, page)
 	}
 }
+
+// The suspense queue: staff see the open items and ask to apply one to an
+// account or to send it back; the approvals page says which.
+func TestConsoleSuspense(t *testing.T) {
+	c := newConsole(t)
+	account := c.open()
+	if _, _, page := c.send("/suspense", nil); !strings.Contains(page, "No open items.") {
+		t.Fatalf("the empty queue:\n%s", page)
+	}
+	rail := c.service("gateway")
+	first := c.suspend(rail, corev1.SuspenseReason_SUSPENSE_REASON_UNKNOWN_ACCOUNT, "50", "E2E-1")
+	second := c.suspend(rail, corev1.SuspenseReason_SUSPENSE_REASON_CLOSED_ACCOUNT, "20", "E2E-2")
+	_, _, page := c.send("/suspense", nil)
+	for _, want := range []string{"unknown account", "closed account", "E2E-1", "Ada Payer", "AT000000000000000000", first.ItemId, second.ItemId} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the queue lacks %q:\n%s", want, page)
+		}
+	}
+	clear := func(item, resolution, to string) (string, string) {
+		_, at, page := c.send("/suspense/"+item, url.Values{"key": {c.meta().IdempotencyKey}, "resolution": {resolution}, "account_id": {to}})
+		return at, page
+	}
+	if _, page := clear(first.ItemId, "apply", first.ItemId); !strings.Contains(page, "Not asked for: account_not_found") {
+		t.Errorf("an account that does not exist:\n%s", page)
+	}
+	if at, page := clear(first.ItemId, "apply", " "+account+" "); at != "/approvals" || !strings.Contains(page, "apply suspense item "+first.ItemId+" to this account") {
+		t.Errorf("the request to apply: at %s:\n%s", at, page)
+	}
+	checker := c.browser(devstack.Checker)
+	checker.approveNext()
+	c.wantBooked(account, "50")
+	if at, page := clear(second.ItemId, "return", ""); at != "/approvals" || !strings.Contains(page, "send suspense item "+second.ItemId+" back") {
+		t.Errorf("the request to send back: at %s:\n%s", at, page)
+	}
+	checker.approveNext()
+	if _, _, page := c.send("/suspense", nil); !strings.Contains(page, "No open items.") {
+		t.Errorf("the queue after both were cleared:\n%s", page)
+	}
+}

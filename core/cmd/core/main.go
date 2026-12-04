@@ -35,6 +35,15 @@ const usage = `usage: core <command>
                -ledger-tls-ca    CORE_LEDGER_TLS_CA    PEM file with the CA of the Ledger's certificate
                -ledger-tls-cert  CORE_LEDGER_TLS_CERT  PEM file with Core's certificate
                -ledger-tls-key   CORE_LEDGER_TLS_KEY   PEM file with its key
+             A second listener for the platform's services, such as the
+             Gateway's rail adapters: callers with a certificate only, their
+             tenant in the request's header. All five, or none:
+               -service-addr        CORE_SERVICE_ADDR        listen address
+               -service-tls-ca      CORE_SERVICE_TLS_CA      PEM file with the CA of the callers' certificates
+               -service-tls-cert    CORE_SERVICE_TLS_CERT    PEM file with Core's certificate
+               -service-tls-key     CORE_SERVICE_TLS_KEY     PEM file with its key
+               -service-allow       CORE_SERVICE_ALLOW       caller=Operation,Operation;caller=...
+               -service-type-codes  CORE_SERVICE_TYPE_CODES  caller=PREFIX,PREFIX;... of the type codes a caller may book
              Secrets come from the environment only:
                CORE_APP_DSN  connection string for core_app
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
@@ -86,6 +95,12 @@ func run(ctx context.Context, args []string) error {
 	tlsCA := flags.String("ledger-tls-ca", os.Getenv("CORE_LEDGER_TLS_CA"), "PEM file with the CA of the Ledger's certificate")
 	tlsCert := flags.String("ledger-tls-cert", os.Getenv("CORE_LEDGER_TLS_CERT"), "PEM file with Core's certificate")
 	tlsKey := flags.String("ledger-tls-key", os.Getenv("CORE_LEDGER_TLS_KEY"), "PEM file with its key")
+	serviceAddr := flags.String("service-addr", os.Getenv("CORE_SERVICE_ADDR"), "serve: listen address for the platform's services")
+	serviceCA := flags.String("service-tls-ca", os.Getenv("CORE_SERVICE_TLS_CA"), "serve: PEM file with the CA of the services' certificates")
+	serviceCert := flags.String("service-tls-cert", os.Getenv("CORE_SERVICE_TLS_CERT"), "serve: PEM file with Core's certificate for them")
+	serviceKey := flags.String("service-tls-key", os.Getenv("CORE_SERVICE_TLS_KEY"), "serve: PEM file with its key")
+	serviceAllow := flags.String("service-allow", os.Getenv("CORE_SERVICE_ALLOW"), "serve: caller=Operation,Operation;caller=...")
+	serviceTypeCodes := flags.String("service-type-codes", os.Getenv("CORE_SERVICE_TYPE_CODES"), "serve: caller=PREFIX,PREFIX;... of the type codes a caller may book")
 	issuer := flags.String("oidc-issuer", os.Getenv("CORE_OIDC_ISSUER"), "URL of the OpenID Connect issuer of staff tokens")
 	audience := flags.String("oidc-audience", os.Getenv("CORE_OIDC_AUDIENCE"), "audience of the tokens: the console's client id")
 	recoveryInterval := flags.Duration("recovery-interval", 0, "serve: between passes of the intent recovery (default 30s)")
@@ -112,9 +127,23 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		a, err := app.New(ctx, app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files, OIDCIssuer: *issuer, OIDCAudience: *audience,
-			RecoveryInterval: *recoveryInterval, RecoveryAge: *recoveryAge, RecoveryAttempts: *recoveryAttempts,
-		})
+		cfg := app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files, OIDCIssuer: *issuer, OIDCAudience: *audience,
+			RecoveryInterval: *recoveryInterval, RecoveryAge: *recoveryAge, RecoveryAttempts: *recoveryAttempts, ServiceAddr: *serviceAddr,
+		}
+		if cfg.ServiceTLS, err = mtls.Optional(*serviceCA, *serviceCert, *serviceKey); err != nil {
+			return err
+		}
+		if *serviceAllow != "" {
+			if cfg.ServiceAllow, err = mtls.ParseAllow(*serviceAllow); err != nil {
+				return err
+			}
+		}
+		if *serviceTypeCodes != "" {
+			if cfg.ServiceTypeCodes, err = mtls.ParseAllow(*serviceTypeCodes); err != nil {
+				return err
+			}
+		}
+		a, err := app.New(ctx, cfg)
 		if err != nil {
 			return err
 		}

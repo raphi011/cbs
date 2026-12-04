@@ -113,6 +113,10 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	mux.HandleFunc("POST /accounts/{id}", a.session(a.post))
 	mux.HandleFunc("POST /accounts/{id}/{action}", a.session(a.act))
 	mux.HandleFunc("POST /parties", a.session(a.partyStatus))
+	mux.HandleFunc("GET /suspense", a.session(func(w http.ResponseWriter, r *http.Request) {
+		a.showSuspense(w, r, http.StatusOK, "", false)
+	}))
+	mux.HandleFunc("POST /suspense/{id}", a.session(a.clearSuspense))
 	mux.HandleFunc("GET /entities", a.session(func(w http.ResponseWriter, r *http.Request) {
 		a.showEntities(w, r, http.StatusOK, "", false)
 	}))
@@ -347,6 +351,40 @@ func (a *App) showEntities(w http.ResponseWriter, r *http.Request, status int, o
 		return
 	}
 	render(w, r, status, entitiesPage(signedIn(r.Context()).email, outcome, failed, list.Msg.Entities))
+}
+
+func (a *App) showSuspense(w http.ResponseWriter, r *http.Request, status int, outcome string, failed bool) {
+	list, err := a.core.ListSuspenseItems(r.Context(), connect.NewRequest(&corev1.ListSuspenseItemsRequest{}))
+	if err != nil {
+		status, text := problem(r.Context(), err)
+		a.showHome(w, r, status, newKey(), text, true)
+		return
+	}
+	render(w, r, status, suspensePage(signedIn(r.Context()).email, outcome, failed, list.Msg.Items))
+}
+
+// clearSuspense asks to apply an item to an account or to send it back; a
+// checker approves it.
+func (a *App) clearSuspense(w http.ResponseWriter, r *http.Request) {
+	req := &corev1.ClearSuspenseItemRequest{Meta: meta(r), ItemId: r.PathValue("id")}
+	req.Resolution = &corev1.ClearSuspenseItemRequest_ReturnToSender{ReturnToSender: true}
+	if r.PostFormValue("resolution") == "apply" {
+		req.Resolution = &corev1.ClearSuspenseItemRequest_ApplyToAccountId{ApplyToAccountId: strings.TrimSpace(r.PostFormValue("account_id"))}
+	}
+	rejection, _, err := send(r.Context(), a.core.ClearSuspenseItem, req)
+	switch {
+	case err != nil:
+		status, text := problem(r.Context(), err)
+		a.showSuspense(w, r, status, text, true)
+	case rejection != "":
+		a.showSuspense(w, r, http.StatusOK, "Not asked for: "+rejection, true)
+	default:
+		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
+	}
+}
+
+func suspenseReason(r corev1.SuspenseReason) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(r.String(), "SUSPENSE_REASON_")), "_", " ")
 }
 
 // createEntity asks for an entity; it exists once a checker approves.
@@ -732,6 +770,13 @@ func details(c *corev1.PendingCommand) string {
 		return "party " + c.SetPartyRole.GetPartyId() + " as " + role(c.SetPartyRole.GetRole())
 	case *corev1.PendingCommand_CloseAccount:
 		return "close the account"
+	case *corev1.PendingCommand_MoveIdentifier:
+		return "move " + c.MoveIdentifier.GetType() + " " + c.MoveIdentifier.GetValue() + " to this account"
+	case *corev1.PendingCommand_ClearSuspenseItem:
+		if c.ClearSuspenseItem.GetReturnToSender() {
+			return "send suspense item " + c.ClearSuspenseItem.GetItemId() + " back"
+		}
+		return "apply suspense item " + c.ClearSuspenseItem.GetItemId() + " to this account"
 	}
 	return ""
 }

@@ -621,6 +621,667 @@ func (*ReplayResponse) Descriptor() ([]byte, []int) {
 	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{11}
 }
 
+type DeliverRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Messages      []*RailMessage         `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"` // at most 1000
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeliverRequest) Reset() {
+	*x = DeliverRequest{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliverRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliverRequest) ProtoMessage() {}
+
+func (x *DeliverRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliverRequest.ProtoReflect.Descriptor instead.
+func (*DeliverRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DeliverRequest) GetMessages() []*RailMessage {
+	if x != nil {
+		return x.Messages
+	}
+	return nil
+}
+
+type DeliverResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Duplicates    int32                  `protobuf:"varint,1,opt,name=duplicates,proto3" json:"duplicates,omitempty"` // payments in the file that the rail already had
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeliverResponse) Reset() {
+	*x = DeliverResponse{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliverResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliverResponse) ProtoMessage() {}
+
+func (x *DeliverResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliverResponse.ProtoReflect.Descriptor instead.
+func (*DeliverResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DeliverResponse) GetDuplicates() int32 {
+	if x != nil {
+		return x.Duplicates
+	}
+	return 0
+}
+
+type RailMessage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*RailMessage_PaymentIn
+	//	*RailMessage_Accept
+	//	*RailMessage_Reject
+	//	*RailMessage_Return
+	//	*RailMessage_Settle
+	Kind          isRailMessage_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RailMessage) Reset() {
+	*x = RailMessage{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RailMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RailMessage) ProtoMessage() {}
+
+func (x *RailMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RailMessage.ProtoReflect.Descriptor instead.
+func (*RailMessage) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RailMessage) GetKind() isRailMessage_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *RailMessage) GetPaymentIn() *PaymentIn {
+	if x != nil {
+		if x, ok := x.Kind.(*RailMessage_PaymentIn); ok {
+			return x.PaymentIn
+		}
+	}
+	return nil
+}
+
+func (x *RailMessage) GetAccept() *PaymentAnswer {
+	if x != nil {
+		if x, ok := x.Kind.(*RailMessage_Accept); ok {
+			return x.Accept
+		}
+	}
+	return nil
+}
+
+func (x *RailMessage) GetReject() *PaymentAnswer {
+	if x != nil {
+		if x, ok := x.Kind.(*RailMessage_Reject); ok {
+			return x.Reject
+		}
+	}
+	return nil
+}
+
+func (x *RailMessage) GetReturn() *PaymentAnswer {
+	if x != nil {
+		if x, ok := x.Kind.(*RailMessage_Return); ok {
+			return x.Return
+		}
+	}
+	return nil
+}
+
+func (x *RailMessage) GetSettle() *Settle {
+	if x != nil {
+		if x, ok := x.Kind.(*RailMessage_Settle); ok {
+			return x.Settle
+		}
+	}
+	return nil
+}
+
+type isRailMessage_Kind interface {
+	isRailMessage_Kind()
+}
+
+type RailMessage_PaymentIn struct {
+	PaymentIn *PaymentIn `protobuf:"bytes,1,opt,name=payment_in,json=paymentIn,proto3,oneof"`
+}
+
+type RailMessage_Accept struct {
+	// The scheme took a payment out: the hold is captured.
+	Accept *PaymentAnswer `protobuf:"bytes,2,opt,name=accept,proto3,oneof"`
+}
+
+type RailMessage_Reject struct {
+	// The scheme or the receiving bank did not: the hold is released, or
+	// what was captured is credited again.
+	Reject *PaymentAnswer `protobuf:"bytes,3,opt,name=reject,proto3,oneof"`
+}
+
+type RailMessage_Return struct {
+	// The receiving bank sent a settled payment back. Booked as a reject.
+	Return *PaymentAnswer `protobuf:"bytes,4,opt,name=return,proto3,oneof"`
+}
+
+type RailMessage_Settle struct {
+	Settle *Settle `protobuf:"bytes,5,opt,name=settle,proto3,oneof"`
+}
+
+func (*RailMessage_PaymentIn) isRailMessage_Kind() {}
+
+func (*RailMessage_Accept) isRailMessage_Kind() {}
+
+func (*RailMessage_Reject) isRailMessage_Kind() {}
+
+func (*RailMessage_Return) isRailMessage_Kind() {}
+
+func (*RailMessage_Settle) isRailMessage_Kind() {}
+
+// A payment for one of the tenant's accounts, in the rail's asset.
+type PaymentIn struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Ref              string                 `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`                                             // the end-to-end reference: 1 to 100 bytes, unique at the rail
+	IdentifierType   string                 `protobuf:"bytes,2,opt,name=identifier_type,json=identifierType,proto3" json:"identifier_type,omitempty"` // iban if empty
+	Identifier       string                 `protobuf:"bytes,3,opt,name=identifier,proto3" json:"identifier,omitempty"`
+	Amount           string                 `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"` // greater than 0
+	CounterpartyName string                 `protobuf:"bytes,5,opt,name=counterparty_name,json=counterpartyName,proto3" json:"counterparty_name,omitempty"`
+	ReferenceText    string                 `protobuf:"bytes,6,opt,name=reference_text,json=referenceText,proto3" json:"reference_text,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PaymentIn) Reset() {
+	*x = PaymentIn{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentIn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentIn) ProtoMessage() {}
+
+func (x *PaymentIn) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentIn.ProtoReflect.Descriptor instead.
+func (*PaymentIn) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PaymentIn) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+func (x *PaymentIn) GetIdentifierType() string {
+	if x != nil {
+		return x.IdentifierType
+	}
+	return ""
+}
+
+func (x *PaymentIn) GetIdentifier() string {
+	if x != nil {
+		return x.Identifier
+	}
+	return ""
+}
+
+func (x *PaymentIn) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
+func (x *PaymentIn) GetCounterpartyName() string {
+	if x != nil {
+		return x.CounterpartyName
+	}
+	return ""
+}
+
+func (x *PaymentIn) GetReferenceText() string {
+	if x != nil {
+		return x.ReferenceText
+	}
+	return ""
+}
+
+type PaymentAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           string                 `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"` // of a payment out
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PaymentAnswer) Reset() {
+	*x = PaymentAnswer{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentAnswer) ProtoMessage() {}
+
+func (x *PaymentAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentAnswer.ProtoReflect.Descriptor instead.
+func (*PaymentAnswer) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PaymentAnswer) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+// The scheme settled a cycle: every posting on the rail's settlement
+// account that no cycle has yet is in this one, and the two totals move
+// between the settlement account and the nostro mirror.
+type Settle struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cycle         string                 `protobuf:"bytes,1,opt,name=cycle,proto3" json:"cycle,omitempty"` // 1 to 100 bytes
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Settle) Reset() {
+	*x = Settle{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Settle) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Settle) ProtoMessage() {}
+
+func (x *Settle) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Settle.ProtoReflect.Descriptor instead.
+func (*Settle) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *Settle) GetCycle() string {
+	if x != nil {
+		return x.Cycle
+	}
+	return ""
+}
+
+type SendPaymentRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ref   string                 `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"` // as PaymentIn.ref
+	// The account that pays, as the customer named it. The payment is
+	// refused if it names no active account of the rail's asset and entity.
+	IdentifierType   string `protobuf:"bytes,2,opt,name=identifier_type,json=identifierType,proto3" json:"identifier_type,omitempty"` // iban if empty
+	Identifier       string `protobuf:"bytes,3,opt,name=identifier,proto3" json:"identifier,omitempty"`
+	Amount           string `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`                                             // greater than 0
+	CounterpartyName string `protobuf:"bytes,5,opt,name=counterparty_name,json=counterpartyName,proto3" json:"counterparty_name,omitempty"` // the receiver
+	ReferenceText    string `protobuf:"bytes,6,opt,name=reference_text,json=referenceText,proto3" json:"reference_text,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SendPaymentRequest) Reset() {
+	*x = SendPaymentRequest{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendPaymentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendPaymentRequest) ProtoMessage() {}
+
+func (x *SendPaymentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendPaymentRequest.ProtoReflect.Descriptor instead.
+func (*SendPaymentRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SendPaymentRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+func (x *SendPaymentRequest) GetIdentifierType() string {
+	if x != nil {
+		return x.IdentifierType
+	}
+	return ""
+}
+
+func (x *SendPaymentRequest) GetIdentifier() string {
+	if x != nil {
+		return x.Identifier
+	}
+	return ""
+}
+
+func (x *SendPaymentRequest) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
+func (x *SendPaymentRequest) GetCounterpartyName() string {
+	if x != nil {
+		return x.CounterpartyName
+	}
+	return ""
+}
+
+func (x *SendPaymentRequest) GetReferenceText() string {
+	if x != nil {
+		return x.ReferenceText
+	}
+	return ""
+}
+
+type SendPaymentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Duplicate     bool                   `protobuf:"varint,1,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendPaymentResponse) Reset() {
+	*x = SendPaymentResponse{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendPaymentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendPaymentResponse) ProtoMessage() {}
+
+func (x *SendPaymentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendPaymentResponse.ProtoReflect.Descriptor instead.
+func (*SendPaymentResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SendPaymentResponse) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+type GetPaymentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           string                 `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPaymentRequest) Reset() {
+	*x = GetPaymentRequest{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPaymentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPaymentRequest) ProtoMessage() {}
+
+func (x *GetPaymentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPaymentRequest.ProtoReflect.Descriptor instead.
+func (*GetPaymentRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GetPaymentRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+type GetPaymentResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Direction string                 `protobuf:"bytes,1,opt,name=direction,proto3" json:"direction,omitempty"` // in, out
+	// in: received, posted, rejected (sent back at the rail, nothing booked),
+	// suspense. out: requested, refused (no hold), held, released, captured,
+	// failed (the capture was refused), returned, suspense (it came back and
+	// the account takes nothing). From suspense: applied or returned, as the
+	// item was cleared.
+	Status         string `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Reason         string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`                        // of rejected, refused and failed
+	AccountId      string `protobuf:"bytes,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // Core's account, once known
+	SuspenseItemId string `protobuf:"bytes,5,opt,name=suspense_item_id,json=suspenseItemId,proto3" json:"suspense_item_id,omitempty"`
+	Amount         string `protobuf:"bytes,6,opt,name=amount,proto3" json:"amount,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetPaymentResponse) Reset() {
+	*x = GetPaymentResponse{}
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPaymentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPaymentResponse) ProtoMessage() {}
+
+func (x *GetPaymentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_gateway_v1_gateway_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPaymentResponse.ProtoReflect.Descriptor instead.
+func (*GetPaymentResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_gateway_v1_gateway_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GetPaymentResponse) GetDirection() string {
+	if x != nil {
+		return x.Direction
+	}
+	return ""
+}
+
+func (x *GetPaymentResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *GetPaymentResponse) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *GetPaymentResponse) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *GetPaymentResponse) GetSuspenseItemId() string {
+	if x != nil {
+		return x.SuspenseItemId
+	}
+	return ""
+}
+
+func (x *GetPaymentResponse) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
 var File_cbs_gateway_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_cbs_gateway_v1_gateway_proto_rawDesc = "" +
@@ -671,14 +1332,67 @@ const file_cbs_gateway_v1_gateway_proto_rawDesc = "" +
 	"endpointId\x12\x1d\n" +
 	"\n" +
 	"stream_key\x18\x02 \x01(\tR\tstreamKey\"\x10\n" +
-	"\x0eReplayResponse2\xd2\x03\n" +
+	"\x0eReplayResponse\"I\n" +
+	"\x0eDeliverRequest\x127\n" +
+	"\bmessages\x18\x01 \x03(\v2\x1b.cbs.gateway.v1.RailMessageR\bmessages\"1\n" +
+	"\x0fDeliverResponse\x12\x1e\n" +
+	"\n" +
+	"duplicates\x18\x01 \x01(\x05R\n" +
+	"duplicates\"\xae\x02\n" +
+	"\vRailMessage\x12:\n" +
+	"\n" +
+	"payment_in\x18\x01 \x01(\v2\x19.cbs.gateway.v1.PaymentInH\x00R\tpaymentIn\x127\n" +
+	"\x06accept\x18\x02 \x01(\v2\x1d.cbs.gateway.v1.PaymentAnswerH\x00R\x06accept\x127\n" +
+	"\x06reject\x18\x03 \x01(\v2\x1d.cbs.gateway.v1.PaymentAnswerH\x00R\x06reject\x127\n" +
+	"\x06return\x18\x04 \x01(\v2\x1d.cbs.gateway.v1.PaymentAnswerH\x00R\x06return\x120\n" +
+	"\x06settle\x18\x05 \x01(\v2\x16.cbs.gateway.v1.SettleH\x00R\x06settleB\x06\n" +
+	"\x04kind\"\xd2\x01\n" +
+	"\tPaymentIn\x12\x10\n" +
+	"\x03ref\x18\x01 \x01(\tR\x03ref\x12'\n" +
+	"\x0fidentifier_type\x18\x02 \x01(\tR\x0eidentifierType\x12\x1e\n" +
+	"\n" +
+	"identifier\x18\x03 \x01(\tR\n" +
+	"identifier\x12\x16\n" +
+	"\x06amount\x18\x04 \x01(\tR\x06amount\x12+\n" +
+	"\x11counterparty_name\x18\x05 \x01(\tR\x10counterpartyName\x12%\n" +
+	"\x0ereference_text\x18\x06 \x01(\tR\rreferenceText\"!\n" +
+	"\rPaymentAnswer\x12\x10\n" +
+	"\x03ref\x18\x01 \x01(\tR\x03ref\"\x1e\n" +
+	"\x06Settle\x12\x14\n" +
+	"\x05cycle\x18\x01 \x01(\tR\x05cycle\"\xdb\x01\n" +
+	"\x12SendPaymentRequest\x12\x10\n" +
+	"\x03ref\x18\x01 \x01(\tR\x03ref\x12'\n" +
+	"\x0fidentifier_type\x18\x02 \x01(\tR\x0eidentifierType\x12\x1e\n" +
+	"\n" +
+	"identifier\x18\x03 \x01(\tR\n" +
+	"identifier\x12\x16\n" +
+	"\x06amount\x18\x04 \x01(\tR\x06amount\x12+\n" +
+	"\x11counterparty_name\x18\x05 \x01(\tR\x10counterpartyName\x12%\n" +
+	"\x0ereference_text\x18\x06 \x01(\tR\rreferenceText\"3\n" +
+	"\x13SendPaymentResponse\x12\x1c\n" +
+	"\tduplicate\x18\x01 \x01(\bR\tduplicate\"%\n" +
+	"\x11GetPaymentRequest\x12\x10\n" +
+	"\x03ref\x18\x01 \x01(\tR\x03ref\"\xc3\x01\n" +
+	"\x12GetPaymentResponse\x12\x1c\n" +
+	"\tdirection\x18\x01 \x01(\tR\tdirection\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x04 \x01(\tR\taccountId\x12(\n" +
+	"\x10suspense_item_id\x18\x05 \x01(\tR\x0esuspenseItemId\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\tR\x06amount2\xd2\x03\n" +
 	"\x0eWebhookService\x12V\n" +
 	"\vAddEndpoint\x12\".cbs.gateway.v1.AddEndpointRequest\x1a#.cbs.gateway.v1.AddEndpointResponse\x12a\n" +
 	"\rListEndpoints\x12$.cbs.gateway.v1.ListEndpointsRequest\x1a%.cbs.gateway.v1.ListEndpointsResponse\"\x03\x90\x02\x01\x12b\n" +
 	"\x0fDisableEndpoint\x12&.cbs.gateway.v1.DisableEndpointRequest\x1a'.cbs.gateway.v1.DisableEndpointResponse\x12X\n" +
 	"\n" +
 	"ListParked\x12!.cbs.gateway.v1.ListParkedRequest\x1a\".cbs.gateway.v1.ListParkedResponse\"\x03\x90\x02\x01\x12G\n" +
-	"\x06Replay\x12\x1d.cbs.gateway.v1.ReplayRequest\x1a\x1e.cbs.gateway.v1.ReplayResponseB\xb6\x01\n" +
+	"\x06Replay\x12\x1d.cbs.gateway.v1.ReplayRequest\x1a\x1e.cbs.gateway.v1.ReplayResponse2\x8e\x02\n" +
+	"\x0eSimRailService\x12J\n" +
+	"\aDeliver\x12\x1e.cbs.gateway.v1.DeliverRequest\x1a\x1f.cbs.gateway.v1.DeliverResponse\x12V\n" +
+	"\vSendPayment\x12\".cbs.gateway.v1.SendPaymentRequest\x1a#.cbs.gateway.v1.SendPaymentResponse\x12X\n" +
+	"\n" +
+	"GetPayment\x12!.cbs.gateway.v1.GetPaymentRequest\x1a\".cbs.gateway.v1.GetPaymentResponse\"\x03\x90\x02\x01B\xb6\x01\n" +
 	"\x12com.cbs.gateway.v1B\fGatewayProtoP\x01Z8github.com/raphi011/cbs/api/gen/cbs/gateway/v1;gatewayv1\xa2\x02\x03CGX\xaa\x02\x0eCbs.Gateway.V1\xca\x02\x0eCbs\\Gateway\\V1\xe2\x02\x1aCbs\\Gateway\\V1\\GPBMetadata\xea\x02\x10Cbs::Gateway::V1b\x06proto3"
 
 var (
@@ -693,7 +1407,7 @@ func file_cbs_gateway_v1_gateway_proto_rawDescGZIP() []byte {
 	return file_cbs_gateway_v1_gateway_proto_rawDescData
 }
 
-var file_cbs_gateway_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_cbs_gateway_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_cbs_gateway_v1_gateway_proto_goTypes = []any{
 	(*AddEndpointRequest)(nil),      // 0: cbs.gateway.v1.AddEndpointRequest
 	(*AddEndpointResponse)(nil),     // 1: cbs.gateway.v1.AddEndpointResponse
@@ -707,27 +1421,49 @@ var file_cbs_gateway_v1_gateway_proto_goTypes = []any{
 	(*ParkedStream)(nil),            // 9: cbs.gateway.v1.ParkedStream
 	(*ReplayRequest)(nil),           // 10: cbs.gateway.v1.ReplayRequest
 	(*ReplayResponse)(nil),          // 11: cbs.gateway.v1.ReplayResponse
-	(*timestamppb.Timestamp)(nil),   // 12: google.protobuf.Timestamp
+	(*DeliverRequest)(nil),          // 12: cbs.gateway.v1.DeliverRequest
+	(*DeliverResponse)(nil),         // 13: cbs.gateway.v1.DeliverResponse
+	(*RailMessage)(nil),             // 14: cbs.gateway.v1.RailMessage
+	(*PaymentIn)(nil),               // 15: cbs.gateway.v1.PaymentIn
+	(*PaymentAnswer)(nil),           // 16: cbs.gateway.v1.PaymentAnswer
+	(*Settle)(nil),                  // 17: cbs.gateway.v1.Settle
+	(*SendPaymentRequest)(nil),      // 18: cbs.gateway.v1.SendPaymentRequest
+	(*SendPaymentResponse)(nil),     // 19: cbs.gateway.v1.SendPaymentResponse
+	(*GetPaymentRequest)(nil),       // 20: cbs.gateway.v1.GetPaymentRequest
+	(*GetPaymentResponse)(nil),      // 21: cbs.gateway.v1.GetPaymentResponse
+	(*timestamppb.Timestamp)(nil),   // 22: google.protobuf.Timestamp
 }
 var file_cbs_gateway_v1_gateway_proto_depIdxs = []int32{
 	4,  // 0: cbs.gateway.v1.ListEndpointsResponse.endpoints:type_name -> cbs.gateway.v1.Endpoint
 	9,  // 1: cbs.gateway.v1.ListParkedResponse.parked:type_name -> cbs.gateway.v1.ParkedStream
-	12, // 2: cbs.gateway.v1.ParkedStream.received_at:type_name -> google.protobuf.Timestamp
-	0,  // 3: cbs.gateway.v1.WebhookService.AddEndpoint:input_type -> cbs.gateway.v1.AddEndpointRequest
-	2,  // 4: cbs.gateway.v1.WebhookService.ListEndpoints:input_type -> cbs.gateway.v1.ListEndpointsRequest
-	5,  // 5: cbs.gateway.v1.WebhookService.DisableEndpoint:input_type -> cbs.gateway.v1.DisableEndpointRequest
-	7,  // 6: cbs.gateway.v1.WebhookService.ListParked:input_type -> cbs.gateway.v1.ListParkedRequest
-	10, // 7: cbs.gateway.v1.WebhookService.Replay:input_type -> cbs.gateway.v1.ReplayRequest
-	1,  // 8: cbs.gateway.v1.WebhookService.AddEndpoint:output_type -> cbs.gateway.v1.AddEndpointResponse
-	3,  // 9: cbs.gateway.v1.WebhookService.ListEndpoints:output_type -> cbs.gateway.v1.ListEndpointsResponse
-	6,  // 10: cbs.gateway.v1.WebhookService.DisableEndpoint:output_type -> cbs.gateway.v1.DisableEndpointResponse
-	8,  // 11: cbs.gateway.v1.WebhookService.ListParked:output_type -> cbs.gateway.v1.ListParkedResponse
-	11, // 12: cbs.gateway.v1.WebhookService.Replay:output_type -> cbs.gateway.v1.ReplayResponse
-	8,  // [8:13] is the sub-list for method output_type
-	3,  // [3:8] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	22, // 2: cbs.gateway.v1.ParkedStream.received_at:type_name -> google.protobuf.Timestamp
+	14, // 3: cbs.gateway.v1.DeliverRequest.messages:type_name -> cbs.gateway.v1.RailMessage
+	15, // 4: cbs.gateway.v1.RailMessage.payment_in:type_name -> cbs.gateway.v1.PaymentIn
+	16, // 5: cbs.gateway.v1.RailMessage.accept:type_name -> cbs.gateway.v1.PaymentAnswer
+	16, // 6: cbs.gateway.v1.RailMessage.reject:type_name -> cbs.gateway.v1.PaymentAnswer
+	16, // 7: cbs.gateway.v1.RailMessage.return:type_name -> cbs.gateway.v1.PaymentAnswer
+	17, // 8: cbs.gateway.v1.RailMessage.settle:type_name -> cbs.gateway.v1.Settle
+	0,  // 9: cbs.gateway.v1.WebhookService.AddEndpoint:input_type -> cbs.gateway.v1.AddEndpointRequest
+	2,  // 10: cbs.gateway.v1.WebhookService.ListEndpoints:input_type -> cbs.gateway.v1.ListEndpointsRequest
+	5,  // 11: cbs.gateway.v1.WebhookService.DisableEndpoint:input_type -> cbs.gateway.v1.DisableEndpointRequest
+	7,  // 12: cbs.gateway.v1.WebhookService.ListParked:input_type -> cbs.gateway.v1.ListParkedRequest
+	10, // 13: cbs.gateway.v1.WebhookService.Replay:input_type -> cbs.gateway.v1.ReplayRequest
+	12, // 14: cbs.gateway.v1.SimRailService.Deliver:input_type -> cbs.gateway.v1.DeliverRequest
+	18, // 15: cbs.gateway.v1.SimRailService.SendPayment:input_type -> cbs.gateway.v1.SendPaymentRequest
+	20, // 16: cbs.gateway.v1.SimRailService.GetPayment:input_type -> cbs.gateway.v1.GetPaymentRequest
+	1,  // 17: cbs.gateway.v1.WebhookService.AddEndpoint:output_type -> cbs.gateway.v1.AddEndpointResponse
+	3,  // 18: cbs.gateway.v1.WebhookService.ListEndpoints:output_type -> cbs.gateway.v1.ListEndpointsResponse
+	6,  // 19: cbs.gateway.v1.WebhookService.DisableEndpoint:output_type -> cbs.gateway.v1.DisableEndpointResponse
+	8,  // 20: cbs.gateway.v1.WebhookService.ListParked:output_type -> cbs.gateway.v1.ListParkedResponse
+	11, // 21: cbs.gateway.v1.WebhookService.Replay:output_type -> cbs.gateway.v1.ReplayResponse
+	13, // 22: cbs.gateway.v1.SimRailService.Deliver:output_type -> cbs.gateway.v1.DeliverResponse
+	19, // 23: cbs.gateway.v1.SimRailService.SendPayment:output_type -> cbs.gateway.v1.SendPaymentResponse
+	21, // 24: cbs.gateway.v1.SimRailService.GetPayment:output_type -> cbs.gateway.v1.GetPaymentResponse
+	17, // [17:25] is the sub-list for method output_type
+	9,  // [9:17] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_cbs_gateway_v1_gateway_proto_init() }
@@ -735,15 +1471,22 @@ func file_cbs_gateway_v1_gateway_proto_init() {
 	if File_cbs_gateway_v1_gateway_proto != nil {
 		return
 	}
+	file_cbs_gateway_v1_gateway_proto_msgTypes[14].OneofWrappers = []any{
+		(*RailMessage_PaymentIn)(nil),
+		(*RailMessage_Accept)(nil),
+		(*RailMessage_Reject)(nil),
+		(*RailMessage_Return)(nil),
+		(*RailMessage_Settle)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_gateway_v1_gateway_proto_rawDesc), len(file_cbs_gateway_v1_gateway_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   22,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_cbs_gateway_v1_gateway_proto_goTypes,
 		DependencyIndexes: file_cbs_gateway_v1_gateway_proto_depIdxs,

@@ -95,6 +95,21 @@ const (
 	CoreServiceCreateEntityProcedure = "/cbs.core.v1.CoreService/CreateEntity"
 	// CoreServiceCopyProductProcedure is the fully-qualified name of the CoreService's CopyProduct RPC.
 	CoreServiceCopyProductProcedure = "/cbs.core.v1.CoreService/CopyProduct"
+	// CoreServiceCreateHoldProcedure is the fully-qualified name of the CoreService's CreateHold RPC.
+	CoreServiceCreateHoldProcedure = "/cbs.core.v1.CoreService/CreateHold"
+	// CoreServiceCaptureHoldProcedure is the fully-qualified name of the CoreService's CaptureHold RPC.
+	CoreServiceCaptureHoldProcedure = "/cbs.core.v1.CoreService/CaptureHold"
+	// CoreServiceReleaseHoldProcedure is the fully-qualified name of the CoreService's ReleaseHold RPC.
+	CoreServiceReleaseHoldProcedure = "/cbs.core.v1.CoreService/ReleaseHold"
+	// CoreServicePostInternalTransactionProcedure is the fully-qualified name of the CoreService's
+	// PostInternalTransaction RPC.
+	CoreServicePostInternalTransactionProcedure = "/cbs.core.v1.CoreService/PostInternalTransaction"
+	// CoreServiceOpenSuspenseItemProcedure is the fully-qualified name of the CoreService's
+	// OpenSuspenseItem RPC.
+	CoreServiceOpenSuspenseItemProcedure = "/cbs.core.v1.CoreService/OpenSuspenseItem"
+	// CoreServiceClearSuspenseItemProcedure is the fully-qualified name of the CoreService's
+	// ClearSuspenseItem RPC.
+	CoreServiceClearSuspenseItemProcedure = "/cbs.core.v1.CoreService/ClearSuspenseItem"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
 	// CoreServiceListAccountsProcedure is the fully-qualified name of the CoreService's ListAccounts
@@ -126,6 +141,9 @@ const (
 	// CoreServiceListIdentifierHistoryProcedure is the fully-qualified name of the CoreService's
 	// ListIdentifierHistory RPC.
 	CoreServiceListIdentifierHistoryProcedure = "/cbs.core.v1.CoreService/ListIdentifierHistory"
+	// CoreServiceListSuspenseItemsProcedure is the fully-qualified name of the CoreService's
+	// ListSuspenseItems RPC.
+	CoreServiceListSuspenseItemsProcedure = "/cbs.core.v1.CoreService/ListSuspenseItems"
 )
 
 // CoreServiceClient is a client for the cbs.core.v1.CoreService service.
@@ -153,6 +171,12 @@ type CoreServiceClient interface {
 	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
 	CreateEntity(context.Context, *connect.Request[v1.CreateEntityRequest]) (*connect.Response[v1.CreateEntityResponse], error)
 	CopyProduct(context.Context, *connect.Request[v1.CopyProductRequest]) (*connect.Response[v1.CopyProductResponse], error)
+	CreateHold(context.Context, *connect.Request[v1.CreateHoldRequest]) (*connect.Response[v1.CreateHoldResponse], error)
+	CaptureHold(context.Context, *connect.Request[v1.CaptureHoldRequest]) (*connect.Response[v1.CaptureHoldResponse], error)
+	ReleaseHold(context.Context, *connect.Request[v1.ReleaseHoldRequest]) (*connect.Response[v1.ReleaseHoldResponse], error)
+	PostInternalTransaction(context.Context, *connect.Request[v1.PostInternalTransactionRequest]) (*connect.Response[v1.PostInternalTransactionResponse], error)
+	OpenSuspenseItem(context.Context, *connect.Request[v1.OpenSuspenseItemRequest]) (*connect.Response[v1.OpenSuspenseItemResponse], error)
+	ClearSuspenseItem(context.Context, *connect.Request[v1.ClearSuspenseItemRequest]) (*connect.Response[v1.ClearSuspenseItemResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
@@ -164,6 +188,7 @@ type CoreServiceClient interface {
 	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
 	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
+	ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error)
 }
 
 // NewCoreServiceClient constructs a client for the cbs.core.v1.CoreService service. By default, it
@@ -315,6 +340,42 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("CopyProduct")),
 			connect.WithClientOptions(opts...),
 		),
+		createHold: connect.NewClient[v1.CreateHoldRequest, v1.CreateHoldResponse](
+			httpClient,
+			baseURL+CoreServiceCreateHoldProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("CreateHold")),
+			connect.WithClientOptions(opts...),
+		),
+		captureHold: connect.NewClient[v1.CaptureHoldRequest, v1.CaptureHoldResponse](
+			httpClient,
+			baseURL+CoreServiceCaptureHoldProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("CaptureHold")),
+			connect.WithClientOptions(opts...),
+		),
+		releaseHold: connect.NewClient[v1.ReleaseHoldRequest, v1.ReleaseHoldResponse](
+			httpClient,
+			baseURL+CoreServiceReleaseHoldProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ReleaseHold")),
+			connect.WithClientOptions(opts...),
+		),
+		postInternalTransaction: connect.NewClient[v1.PostInternalTransactionRequest, v1.PostInternalTransactionResponse](
+			httpClient,
+			baseURL+CoreServicePostInternalTransactionProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("PostInternalTransaction")),
+			connect.WithClientOptions(opts...),
+		),
+		openSuspenseItem: connect.NewClient[v1.OpenSuspenseItemRequest, v1.OpenSuspenseItemResponse](
+			httpClient,
+			baseURL+CoreServiceOpenSuspenseItemProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("OpenSuspenseItem")),
+			connect.WithClientOptions(opts...),
+		),
+		clearSuspenseItem: connect.NewClient[v1.ClearSuspenseItemRequest, v1.ClearSuspenseItemResponse](
+			httpClient,
+			baseURL+CoreServiceClearSuspenseItemProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ClearSuspenseItem")),
+			connect.WithClientOptions(opts...),
+		),
 		getAccount: connect.NewClient[v1.GetAccountRequest, v1.GetAccountResponse](
 			httpClient,
 			baseURL+CoreServiceGetAccountProcedure,
@@ -392,45 +453,59 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listSuspenseItems: connect.NewClient[v1.ListSuspenseItemsRequest, v1.ListSuspenseItemsResponse](
+			httpClient,
+			baseURL+CoreServiceListSuspenseItemsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListSuspenseItems")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // coreServiceClient implements CoreServiceClient.
 type coreServiceClient struct {
-	openAccount           *connect.Client[v1.OpenAccountRequest, v1.OpenAccountResponse]
-	postTransaction       *connect.Client[v1.PostTransactionRequest, v1.PostTransactionResponse]
-	setPartyStatus        *connect.Client[v1.SetPartyStatusRequest, v1.SetPartyStatusResponse]
-	blockAccount          *connect.Client[v1.BlockAccountRequest, v1.BlockAccountResponse]
-	unblockAccount        *connect.Client[v1.UnblockAccountRequest, v1.UnblockAccountResponse]
-	setOverdraftLimit     *connect.Client[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse]
-	postManualAdjustment  *connect.Client[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse]
-	setPartyRole          *connect.Client[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse]
-	closeAccount          *connect.Client[v1.CloseAccountRequest, v1.CloseAccountResponse]
-	completeClosure       *connect.Client[v1.CompleteClosureRequest, v1.CompleteClosureResponse]
-	approve               *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
-	reject                *connect.Client[v1.RejectRequest, v1.RejectResponse]
-	resolveIntent         *connect.Client[v1.ResolveIntentRequest, v1.ResolveIntentResponse]
-	retryJob              *connect.Client[v1.RetryJobRequest, v1.RetryJobResponse]
-	setCalendarDay        *connect.Client[v1.SetCalendarDayRequest, v1.SetCalendarDayResponse]
-	chargeFee             *connect.Client[v1.ChargeFeeRequest, v1.ChargeFeeResponse]
-	assignIdentifier      *connect.Client[v1.AssignIdentifierRequest, v1.AssignIdentifierResponse]
-	retireIdentifier      *connect.Client[v1.RetireIdentifierRequest, v1.RetireIdentifierResponse]
-	moveIdentifier        *connect.Client[v1.MoveIdentifierRequest, v1.MoveIdentifierResponse]
-	addAsset              *connect.Client[v1.AddAssetRequest, v1.AddAssetResponse]
-	setAssetStatus        *connect.Client[v1.SetAssetStatusRequest, v1.SetAssetStatusResponse]
-	createEntity          *connect.Client[v1.CreateEntityRequest, v1.CreateEntityResponse]
-	copyProduct           *connect.Client[v1.CopyProductRequest, v1.CopyProductResponse]
-	getAccount            *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
-	listAccounts          *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
-	getBalance            *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
-	listTransactions      *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
-	listApprovals         *connect.Client[v1.ListApprovalsRequest, v1.ListApprovalsResponse]
-	listStuckIntents      *connect.Client[v1.ListStuckIntentsRequest, v1.ListStuckIntentsResponse]
-	listFailedJobs        *connect.Client[v1.ListFailedJobsRequest, v1.ListFailedJobsResponse]
-	listCalendars         *connect.Client[v1.ListCalendarsRequest, v1.ListCalendarsResponse]
-	resolveIdentifier     *connect.Client[v1.ResolveIdentifierRequest, v1.ResolveIdentifierResponse]
-	listEntities          *connect.Client[v1.ListEntitiesRequest, v1.ListEntitiesResponse]
-	listIdentifierHistory *connect.Client[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse]
+	openAccount             *connect.Client[v1.OpenAccountRequest, v1.OpenAccountResponse]
+	postTransaction         *connect.Client[v1.PostTransactionRequest, v1.PostTransactionResponse]
+	setPartyStatus          *connect.Client[v1.SetPartyStatusRequest, v1.SetPartyStatusResponse]
+	blockAccount            *connect.Client[v1.BlockAccountRequest, v1.BlockAccountResponse]
+	unblockAccount          *connect.Client[v1.UnblockAccountRequest, v1.UnblockAccountResponse]
+	setOverdraftLimit       *connect.Client[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse]
+	postManualAdjustment    *connect.Client[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse]
+	setPartyRole            *connect.Client[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse]
+	closeAccount            *connect.Client[v1.CloseAccountRequest, v1.CloseAccountResponse]
+	completeClosure         *connect.Client[v1.CompleteClosureRequest, v1.CompleteClosureResponse]
+	approve                 *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
+	reject                  *connect.Client[v1.RejectRequest, v1.RejectResponse]
+	resolveIntent           *connect.Client[v1.ResolveIntentRequest, v1.ResolveIntentResponse]
+	retryJob                *connect.Client[v1.RetryJobRequest, v1.RetryJobResponse]
+	setCalendarDay          *connect.Client[v1.SetCalendarDayRequest, v1.SetCalendarDayResponse]
+	chargeFee               *connect.Client[v1.ChargeFeeRequest, v1.ChargeFeeResponse]
+	assignIdentifier        *connect.Client[v1.AssignIdentifierRequest, v1.AssignIdentifierResponse]
+	retireIdentifier        *connect.Client[v1.RetireIdentifierRequest, v1.RetireIdentifierResponse]
+	moveIdentifier          *connect.Client[v1.MoveIdentifierRequest, v1.MoveIdentifierResponse]
+	addAsset                *connect.Client[v1.AddAssetRequest, v1.AddAssetResponse]
+	setAssetStatus          *connect.Client[v1.SetAssetStatusRequest, v1.SetAssetStatusResponse]
+	createEntity            *connect.Client[v1.CreateEntityRequest, v1.CreateEntityResponse]
+	copyProduct             *connect.Client[v1.CopyProductRequest, v1.CopyProductResponse]
+	createHold              *connect.Client[v1.CreateHoldRequest, v1.CreateHoldResponse]
+	captureHold             *connect.Client[v1.CaptureHoldRequest, v1.CaptureHoldResponse]
+	releaseHold             *connect.Client[v1.ReleaseHoldRequest, v1.ReleaseHoldResponse]
+	postInternalTransaction *connect.Client[v1.PostInternalTransactionRequest, v1.PostInternalTransactionResponse]
+	openSuspenseItem        *connect.Client[v1.OpenSuspenseItemRequest, v1.OpenSuspenseItemResponse]
+	clearSuspenseItem       *connect.Client[v1.ClearSuspenseItemRequest, v1.ClearSuspenseItemResponse]
+	getAccount              *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
+	listAccounts            *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
+	getBalance              *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
+	listTransactions        *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
+	listApprovals           *connect.Client[v1.ListApprovalsRequest, v1.ListApprovalsResponse]
+	listStuckIntents        *connect.Client[v1.ListStuckIntentsRequest, v1.ListStuckIntentsResponse]
+	listFailedJobs          *connect.Client[v1.ListFailedJobsRequest, v1.ListFailedJobsResponse]
+	listCalendars           *connect.Client[v1.ListCalendarsRequest, v1.ListCalendarsResponse]
+	resolveIdentifier       *connect.Client[v1.ResolveIdentifierRequest, v1.ResolveIdentifierResponse]
+	listEntities            *connect.Client[v1.ListEntitiesRequest, v1.ListEntitiesResponse]
+	listIdentifierHistory   *connect.Client[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse]
+	listSuspenseItems       *connect.Client[v1.ListSuspenseItemsRequest, v1.ListSuspenseItemsResponse]
 }
 
 // OpenAccount calls cbs.core.v1.CoreService.OpenAccount.
@@ -548,6 +623,36 @@ func (c *coreServiceClient) CopyProduct(ctx context.Context, req *connect.Reques
 	return c.copyProduct.CallUnary(ctx, req)
 }
 
+// CreateHold calls cbs.core.v1.CoreService.CreateHold.
+func (c *coreServiceClient) CreateHold(ctx context.Context, req *connect.Request[v1.CreateHoldRequest]) (*connect.Response[v1.CreateHoldResponse], error) {
+	return c.createHold.CallUnary(ctx, req)
+}
+
+// CaptureHold calls cbs.core.v1.CoreService.CaptureHold.
+func (c *coreServiceClient) CaptureHold(ctx context.Context, req *connect.Request[v1.CaptureHoldRequest]) (*connect.Response[v1.CaptureHoldResponse], error) {
+	return c.captureHold.CallUnary(ctx, req)
+}
+
+// ReleaseHold calls cbs.core.v1.CoreService.ReleaseHold.
+func (c *coreServiceClient) ReleaseHold(ctx context.Context, req *connect.Request[v1.ReleaseHoldRequest]) (*connect.Response[v1.ReleaseHoldResponse], error) {
+	return c.releaseHold.CallUnary(ctx, req)
+}
+
+// PostInternalTransaction calls cbs.core.v1.CoreService.PostInternalTransaction.
+func (c *coreServiceClient) PostInternalTransaction(ctx context.Context, req *connect.Request[v1.PostInternalTransactionRequest]) (*connect.Response[v1.PostInternalTransactionResponse], error) {
+	return c.postInternalTransaction.CallUnary(ctx, req)
+}
+
+// OpenSuspenseItem calls cbs.core.v1.CoreService.OpenSuspenseItem.
+func (c *coreServiceClient) OpenSuspenseItem(ctx context.Context, req *connect.Request[v1.OpenSuspenseItemRequest]) (*connect.Response[v1.OpenSuspenseItemResponse], error) {
+	return c.openSuspenseItem.CallUnary(ctx, req)
+}
+
+// ClearSuspenseItem calls cbs.core.v1.CoreService.ClearSuspenseItem.
+func (c *coreServiceClient) ClearSuspenseItem(ctx context.Context, req *connect.Request[v1.ClearSuspenseItemRequest]) (*connect.Response[v1.ClearSuspenseItemResponse], error) {
+	return c.clearSuspenseItem.CallUnary(ctx, req)
+}
+
 // GetAccount calls cbs.core.v1.CoreService.GetAccount.
 func (c *coreServiceClient) GetAccount(ctx context.Context, req *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return c.getAccount.CallUnary(ctx, req)
@@ -603,6 +708,11 @@ func (c *coreServiceClient) ListIdentifierHistory(ctx context.Context, req *conn
 	return c.listIdentifierHistory.CallUnary(ctx, req)
 }
 
+// ListSuspenseItems calls cbs.core.v1.CoreService.ListSuspenseItems.
+func (c *coreServiceClient) ListSuspenseItems(ctx context.Context, req *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error) {
+	return c.listSuspenseItems.CallUnary(ctx, req)
+}
+
 // CoreServiceHandler is an implementation of the cbs.core.v1.CoreService service.
 type CoreServiceHandler interface {
 	OpenAccount(context.Context, *connect.Request[v1.OpenAccountRequest]) (*connect.Response[v1.OpenAccountResponse], error)
@@ -628,6 +738,12 @@ type CoreServiceHandler interface {
 	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
 	CreateEntity(context.Context, *connect.Request[v1.CreateEntityRequest]) (*connect.Response[v1.CreateEntityResponse], error)
 	CopyProduct(context.Context, *connect.Request[v1.CopyProductRequest]) (*connect.Response[v1.CopyProductResponse], error)
+	CreateHold(context.Context, *connect.Request[v1.CreateHoldRequest]) (*connect.Response[v1.CreateHoldResponse], error)
+	CaptureHold(context.Context, *connect.Request[v1.CaptureHoldRequest]) (*connect.Response[v1.CaptureHoldResponse], error)
+	ReleaseHold(context.Context, *connect.Request[v1.ReleaseHoldRequest]) (*connect.Response[v1.ReleaseHoldResponse], error)
+	PostInternalTransaction(context.Context, *connect.Request[v1.PostInternalTransactionRequest]) (*connect.Response[v1.PostInternalTransactionResponse], error)
+	OpenSuspenseItem(context.Context, *connect.Request[v1.OpenSuspenseItemRequest]) (*connect.Response[v1.OpenSuspenseItemResponse], error)
+	ClearSuspenseItem(context.Context, *connect.Request[v1.ClearSuspenseItemRequest]) (*connect.Response[v1.ClearSuspenseItemResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
@@ -639,6 +755,7 @@ type CoreServiceHandler interface {
 	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
 	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
+	ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error)
 }
 
 // NewCoreServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -786,6 +903,42 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("CopyProduct")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceCreateHoldHandler := connect.NewUnaryHandler(
+		CoreServiceCreateHoldProcedure,
+		svc.CreateHold,
+		connect.WithSchema(coreServiceMethods.ByName("CreateHold")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceCaptureHoldHandler := connect.NewUnaryHandler(
+		CoreServiceCaptureHoldProcedure,
+		svc.CaptureHold,
+		connect.WithSchema(coreServiceMethods.ByName("CaptureHold")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceReleaseHoldHandler := connect.NewUnaryHandler(
+		CoreServiceReleaseHoldProcedure,
+		svc.ReleaseHold,
+		connect.WithSchema(coreServiceMethods.ByName("ReleaseHold")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServicePostInternalTransactionHandler := connect.NewUnaryHandler(
+		CoreServicePostInternalTransactionProcedure,
+		svc.PostInternalTransaction,
+		connect.WithSchema(coreServiceMethods.ByName("PostInternalTransaction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceOpenSuspenseItemHandler := connect.NewUnaryHandler(
+		CoreServiceOpenSuspenseItemProcedure,
+		svc.OpenSuspenseItem,
+		connect.WithSchema(coreServiceMethods.ByName("OpenSuspenseItem")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceClearSuspenseItemHandler := connect.NewUnaryHandler(
+		CoreServiceClearSuspenseItemProcedure,
+		svc.ClearSuspenseItem,
+		connect.WithSchema(coreServiceMethods.ByName("ClearSuspenseItem")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceGetAccountHandler := connect.NewUnaryHandler(
 		CoreServiceGetAccountProcedure,
 		svc.GetAccount,
@@ -863,6 +1016,13 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceListSuspenseItemsHandler := connect.NewUnaryHandler(
+		CoreServiceListSuspenseItemsProcedure,
+		svc.ListSuspenseItems,
+		connect.WithSchema(coreServiceMethods.ByName("ListSuspenseItems")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/cbs.core.v1.CoreService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CoreServiceOpenAccountProcedure:
@@ -911,6 +1071,18 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceCreateEntityHandler.ServeHTTP(w, r)
 		case CoreServiceCopyProductProcedure:
 			coreServiceCopyProductHandler.ServeHTTP(w, r)
+		case CoreServiceCreateHoldProcedure:
+			coreServiceCreateHoldHandler.ServeHTTP(w, r)
+		case CoreServiceCaptureHoldProcedure:
+			coreServiceCaptureHoldHandler.ServeHTTP(w, r)
+		case CoreServiceReleaseHoldProcedure:
+			coreServiceReleaseHoldHandler.ServeHTTP(w, r)
+		case CoreServicePostInternalTransactionProcedure:
+			coreServicePostInternalTransactionHandler.ServeHTTP(w, r)
+		case CoreServiceOpenSuspenseItemProcedure:
+			coreServiceOpenSuspenseItemHandler.ServeHTTP(w, r)
+		case CoreServiceClearSuspenseItemProcedure:
+			coreServiceClearSuspenseItemHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
 		case CoreServiceListAccountsProcedure:
@@ -933,6 +1105,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceListEntitiesHandler.ServeHTTP(w, r)
 		case CoreServiceListIdentifierHistoryProcedure:
 			coreServiceListIdentifierHistoryHandler.ServeHTTP(w, r)
+		case CoreServiceListSuspenseItemsProcedure:
+			coreServiceListSuspenseItemsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1034,6 +1208,30 @@ func (UnimplementedCoreServiceHandler) CopyProduct(context.Context, *connect.Req
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.CopyProduct is not implemented"))
 }
 
+func (UnimplementedCoreServiceHandler) CreateHold(context.Context, *connect.Request[v1.CreateHoldRequest]) (*connect.Response[v1.CreateHoldResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.CreateHold is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) CaptureHold(context.Context, *connect.Request[v1.CaptureHoldRequest]) (*connect.Response[v1.CaptureHoldResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.CaptureHold is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ReleaseHold(context.Context, *connect.Request[v1.ReleaseHoldRequest]) (*connect.Response[v1.ReleaseHoldResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ReleaseHold is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) PostInternalTransaction(context.Context, *connect.Request[v1.PostInternalTransactionRequest]) (*connect.Response[v1.PostInternalTransactionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.PostInternalTransaction is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) OpenSuspenseItem(context.Context, *connect.Request[v1.OpenSuspenseItemRequest]) (*connect.Response[v1.OpenSuspenseItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.OpenSuspenseItem is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ClearSuspenseItem(context.Context, *connect.Request[v1.ClearSuspenseItemRequest]) (*connect.Response[v1.ClearSuspenseItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ClearSuspenseItem is not implemented"))
+}
+
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.GetAccount is not implemented"))
 }
@@ -1076,4 +1274,8 @@ func (UnimplementedCoreServiceHandler) ListEntities(context.Context, *connect.Re
 
 func (UnimplementedCoreServiceHandler) ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListIdentifierHistory is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListSuspenseItems is not implemented"))
 }

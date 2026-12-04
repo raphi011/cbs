@@ -12,8 +12,10 @@ import (
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
+	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/entities"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/outbox"
 	"github.com/raphi011/cbs/core/internal/readaudit"
@@ -254,6 +256,18 @@ func (s *Service) ResolveIdentifier(ctx context.Context, req *connect.Request[co
 			return err
 		}
 		out.AccountStatus, out.AssetId, out.BlockCredits = a.Status, a.AssetID.String(), a.BlockCredits
+		if out.AssetCode, err = assets.Code(ctx, tx, a.AssetID); err != nil {
+			return err
+		}
+		all, err := entities.List(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, e := range all {
+			if e.EntityID != nil && *e.EntityID == a.EntityID {
+				out.EntityCode = e.Code
+			}
+		}
 		return readaudit.Record(ctx, tx, tenantID, id.New(s.clock), s.clock.Now(), authz.From(ctx).Subject, "ResolveIdentifier", a.AccountID)
 	})
 	if err != nil {

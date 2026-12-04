@@ -30,7 +30,9 @@ const (
 
 // may lists, per operation of CoreService, the roles that may call it. An
 // operation that is not listed is refused to everyone. A maker enters every
-// command; a checker decides on approvals and enters nothing.
+// command; a checker decides on approvals and enters nothing. The hold
+// commands, PostInternalTransaction and OpenSuspenseItem are a rail's: no
+// member of staff may call them.
 var may = map[string][]Role{
 	"OpenAccount":           {Maker},
 	"PostTransaction":       {Maker},
@@ -53,6 +55,7 @@ var may = map[string][]Role{
 	"SetAssetStatus":        {Maker},
 	"CreateEntity":          {Maker},
 	"CopyProduct":           {Maker},
+	"ClearSuspenseItem":     {Maker},
 	"Approve":               {Checker},
 	"Reject":                {Checker},
 	"GetAccount":            {Maker, Checker},
@@ -66,6 +69,7 @@ var may = map[string][]Role{
 	"ResolveIdentifier":     {Maker, Checker},
 	"ListIdentifierHistory": {Maker, Checker},
 	"ListEntities":          {Maker, Checker},
+	"ListSuspenseItems":     {Maker, Checker},
 }
 
 // Allowed reports whether the role may call the operation.
@@ -76,6 +80,15 @@ type Staff struct {
 	Subject  string // of the identity provider's token; the actor of what they do
 	TenantID id.ID
 	Role     Role
+	// TypeCodes are the prefixes of the type codes a service may book. Nil
+	// for staff: their commands say what they book.
+	TypeCodes []string
+	Service   bool // one of the platform's services, by its certificate
+}
+
+// MayBook reports whether the caller may book the type code.
+func (s Staff) MayBook(typeCode string) bool {
+	return !s.Service || slices.ContainsFunc(s.TypeCodes, func(prefix string) bool { return strings.HasPrefix(typeCode, prefix) })
 }
 
 type key struct{}

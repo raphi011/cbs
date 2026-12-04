@@ -64,3 +64,17 @@ func SetStatus(ctx context.Context, db store.DBTX, assetID id.ID, status string)
 func IsActive(ctx context.Context, db store.DBTX, code string) (bool, error) {
 	return store.New(db).Active(ctx, code)
 }
+
+// ByCode returns the Ledger's id of the tenant's asset of the code.
+func ByCode(ctx context.Context, db store.DBTX, code string) (assetID id.ID, found bool, err error) {
+	assetID, err = store.New(db).ByCode(ctx, code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return assetID, false, nil
+	}
+	return assetID, err == nil, err
+}
+
+// Code returns the code of an asset Core knows.
+func Code(ctx context.Context, db store.DBTX, assetID id.ID) (string, error) {
+	return store.New(db).Code(ctx, &assetID)
+}

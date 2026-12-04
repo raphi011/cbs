@@ -96,15 +96,24 @@ func ParseAllow(s string) (Allow, error) {
 func (a Allow) Handler(next http.Handler) http.Handler {
 	errs := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
+		caller, operation := Caller(r), path.Base(r.URL.Path)
+		if caller == "" {
 			_ = errs.Write(w, r, connect.NewError(connect.CodeUnauthenticated, errors.New("no client certificate")))
 			return
 		}
-		caller, operation := r.TLS.VerifiedChains[0][0].Subject.CommonName, path.Base(r.URL.Path)
 		if allowed := a[caller]; !slices.Contains(allowed, operation) && !slices.Contains(allowed, "*") {
 			_ = errs.Write(w, r, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("caller %q may not call %s", caller, operation)))
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// Caller is the name in the verified certificate of a request's caller, or
+// "" if it presented none.
+func Caller(r *http.Request) string {
+	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
+		return ""
+	}
+	return r.TLS.VerifiedChains[0][0].Subject.CommonName
 }

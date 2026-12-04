@@ -116,6 +116,13 @@ type env struct {
 	ledger    ledgerv1connect.LedgerServiceClient // straight to the Ledger, to check what Core did there
 	clock     *clock.Test                         // of both services
 	keys      int
+	certs     string // the directory of the dev CA: a certificate per service
+}
+
+// service is a client of Core's listener for the platform's services, with
+// the certificate of name and the env's tenant.
+func (e *env) service(name string) corev1connect.CoreServiceClient {
+	return corev1connect.NewCoreServiceClient(tlsClient(e.t, e.certs, name), "https://"+e.core.ServiceAddr(), withTenant(&e.tenant))
 }
 
 func withTenant(tenantID *id.ID) connect.ClientOption {
@@ -146,7 +153,7 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	t.Helper()
 	d := ledgertest.New(t)
 	dir := t.TempDir()
-	if err := mtls.WriteDevCA(dir, "ledger", "core", "test"); err != nil {
+	if err := mtls.WriteDevCA(dir, "ledger", "core", "test", "gateway", "stranger"); err != nil {
 		t.Fatal(err)
 	}
 	ledgerTLS := mtls.DevFiles(dir, "ledger")
@@ -168,10 +175,16 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	ledgerURL := "https://" + ledger.Addr()
 
 	database := coretest.New(t)
+	coreTLS := mtls.DevFiles(dir, "core")
+	e.certs = dir
 	cfg := coreapp.Config{
 		DSN: coretest.DSN(database, "core_app"), Addr: "127.0.0.1:0", LedgerURL: ledgerURL,
 		LedgerHTTP: e.link, Clock: d.Clock, OIDCIssuer: devstack.Issuer, OIDCAudience: devstack.ClientID,
 		RecoveryInterval: time.Hour, DispatchInterval: time.Hour,
+		// The Gateway's rail adapters, and only they, come in here.
+		ServiceAddr: "127.0.0.1:0", ServiceTLS: &coreTLS,
+		ServiceAllow:     mtls.Allow{"gateway": coreapp.RailOperations},
+		ServiceTypeCodes: mtls.Allow{"gateway": {coreapp.RailTypeCodes}},
 	}
 	for _, fn := range configure {
 		fn(&cfg)
@@ -197,6 +210,9 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	t.Cleanup(func() {
 		if err := ledger.CheckInvariants(ctx); err != nil {
 			t.Errorf("ledger invariants: %v", err)
+		}
+		if differences, err := e.core.SuspenseControl(ctx, e.tenant); err != nil || len(differences) > 0 {
+			t.Errorf("suspense control: %v %v", differences, err)
 		}
 		stop()
 		running.Wait()

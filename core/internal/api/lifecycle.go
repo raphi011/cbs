@@ -29,6 +29,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
 	"github.com/raphi011/cbs/core/internal/readaudit"
+	"github.com/raphi011/cbs/core/internal/suspense"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 )
@@ -75,6 +76,8 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 		return "MoveIdentifier", c.MoveIdentifier.GetToAccountId()
 	case *corev1.PendingCommand_CreateEntity:
 		return "CreateEntity", ""
+	case *corev1.PendingCommand_ClearSuspenseItem:
+		return "ClearSuspenseItem", c.ClearSuspenseItem.GetApplyToAccountId() // empty for a return
 	}
 	return "", ""
 }
@@ -101,6 +104,10 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 			return a, "asset_delisted", nil
 		}
 		return a, "", nil
+	}
+	if c := cmd.GetClearSuspenseItem(); c != nil && accountText == "" {
+		_, rejection, err := checkClearing(ctx, tx, c, nil, lock)
+		return a, rejection, err
 	}
 	accountID, err := id.Parse(accountText)
 	if err != nil {
@@ -130,6 +137,9 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 		if a.Status != accounts.StatusActive {
 			return a, "account_not_active", nil
 		}
+	case "ClearSuspenseItem":
+		_, rejection, err := checkClearing(ctx, tx, cmd.GetClearSuspenseItem(), &a, lock)
+		return a, rejection, err
 	default:
 		if a.Status == accounts.StatusClosed {
 			return a, "account_closed", nil
@@ -438,6 +448,23 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 		created, err := beginEntity(ctx, tx, tenantID, c.CreateEntity, ledgerMeta)
 		created.executes = p.executes
 		return created, err
+	case *corev1.PendingCommand_ClearSuspenseItem:
+		// check has locked the item, after the account, and found it open.
+		itemID, err := id.Parse(c.ClearSuspenseItem.GetItemId())
+		if err != nil {
+			return p, err
+		}
+		item, err := suspense.Get(ctx, tx, itemID)
+		if err != nil {
+			return p, err
+		}
+		var account *accounts.Account
+		if !a.AccountID.IsZero() {
+			account = &a
+		}
+		cleared, err := clearSuspenseItem(ctx, tx, item, account, ledgerMeta)
+		cleared.executes = p.executes
+		return cleared, err
 	case *corev1.PendingCommand_OpenAccount:
 		product, rejection, err := productOf(ctx, tx, c.OpenAccount)
 		if err != nil || rejection != "" {

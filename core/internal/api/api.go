@@ -32,6 +32,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
@@ -71,6 +72,32 @@ func (s *Service) Handler(authenticate func(*http.Request) (authz.Staff, error),
 			return
 		}
 		h.ServeHTTP(w, r.WithContext(authz.With(tenant.With(r.Context(), staff.TenantID), staff)))
+	})
+}
+
+// ServiceActor starts the actor of what a service does, before the name in
+// its certificate.
+const ServiceActor = "service:"
+
+// ServiceHandler returns the path and the HTTP handler of the CoreService
+// for the platform's own services. It must run behind a listener with
+// mutual TLS and mtls.Allow, which says which caller may call which
+// operation: the caller is the name in the certificate, its tenant is in
+// the request's header, and typeCodes lists per caller the prefixes of the
+// type codes it may book.
+func (s *Service) ServiceHandler(typeCodes map[string][]string, opts ...connect.HandlerOption) (string, http.Handler) {
+	prefix, h := corev1connect.NewCoreServiceHandler(s, opts...)
+	errs := connect.NewErrorWriter()
+	return prefix, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		caller := mtls.Caller(r)
+		tenantID, err := tenant.HeaderResolver{}.Resolve(r)
+		if caller == "" || err != nil {
+			_ = errs.Write(w, r, connect.NewError(connect.CodeUnauthenticated, errors.New("a certificate and a tenant are needed")))
+			return
+		}
+		h.ServeHTTP(w, r.WithContext(authz.With(tenant.With(r.Context(), tenantID), authz.Staff{
+			Subject: ServiceActor + caller, TenantID: tenantID, Service: true, TypeCodes: typeCodes[caller],
+		})))
 	})
 }
 
@@ -200,18 +227,24 @@ func send[Req, Resp any](method func(ledgerv1connect.LedgerServiceClient, contex
 // kinds is keyed by what an intent executes: the command type, or for
 // Approve the type of the approved command.
 var kinds = map[string]kind{
-	"OpenAccount":          {send(ledgerv1connect.LedgerServiceClient.OpenAccount), applyOpenAccount},
-	"PostTransaction":      {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyPostTransaction},
-	"PostManualAdjustment": {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyManualAdjustment},
-	"BlockAccount":         {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
-	"UnblockAccount":       {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
-	"SetOverdraftLimit":    {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
-	"CloseAccount":         {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
-	"CompleteClosure":      {send(ledgerv1connect.LedgerServiceClient.CloseAccount), applyCompleteClosure},
-	"ChargeFee":            {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyChargeFee},
-	"AddAsset":             {send(ledgerv1connect.LedgerServiceClient.CreateAsset), applyAddAsset},
-	"SetAssetStatus":       {send(ledgerv1connect.LedgerServiceClient.SetAssetStatus), applySetAssetStatus},
-	"CreateEntity":         {send(ledgerv1connect.LedgerServiceClient.CreateEntity), applyCreateEntity},
+	"OpenAccount":             {send(ledgerv1connect.LedgerServiceClient.OpenAccount), applyOpenAccount},
+	"PostTransaction":         {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyPostTransaction},
+	"PostManualAdjustment":    {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyManualAdjustment},
+	"BlockAccount":            {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"UnblockAccount":          {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"SetOverdraftLimit":       {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"CloseAccount":            {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"CompleteClosure":         {send(ledgerv1connect.LedgerServiceClient.CloseAccount), applyCompleteClosure},
+	"ChargeFee":               {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyChargeFee},
+	"AddAsset":                {send(ledgerv1connect.LedgerServiceClient.CreateAsset), applyAddAsset},
+	"SetAssetStatus":          {send(ledgerv1connect.LedgerServiceClient.SetAssetStatus), applySetAssetStatus},
+	"CreateEntity":            {send(ledgerv1connect.LedgerServiceClient.CreateEntity), applyCreateEntity},
+	"CreateHold":              {send(ledgerv1connect.LedgerServiceClient.CreateHold), applyCreateHold},
+	"CaptureHold":             {send(ledgerv1connect.LedgerServiceClient.CaptureHold), applyCaptureHold},
+	"ReleaseHold":             {send(ledgerv1connect.LedgerServiceClient.ReleaseHold), applyReleaseHold},
+	"PostInternalTransaction": {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyPostInternalTransaction},
+	"OpenSuspenseItem":        {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyOpenSuspenseItem},
+	"ClearSuspenseItem":       {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyClearSuspenseItem},
 }
 
 // prepared is what a command decided before any Ledger call.

@@ -149,7 +149,7 @@ func (s *Service) InternalAccounts(ctx context.Context, job scheduler.OpenIntern
 	}
 	ctx = tenant.With(ctx, tenantID)
 	var unfinished []id.ID
-	var accounts []postingrules.InternalAccount
+	var accounts []postingrules.InternalAccountRow
 	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
 		// The entities first: what is missing is then read with them in it.
 		if unfinished, err = entities.Unfinished(ctx, tx); err != nil {
@@ -157,7 +157,7 @@ func (s *Service) InternalAccounts(ctx context.Context, job scheduler.OpenIntern
 		}
 		missing, err := postingrules.Missing(ctx, tx)
 		for _, m := range missing {
-			accounts = append(accounts, postingrules.InternalAccount{TenantID: tenantID, Code: m.Code, AssetID: m.AssetID, EntityID: m.EntityID})
+			accounts = append(accounts, postingrules.InternalAccountRow{TenantID: tenantID, Code: m.Code, AssetID: m.AssetID, EntityID: m.EntityID})
 		}
 		return err
 	})

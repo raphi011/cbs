@@ -41,6 +41,10 @@ func run() error {
 	if err := stack.Relay(); err != nil {
 		return err
 	}
+	devstack.Step("gateway simrail on " + devstack.SimRailAddr + ": the simulated rail")
+	if err := stack.SimRail(); err != nil {
+		return err
+	}
 	devstack.Step("build the console binary")
 	console, err := stack.Build("./console/cmd/console")
 	if err != nil {
@@ -50,7 +54,10 @@ func run() error {
 	if err := stack.Serve(addr, console, "-addr", addr, "-core-url", "http://"+stack.CoreAddr, "-oidc-issuer", devstack.Issuer); err != nil {
 		return err
 	}
-	fmt.Printf("\nConsole: http://%s\n         sign in as %s or %s, password %q\nCtrl-C stops all four.\n\n", addr, devstack.Maker, devstack.Checker, devstack.Password)
+	fmt.Printf("\nConsole: http://%s\n         sign in as %s or %s, password %q\n", addr, devstack.Maker, devstack.Checker, devstack.Password)
+	fmt.Printf("A payment in on the simulated rail, for an IBAN of the account pages or for none (it goes to suspense):\n"+
+		"  curl -H 'Cbs-Tenant: %s' --json '{\"messages\":[{\"paymentIn\":{\"ref\":\"pay-1\",\"identifier\":\"AT00\",\"amount\":\"1000\",\"counterpartyName\":\"Ada Payer\"}}]}' http://%s/cbs.gateway.v1.SimRailService/Deliver\n"+
+		"Ctrl-C stops all five.\n\n", stack.TenantID, devstack.SimRailAddr)
 	<-interrupt
 	return nil
 }

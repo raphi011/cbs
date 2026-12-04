@@ -18,3 +18,10 @@ SELECT status FROM assets WHERE asset_id = $1;
 
 -- name: Active :one
 SELECT EXISTS (SELECT 1 FROM assets WHERE code = $1 AND status = 'active');
+
+-- An asset the Ledger has, whatever its status.
+-- name: ByCode :one
+SELECT asset_id::uuid FROM assets WHERE code = $1 AND asset_id IS NOT NULL;
+
+-- name: Code :one
+SELECT code FROM assets WHERE asset_id = $1;

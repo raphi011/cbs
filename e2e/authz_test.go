@@ -101,6 +101,14 @@ func TestAuthorisation(t *testing.T) {
 		"CreateEntity":          {`{"meta": {"idempotencyKey": "KEY"}, "code": "DE", "name": "n", "country": "DE", "functionalCurrency": "EUR", "bankCode": "1", "accountDigits": 10}`, true, false},
 		"CopyProduct":           {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "fromEntityCode": "MAIN", "toEntityCode": "MAIN"}`, true, false},
 		"ListEntities":          {`{}`, true, true},
+		"ClearSuspenseItem":     {`{"meta": {"idempotencyKey": "KEY"}, "itemId": "` + account + `", "returnToSender": true}`, true, false},
+		"ListSuspenseItems":     {`{}`, true, true},
+		// A rail's: no member of staff.
+		"CreateHold":              {on + `, "amount": "1"}`, false, false},
+		"CaptureHold":             {on + `, "holdId": "` + account + `", "amount": "1", "typeCode": "SIMRAIL_DEBIT"}`, false, false},
+		"ReleaseHold":             {on + `, "holdId": "` + account + `"}`, false, false},
+		"PostInternalTransaction": {`{"meta": {"idempotencyKey": "KEY"}, "typeCode": "SIMRAIL_SETTLE_IN", "assetCode": "EUR", "entityCode": "MAIN", "amount": "1"}`, false, false},
+		"OpenSuspenseItem":        {`{"meta": {"idempotencyKey": "KEY"}, "reason": "SUSPENSE_REASON_UNKNOWN_ACCOUNT", "typeCode": "SIMRAIL_SUSPENSE_UNKNOWN_ACCOUNT", "assetCode": "EUR", "entityCode": "MAIN", "amount": "1", "details": {"endToEndRef": "r"}}`, false, false},
 	}
 	methods := corev1.File_cbs_core_v1_core_proto.Services().ByName("CoreService").Methods()
 	if methods.Len() != len(operations) {
@@ -167,7 +175,7 @@ func TestAuthorisation(t *testing.T) {
 	}
 	got := query[command](e, "SELECT command_type, actor, count(*) FROM command_log GROUP BY 1, 2 ORDER BY 1, 2")
 	want := []command{
-		{"AddAsset", maker, 1}, {"Approve", checker, 2}, {"AssignIdentifier", maker, 1}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
+		{"AddAsset", maker, 1}, {"Approve", checker, 2}, {"AssignIdentifier", maker, 1}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"ClearSuspenseItem", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
 		{"CopyProduct", maker, 1}, {"CreateEntity", maker, 1},
 		{"MoveIdentifier", maker, 1}, {"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
 		{"ResolveIntent", maker, 1}, {"RetireIdentifier", maker, 1}, {"RetryJob", maker, 1}, {"SetAssetStatus", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},

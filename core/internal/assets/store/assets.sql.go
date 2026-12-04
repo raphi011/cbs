@@ -53,6 +53,29 @@ func (q *Queries) Begin(ctx context.Context, arg BeginParams) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const byCode = `-- name: ByCode :one
+SELECT asset_id::uuid FROM assets WHERE code = $1 AND asset_id IS NOT NULL
+`
+
+// An asset the Ledger has, whatever its status.
+func (q *Queries) ByCode(ctx context.Context, code string) (id.ID, error) {
+	row := q.db.QueryRow(ctx, byCode, code)
+	var asset_id id.ID
+	err := row.Scan(&asset_id)
+	return asset_id, err
+}
+
+const code = `-- name: Code :one
+SELECT code FROM assets WHERE asset_id = $1
+`
+
+func (q *Queries) Code(ctx context.Context, assetID *id.ID) (string, error) {
+	row := q.db.QueryRow(ctx, code, assetID)
+	var code string
+	err := row.Scan(&code)
+	return code, err
+}
+
 const create = `-- name: Create :exec
 INSERT INTO assets (tenant_id, code, asset_id, status) VALUES ($1, $2, $3, 'active')
 `

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -18,12 +19,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/raphi011/cbs/gateway/db"
+	"github.com/raphi011/cbs/gateway/internal/adapters/simrail"
+	"github.com/raphi011/cbs/gateway/internal/coreclient"
 	"github.com/raphi011/cbs/gateway/internal/edge"
 	"github.com/raphi011/cbs/gateway/internal/relay"
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/signing"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
@@ -84,6 +88,31 @@ const usage = `usage: gateway <command>
              Secrets come from the environment only:
                GATEWAY_APP_DSN  connection string for gateway_app
 
+  simrail    the simulated rail, for dev and tests: serve a scheme that
+             exists in this process only (cbs.gateway.v1.SimRailService,
+             the tenant in the Cbs-Tenant header, no credential) and turn
+             its messages into commands at Core's listener for services:
+             payments in to an account or to suspense, payments out as
+             hold and capture, returns, settlement. Flags, each with an
+             environment variable as its default:
+               -addr          GATEWAY_SIMRAIL_ADDR    listen address, loopback only (127.0.0.1:8084)
+               -brokers       GATEWAY_BROKERS         Kafka seed brokers, comma-separated (localhost:19092)
+               -core-url      GATEWAY_CORE_URL        Core's listener for services
+               -core-tls-ca   GATEWAY_CORE_TLS_CA     PEM file with the CA of Core's certificate
+               -core-tls-cert GATEWAY_CORE_TLS_CERT   PEM file with the Gateway's certificate
+               -core-tls-key  GATEWAY_CORE_TLS_KEY    PEM file with its key
+               -asset         GATEWAY_SIMRAIL_ASSET   the code of the rail's asset (EUR)
+               -entity        GATEWAY_SIMRAIL_ENTITY  the code of the entity it settles for (MAIN)
+               -group         GATEWAY_SIMRAIL_GROUP   consumer group, one per Gateway database (cbs-simrail)
+               -metadata-interval                     how often the broker is asked for new tenants'
+                                                      topics (10s)
+               -step-retry                            how long a message waits for the one it
+                                                      follows before it looks again (2s)
+             Secrets come from the environment only:
+               GATEWAY_APP_DSN  connection string for gateway_app
+             It needs the relay: Core's events tell it of cleared suspense
+             items and of identifiers that changed.
+
   maintain   apply the migrations of the Gateway's database, as
              GATEWAY_OWNER_DSN.
 
@@ -134,6 +163,8 @@ func run(ctx context.Context, args []string) error {
 		return runWebhooks(ctx, args[1:])
 	case "edge":
 		return runEdge(ctx, args[1:])
+	case "simrail":
+		return runSimrail(ctx, args[1:])
 	case "maintain":
 		dsn, err := env("GATEWAY_OWNER_DSN")
 		if err != nil {
@@ -363,6 +394,59 @@ func runEdge(ctx context.Context, args []string) error {
 		return err
 	}
 	err = edge.Run(ctx, pool, edge.Config{Addr: *addr, Issuer: *issuer, Clock: clock.System{}, AllowPrivate: *allowPrivate})
+	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return errors.Join(err, shutdown(flush))
+}
+
+func runSimrail(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("gateway simrail", flag.ContinueOnError)
+	addr := flags.String("addr", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_ADDR"), "127.0.0.1:8084"), "listen address, loopback only")
+	brokers := flags.String("brokers", cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092"), "Kafka seed brokers, comma-separated")
+	coreURL := flags.String("core-url", os.Getenv("GATEWAY_CORE_URL"), "Core's listener for services")
+	tlsCA := flags.String("core-tls-ca", os.Getenv("GATEWAY_CORE_TLS_CA"), "PEM file with the CA of Core's certificate")
+	tlsCert := flags.String("core-tls-cert", os.Getenv("GATEWAY_CORE_TLS_CERT"), "PEM file with the Gateway's certificate")
+	tlsKey := flags.String("core-tls-key", os.Getenv("GATEWAY_CORE_TLS_KEY"), "PEM file with its key")
+	asset := flags.String("asset", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_ASSET"), "EUR"), "the code of the rail's asset")
+	entity := flags.String("entity", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_ENTITY"), "MAIN"), "the code of the entity it settles for")
+	group := flags.String("group", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_GROUP"), simrail.DefaultGroup), "consumer group, one per Gateway database")
+	metadataInterval := flags.Duration("metadata-interval", simrail.DefaultMetadataInterval, "how often the broker is asked for new topics")
+	stepRetry := flags.Duration("step-retry", simrail.DefaultStepRetry, "how long a message waits for the one it follows before it looks again")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("simrail: unexpected argument %q", flags.Arg(0))
+	}
+	files, err := mtls.Optional(*tlsCA, *tlsCert, *tlsKey)
+	if err != nil {
+		return err
+	}
+	if *coreURL == "" || files == nil || *metadataInterval <= 0 || *stepRetry <= 0 {
+		return errors.New("simrail: -core-url and the three -core-tls files are required, and the intervals greater than 0")
+	}
+	tlsConfig, err := files.Client()
+	if err != nil {
+		return err
+	}
+	dsn, err := env("GATEWAY_APP_DSN")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	shutdown, err := telemetry.Setup(ctx, "gateway", os.Stderr)
+	if err != nil {
+		return err
+	}
+	core := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true}}
+	err = simrail.Run(ctx, pool, simrail.Config{
+		Addr: *addr, Brokers: strings.Split(*brokers, ","), Group: *group, Core: coreclient.New(core, *coreURL),
+		Asset: *asset, Entity: *entity, Clock: clock.System{}, StepRetry: *stepRetry, MetadataInterval: *metadataInterval,
+	})
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return errors.Join(err, shutdown(flush))
