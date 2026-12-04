@@ -284,7 +284,7 @@ A test that moves money asserts the full posting set, not only balances (ch. 9).
 
 **Packages.** `gateway/internal/`: `relay`, `edge`, `webhooks`, `identcache`, `adapters/simrail`. `core/internal/`: `identifiers`, `suspense`.
 
-**Tables.** `cbs_core`: `identifiers`, `identifier_history`, `number_ranges`, `suspense_items`, `hook_policies`, `hook_decisions`. `cbs_gateway`: `webhook_endpoints`, `webhook_deliveries`, `credentials`, `simrail_payments`, River's tables.
+**Tables.** `cbs_core`: `identifiers`, `identifier_history`, `number_ranges`, `assets`, `entities`, `suspense_items`, `hook_policies`, `hook_decisions`. `cbs_gateway`: `webhook_endpoints`, `webhook_deliveries`, `credentials`, `simrail_payments`, River's tables.
 
 **Multi-entity chunk** (section 1.3). Before suspense and the simulated rail, whose internal accounts are per entity.
 
