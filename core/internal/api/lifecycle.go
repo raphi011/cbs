@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"connectrpc.com/connect"
@@ -89,8 +91,10 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 		}
 		// The Ledger opens no account in a delisted asset, and has no
 		// rejection to say so.
-		if delisted, err := assets.IsDelisted(ctx, tx, product.AssetID); err != nil || delisted {
-			return a, "asset_delisted", err
+		if delisted, err := assets.IsDelisted(ctx, tx, product.AssetID); err != nil {
+			return a, "", err
+		} else if delisted {
+			return a, "asset_delisted", nil
 		}
 		return a, "", nil
 	}
@@ -512,11 +516,19 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 		if err := identifiers.Set(ctx, tx, s.change(tenantID, from), now.Type, now.Value, now.AccountID, now.Status); err != nil {
 			return p, err
 		}
-		err = s.assigned(ctx, tx, tenantID, a.AccountID, now, was.AccountID, from)
-		if err == nil && was.Status == identifiers.Active {
-			err = s.assigned(ctx, tx, tenantID, *was.AccountID, now, was.AccountID, from)
+		streams := []id.ID{a.AccountID}
+		if was.Status == identifiers.Active {
+			// In the order of their ids: two moves that cross take the
+			// sequences of the two streams in the same order.
+			streams = append(streams, *was.AccountID)
+			slices.SortFunc(streams, func(x, y id.ID) int { return bytes.Compare(x[:], y[:]) })
 		}
-		return p, err
+		for _, stream := range streams {
+			if err := s.assigned(ctx, tx, tenantID, stream, now, was.AccountID, from); err != nil {
+				return p, err
+			}
+		}
+		return p, nil
 	}
 	return p, fmt.Errorf("pending command %T cannot be executed", cmd.GetCommand())
 }

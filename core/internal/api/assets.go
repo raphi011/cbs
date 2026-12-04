@@ -26,7 +26,8 @@ func enumText(prefix string, v fmt.Stringer) string {
 	return strings.ToLower(strings.TrimPrefix(v.String(), prefix))
 }
 
-// The asset enums of Core's contract have the numbers of the Ledger's.
+// The asset enums of Core's contract have the numbers of the Ledger's
+// (TestAssetEnums), so a value is cast.
 
 func (s *Service) AddAsset(ctx context.Context, req *connect.Request[corev1.AddAssetRequest]) (*connect.Response[corev1.AddAssetResponse], error) {
 	m := req.Msg
@@ -137,8 +138,10 @@ func applySetAssetStatus(ctx context.Context, s *Service, tx pgx.Tx, in intents.
 		return nil, "", fmt.Errorf("intent %s: %w", in.IntentID, err)
 	}
 	a, found, err := assets.Lock(ctx, tx, assetID)
-	if err != nil || !found {
-		return nil, "", fmt.Errorf("intent %s: asset %s: found %t: %w", in.IntentID, assetID, found, err)
+	if err != nil {
+		return nil, "", fmt.Errorf("intent %s: asset %s: %w", in.IntentID, assetID, err)
+	} else if !found {
+		return nil, "", fmt.Errorf("intent %s: asset %s is not known to Core", in.IntentID, assetID)
 	}
 	status := enumText("ASSET_STATUS_", sent.GetStatus())
 	if err := assets.SetStatus(ctx, tx, assetID, status); err != nil {

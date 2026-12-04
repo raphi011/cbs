@@ -4,7 +4,7 @@ services:
     image: postgres:18
     # The image's pg_hba.conf has no host entry for the "replication" keyword,
     # so no role can open a physical replication connection from outside.
-    command: ["postgres", "-c", "wal_level=logical", "-c", "max_connections=300"]
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_connections=600"]
     environment:
       POSTGRES_PASSWORD: postgres
     ports:
