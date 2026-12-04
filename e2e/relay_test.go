@@ -475,8 +475,19 @@ func TestRelay(t *testing.T) {
 					t.Fatalf("%s, key %s: envelope %v", topic, key, ev)
 				}
 				if stored, ok := outbox[ev.EventId]; ok {
-					// Core's events are published as Core wrote them.
-					if !bytes.Equal(stored, p.raw[ev.EventId]) || key != ev.AggregateId {
+					// Core's events are published as Core wrote them; the
+					// value of an identifier is on the restricted topic only.
+					same := bytes.Equal(stored, p.raw[ev.EventId])
+					if assigned := ev.GetAccountIdentifierAssigned(); assigned != nil && topic == public {
+						var full eventsv1.Event
+						if err := proto.Unmarshal(stored, &full); err != nil {
+							t.Fatal(err)
+						}
+						hidden := assigned.Value == "" && full.GetAccountIdentifierAssigned().GetValue() != ""
+						full.GetAccountIdentifierAssigned().Value = ""
+						same = hidden && proto.Equal(ev, &full)
+					}
+					if !same || key != ev.AggregateId {
 						t.Errorf("%s: event %s of Core differs from its outbox row, or has the key %s", topic, ev.EventId, key)
 					}
 					continue

@@ -17,6 +17,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/fees"
+	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/parties"
 	"github.com/raphi011/cbs/core/internal/postingrules"
@@ -153,11 +154,15 @@ func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.Ge
 	accountID, _ := id.Parse(req.Msg.GetAccountId())
 	var roles []parties.Role
 	var charges []fees.Charge
+	var named []identifiers.Identifier
 	a, productCode, err := s.account(ctx, "GetAccount", req.Msg.GetAccountId(), func(tx pgx.Tx) (err error) {
 		if roles, err = parties.Roles(ctx, tx, accountID); err != nil {
 			return err
 		}
-		charges, err = fees.List(ctx, tx, accountID)
+		if charges, err = fees.List(ctx, tx, accountID); err != nil {
+			return err
+		}
+		named, err = identifiers.List(ctx, tx, accountID)
 		return err
 	})
 	if err != nil {
@@ -182,6 +187,9 @@ func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.Ge
 	}
 	for _, c := range charges {
 		account.Fees = append(account.Fees, toFee(c))
+	}
+	for _, i := range named {
+		account.Identifiers = append(account.Identifiers, toIdentifier(i))
 	}
 	return connect.NewResponse(&corev1.GetAccountResponse{Account: account}), nil
 }

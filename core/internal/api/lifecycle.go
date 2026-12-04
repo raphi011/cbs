@@ -17,8 +17,10 @@ import (
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/approvals"
+	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/outbox"
 	"github.com/raphi011/cbs/core/internal/parties"
@@ -67,6 +69,8 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 		return "SetPartyRole", c.SetPartyRole.GetAccountId()
 	case *corev1.PendingCommand_CloseAccount:
 		return "CloseAccount", c.CloseAccount.GetAccountId()
+	case *corev1.PendingCommand_MoveIdentifier:
+		return "MoveIdentifier", c.MoveIdentifier.GetToAccountId()
 	}
 	return "", ""
 }
@@ -77,11 +81,18 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool) (a accounts.Account, rejection string, err error) {
 	commandType, accountText := describe(cmd)
 	if commandType == "OpenAccount" {
-		_, err := products.Latest(ctx, tx, cmd.GetOpenAccount().GetProductCode())
+		product, err := products.Latest(ctx, tx, cmd.GetOpenAccount().GetProductCode())
 		if errors.Is(err, products.ErrNotFound) {
 			return a, "product_not_found", nil
+		} else if err != nil {
+			return a, "", err
 		}
-		return a, "", err
+		// The Ledger opens no account in a delisted asset, and has no
+		// rejection to say so.
+		if delisted, err := assets.IsDelisted(ctx, tx, product.AssetID); err != nil || delisted {
+			return a, "asset_delisted", err
+		}
+		return a, "", nil
 	}
 	accountID, err := id.Parse(accountText)
 	if err != nil {
@@ -105,6 +116,10 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 		}
 	case "CloseAccount":
 		if a.Status != accounts.StatusActive && a.Status != accounts.StatusPending {
+			return a, "account_not_active", nil
+		}
+	case "MoveIdentifier":
+		if a.Status != accounts.StatusActive {
 			return a, "account_not_active", nil
 		}
 	default:
@@ -133,6 +148,23 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 			return a, "last_owner", nil
 		}
 	}
+	if c := cmd.GetMoveIdentifier(); c != nil {
+		getIdentifier := identifiers.Get
+		if lock {
+			getIdentifier = identifiers.Lock // after the account's row
+		}
+		i, err := getIdentifier(ctx, tx, c.GetType(), c.GetValue())
+		switch {
+		case errors.Is(err, identifiers.ErrNotFound):
+			return a, "identifier_not_found", nil
+		case err != nil:
+			return a, "", err
+		case i.AccountID == nil:
+			return a, "identifier_not_assigned", nil
+		case *i.AccountID == a.AccountID:
+			return a, "same_account", nil
+		}
+	}
 	return a, "", nil
 }
 
@@ -146,6 +178,9 @@ func (s *Service) request(
 	return s.run(ctx, req.Header(), meta, commandType, hash, resp,
 		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
 			_, rejection, err := check(ctx, tx, cmd, false)
+			if err == nil && rejection == "" && cmd.GetOpenAccount() != nil {
+				rejection, err = s.reserve(ctx, tx, tenantID, cmd, origin(ctx, req.Header(), meta))
+			}
 			if err != nil || rejection != "" {
 				answer(rejection, "")
 				return prepared{accountID: accountID, rejection: rejection}, err
@@ -173,9 +208,11 @@ func (s *Service) OpenAccount(ctx context.Context, req *connect.Request[corev1.O
 		return nil, err
 	}
 	resp := &corev1.OpenAccountResponse{}
-	err := s.request(ctx, req, m.GetMeta(), commandlog.Hash("OpenAccount", m.GetProductCode(), m.GetPartyId()), resp, nil,
-		&corev1.PendingCommand{Command: &corev1.PendingCommand_OpenAccount{OpenAccount: m}},
-		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	pending := &corev1.PendingCommand{Command: &corev1.PendingCommand_OpenAccount{OpenAccount: m}}
+	err := s.request(ctx, req, m.GetMeta(), commandlog.Hash("OpenAccount", m.GetProductCode(), m.GetPartyId()), resp, nil, pending,
+		func(rejection, approvalID string) {
+			resp.RejectionReason, resp.ApprovalId, resp.Iban = rejection, approvalID, pending.GetReservedIban()
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +362,11 @@ func (s *Service) Approve(ctx context.Context, req *connect.Request[corev1.Appro
 			if err := proto.Unmarshal(a.Request, &cmd); err != nil {
 				return prepared{}, err
 			}
-			p, err := s.execute(ctx, tx, tenantID, &cmd, ledgerMeta, origin(ctx, req.Header(), m.GetMeta()))
+			from := origin(ctx, req.Header(), m.GetMeta())
+			p, err := s.execute(ctx, tx, tenantID, &cmd, ledgerMeta, from)
+			if err == nil && p.rejection != "" {
+				err = s.release(ctx, tx, tenantID, &cmd, from)
+			}
 			// For a command that ends here. Otherwise the answer of the
 			// Ledger makes the response.
 			resp.RejectionReason = p.rejection
@@ -348,9 +389,15 @@ func (s *Service) Reject(ctx context.Context, req *connect.Request[corev1.Reject
 	}
 	resp := &corev1.RejectResponse{}
 	err = s.run(ctx, req.Header(), m.GetMeta(), "Reject", commandlog.Hash("Reject", approvalID.String()), resp,
-		func(tx pgx.Tx, _ id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
+		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
 			a, rejection, err := s.decide(ctx, tx, approvalID, approvals.Rejected, m.GetMeta().GetIdempotencyKey())
 			resp.RejectionReason = rejection
+			if err == nil && rejection == "" {
+				var cmd corev1.PendingCommand
+				if err = proto.Unmarshal(a.Request, &cmd); err == nil {
+					err = s.release(ctx, tx, tenantID, &cmd, origin(ctx, req.Header(), m.GetMeta()))
+				}
+			}
 			return prepared{accountID: a.AccountID, rejection: rejection}, err
 		})
 	if err != nil {
@@ -379,8 +426,21 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 		if err != nil {
 			return p, err
 		}
+		iban := cmd.GetReservedIban()
+		if iban == "" { // an approval from before the registry
+			iban, err = identifiers.Issue(ctx, tx, s.change(tenantID, from), product.EntityID, nil, identifiers.Reserved)
+			if errors.Is(err, identifiers.ErrNoNumber) {
+				p.rejection = "number_range_unavailable"
+				return p, nil
+			} else if err != nil {
+				return p, err
+			}
+		}
 		accountID := id.New(s.clock)
 		if err := accounts.Begin(ctx, tx, tenantID, accountID, product.ProductID, product.Version, actor, key, s.clock.Now()); err != nil {
+			return p, err
+		}
+		if err := identifiers.Set(ctx, tx, s.change(tenantID, from), identifiers.TypeIBAN, iban, &accountID, identifiers.Reserved); err != nil {
 			return p, err
 		}
 		if err := parties.Ensure(ctx, tx, tenantID, c.OpenAccount.GetPartyId()); err != nil {
@@ -440,6 +500,21 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 				AccountId: a.AccountID.String(), PartyId: c.SetPartyRole.GetPartyId(), Role: role,
 			}}
 		})
+	case *corev1.PendingCommand_MoveIdentifier:
+		// Core's own data: no Ledger call, the command ends here.
+		was, err := identifiers.Get(ctx, tx, c.MoveIdentifier.GetType(), c.MoveIdentifier.GetValue()) // check locked it
+		if err != nil {
+			return p, err
+		}
+		now := identifiers.Identifier{Type: was.Type, Value: was.Value, AccountID: &a.AccountID, Status: identifiers.Active}
+		if err := identifiers.Set(ctx, tx, s.change(tenantID, from), now.Type, now.Value, now.AccountID, now.Status); err != nil {
+			return p, err
+		}
+		err = s.assigned(ctx, tx, tenantID, a.AccountID, now, was.AccountID, from)
+		if err == nil && was.Status == identifiers.Active {
+			err = s.assigned(ctx, tx, tenantID, *was.AccountID, now, was.AccountID, from)
+		}
+		return p, err
 	}
 	return p, fmt.Errorf("pending command %T cannot be executed", cmd.GetCommand())
 }
@@ -619,11 +694,22 @@ func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 	return &corev1.ApproveResponse{AccountId: in.AccountID.String()}, "", err
 }
 
-// activated writes the event of an account that became active.
+// activated makes the identifiers of an account that became active
+// active, and writes the events of both.
 func (s *Service) activated(ctx context.Context, tx pgx.Tx, tenantID, accountID id.ID, from outbox.Origin) error {
-	return s.emit(ctx, tx, tenantID, accountID, from, func(e *eventsv1.Event) {
+	named, err := identifiers.Activate(ctx, tx, s.change(tenantID, from), accountID)
+	if err != nil {
+		return err
+	}
+	err = s.emit(ctx, tx, tenantID, accountID, from, func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AccountActivated{AccountActivated: &eventsv1.AccountActivated{AccountId: accountID.String()}}
 	})
+	for _, i := range named {
+		if err == nil {
+			err = s.assigned(ctx, tx, tenantID, accountID, i, nil, from)
+		}
+	}
+	return err
 }
 
 func applyManualAdjustment(_ context.Context, _ *Service, _ pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
@@ -719,6 +805,16 @@ func applyCompleteClosure(ctx context.Context, s *Service, tx pgx.Tx, in intents
 		return &corev1.CompleteClosureResponse{RejectionReason: rejection}, rejection, nil
 	}
 	err := accounts.SetStatus(ctx, tx, in.TenantID, *in.AccountID, accounts.StatusClosed, in.Actor, in.IdempotencyKey, s.clock.Now())
+	if err != nil {
+		return nil, "", err
+	}
+	// Its identifiers go with it, before the account's last event.
+	named, err := identifiers.RetireAll(ctx, tx, s.change(in.TenantID, originOf(in)), *in.AccountID)
+	for _, i := range named {
+		if err == nil {
+			err = s.retired(ctx, tx, in.TenantID, i, originOf(in))
+		}
+	}
 	if err != nil {
 		return nil, "", err
 	}

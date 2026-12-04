@@ -65,30 +65,38 @@ func TestAuthorisation(t *testing.T) {
 		pending[i] = call(t, e.c.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: e.meta(), AccountId: account, Limit: "7"}).ApprovalId
 	}
 	on := `{"meta": {"idempotencyKey": "KEY"}, "accountId": "` + account + `"`
+	iban := e.account(account).Identifiers[0].Value
 	operations := map[string]operation{
-		"OpenAccount":          {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "partyId": "p"}`, true, false},
-		"PostTransaction":      {on + `, "typeCode": "DEPOSIT", "amount": "5"}`, true, false},
-		"SetPartyStatus":       {`{"meta": {"idempotencyKey": "KEY"}, "partyId": "p", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
-		"BlockAccount":         {on + `, "debits": true}`, true, false},
-		"UnblockAccount":       {on + `, "debits": true}`, true, false},
-		"SetOverdraftLimit":    {on + `, "limit": "10"}`, true, false},
-		"PostManualAdjustment": {on + `, "direction": "DIRECTION_CREDIT", "amount": "1", "reasonCode": "r", "documentRef": "d"}`, true, false},
-		"SetPartyRole":         {on + `, "partyId": "q", "role": "PARTY_ROLE_SIGNATORY"}`, true, false},
-		"CloseAccount":         {on + `}`, true, false},
-		"CompleteClosure":      {on + `}`, true, false},
-		"ResolveIntent":        {`{"meta": {"idempotencyKey": "KEY"}, "intentId": "` + account + `"}`, true, false},
-		"RetryJob":             {`{"meta": {"idempotencyKey": "KEY"}, "jobId": "1"}`, true, false},
-		"SetCalendarDay":       {`{"meta": {"idempotencyKey": "KEY"}, "calendarId": "` + account + `", "day": "2026-02-02"}`, true, false},
-		"ChargeFee":            {on + `}`, true, false},
-		"Approve":              {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[0] + `"}`, false, true},
-		"Reject":               {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[1] + `"}`, false, true},
-		"GetAccount":           {`{"accountId": "` + account + `"}`, true, true},
-		"GetBalance":           {`{"accountId": "` + account + `"}`, true, true},
-		"ListTransactions":     {`{"accountId": "` + account + `"}`, true, true},
-		"ListApprovals":        {`{}`, true, true},
-		"ListStuckIntents":     {`{}`, true, true},
-		"ListFailedJobs":       {`{}`, true, true},
-		"ListCalendars":        {`{}`, true, true},
+		"OpenAccount":           {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "partyId": "p"}`, true, false},
+		"PostTransaction":       {on + `, "typeCode": "DEPOSIT", "amount": "5"}`, true, false},
+		"SetPartyStatus":        {`{"meta": {"idempotencyKey": "KEY"}, "partyId": "p", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
+		"BlockAccount":          {on + `, "debits": true}`, true, false},
+		"UnblockAccount":        {on + `, "debits": true}`, true, false},
+		"SetOverdraftLimit":     {on + `, "limit": "10"}`, true, false},
+		"PostManualAdjustment":  {on + `, "direction": "DIRECTION_CREDIT", "amount": "1", "reasonCode": "r", "documentRef": "d"}`, true, false},
+		"SetPartyRole":          {on + `, "partyId": "q", "role": "PARTY_ROLE_SIGNATORY"}`, true, false},
+		"CloseAccount":          {on + `}`, true, false},
+		"CompleteClosure":       {on + `}`, true, false},
+		"ResolveIntent":         {`{"meta": {"idempotencyKey": "KEY"}, "intentId": "` + account + `"}`, true, false},
+		"RetryJob":              {`{"meta": {"idempotencyKey": "KEY"}, "jobId": "1"}`, true, false},
+		"SetCalendarDay":        {`{"meta": {"idempotencyKey": "KEY"}, "calendarId": "` + account + `", "day": "2026-02-02"}`, true, false},
+		"ChargeFee":             {on + `}`, true, false},
+		"Approve":               {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[0] + `"}`, false, true},
+		"Reject":                {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[1] + `"}`, false, true},
+		"GetAccount":            {`{"accountId": "` + account + `"}`, true, true},
+		"GetBalance":            {`{"accountId": "` + account + `"}`, true, true},
+		"ListTransactions":      {`{"accountId": "` + account + `"}`, true, true},
+		"ListApprovals":         {`{}`, true, true},
+		"ListStuckIntents":      {`{}`, true, true},
+		"ListFailedJobs":        {`{}`, true, true},
+		"ListCalendars":         {`{}`, true, true},
+		"AssignIdentifier":      {on + `, "type": "iban"}`, true, false},
+		"RetireIdentifier":      {`{"meta": {"idempotencyKey": "KEY"}, "type": "legacy", "value": "x"}`, true, false},
+		"MoveIdentifier":        {`{"meta": {"idempotencyKey": "KEY"}, "type": "legacy", "value": "x", "toAccountId": "` + account + `"}`, true, false},
+		"AddAsset":              {`{"meta": {"idempotencyKey": "KEY"}, "code": "USD", "class": "ASSET_CLASS_FIAT", "scale": 2, "rounding": "ROUNDING_HALF_EVEN", "minUnit": "1", "calendarId": "` + account + `"}`, true, false},
+		"SetAssetStatus":        {`{"meta": {"idempotencyKey": "KEY"}, "assetId": "` + account + `", "status": "ASSET_STATUS_DELISTED"}`, true, false},
+		"ResolveIdentifier":     {`{"type": "iban", "value": "` + iban + `"}`, true, true},
+		"ListIdentifierHistory": {`{"type": "iban", "value": "` + iban + `"}`, true, true},
 	}
 	methods := corev1.File_cbs_core_v1_core_proto.Services().ByName("CoreService").Methods()
 	if methods.Len() != len(operations) {
@@ -155,9 +163,9 @@ func TestAuthorisation(t *testing.T) {
 	}
 	got := query[command](e, "SELECT command_type, actor, count(*) FROM command_log GROUP BY 1, 2 ORDER BY 1, 2")
 	want := []command{
-		{"Approve", checker, 2}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
-		{"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
-		{"ResolveIntent", maker, 1}, {"RetryJob", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
+		{"AddAsset", maker, 1}, {"Approve", checker, 2}, {"AssignIdentifier", maker, 1}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
+		{"MoveIdentifier", maker, 1}, {"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
+		{"ResolveIntent", maker, 1}, {"RetireIdentifier", maker, 1}, {"RetryJob", maker, 1}, {"SetAssetStatus", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("command log: %v, want %v", got, want)

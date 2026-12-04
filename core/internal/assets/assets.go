@@ -1,0 +1,61 @@
+// Package assets is what Core knows of the tenant's assets from its own
+// commands: which codes are taken and the status the Ledger last accepted.
+// The registry itself is the Ledger's.
+package assets
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/raphi011/cbs/core/internal/assets/store"
+	"github.com/raphi011/cbs/platform/id"
+)
+
+const (
+	Active   = "active"
+	Delisted = "delisted"
+)
+
+// Asset is an asset the Ledger has.
+type Asset = store.LockRow
+
+// Begin takes the code for an asset that is being added, and reports
+// whether it was free.
+func Begin(ctx context.Context, db store.DBTX, tenantID id.ID, code string) (bool, error) {
+	n, err := store.New(db).Begin(ctx, store.BeginParams{TenantID: tenantID, Code: code})
+	return n == 1, err
+}
+
+// Added records the Ledger's id of an asset that Begin took the code for.
+func Added(ctx context.Context, db store.DBTX, code string, assetID id.ID) error {
+	return store.New(db).Added(ctx, store.AddedParams{Code: code, AssetID: &assetID})
+}
+
+// Create records an asset the Ledger has already.
+func Create(ctx context.Context, db store.DBTX, tenantID id.ID, code string, assetID id.ID) error {
+	return store.New(db).Create(ctx, store.CreateParams{TenantID: tenantID, Code: code, AssetID: &assetID})
+}
+
+// Lock returns the asset and locks its row until the transaction ends.
+func Lock(ctx context.Context, db store.DBTX, assetID id.ID) (a Asset, found bool, err error) {
+	a, err = store.New(db).Lock(ctx, &assetID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, false, nil
+	}
+	return a, err == nil, err
+}
+
+// IsDelisted reports whether Core knows the asset as delisted.
+func IsDelisted(ctx context.Context, db store.DBTX, assetID id.ID) (bool, error) {
+	status, err := store.New(db).Status(ctx, &assetID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return status == Delisted, err
+}
+
+func SetStatus(ctx context.Context, db store.DBTX, assetID id.ID, status string) error {
+	return store.New(db).SetStatus(ctx, store.SetStatusParams{AssetID: &assetID, Status: status})
+}

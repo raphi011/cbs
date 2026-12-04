@@ -76,6 +76,20 @@ const (
 	CoreServiceSetCalendarDayProcedure = "/cbs.core.v1.CoreService/SetCalendarDay"
 	// CoreServiceChargeFeeProcedure is the fully-qualified name of the CoreService's ChargeFee RPC.
 	CoreServiceChargeFeeProcedure = "/cbs.core.v1.CoreService/ChargeFee"
+	// CoreServiceAssignIdentifierProcedure is the fully-qualified name of the CoreService's
+	// AssignIdentifier RPC.
+	CoreServiceAssignIdentifierProcedure = "/cbs.core.v1.CoreService/AssignIdentifier"
+	// CoreServiceRetireIdentifierProcedure is the fully-qualified name of the CoreService's
+	// RetireIdentifier RPC.
+	CoreServiceRetireIdentifierProcedure = "/cbs.core.v1.CoreService/RetireIdentifier"
+	// CoreServiceMoveIdentifierProcedure is the fully-qualified name of the CoreService's
+	// MoveIdentifier RPC.
+	CoreServiceMoveIdentifierProcedure = "/cbs.core.v1.CoreService/MoveIdentifier"
+	// CoreServiceAddAssetProcedure is the fully-qualified name of the CoreService's AddAsset RPC.
+	CoreServiceAddAssetProcedure = "/cbs.core.v1.CoreService/AddAsset"
+	// CoreServiceSetAssetStatusProcedure is the fully-qualified name of the CoreService's
+	// SetAssetStatus RPC.
+	CoreServiceSetAssetStatusProcedure = "/cbs.core.v1.CoreService/SetAssetStatus"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
 	// CoreServiceGetBalanceProcedure is the fully-qualified name of the CoreService's GetBalance RPC.
@@ -95,6 +109,12 @@ const (
 	// CoreServiceListCalendarsProcedure is the fully-qualified name of the CoreService's ListCalendars
 	// RPC.
 	CoreServiceListCalendarsProcedure = "/cbs.core.v1.CoreService/ListCalendars"
+	// CoreServiceResolveIdentifierProcedure is the fully-qualified name of the CoreService's
+	// ResolveIdentifier RPC.
+	CoreServiceResolveIdentifierProcedure = "/cbs.core.v1.CoreService/ResolveIdentifier"
+	// CoreServiceListIdentifierHistoryProcedure is the fully-qualified name of the CoreService's
+	// ListIdentifierHistory RPC.
+	CoreServiceListIdentifierHistoryProcedure = "/cbs.core.v1.CoreService/ListIdentifierHistory"
 )
 
 // CoreServiceClient is a client for the cbs.core.v1.CoreService service.
@@ -115,6 +135,11 @@ type CoreServiceClient interface {
 	RetryJob(context.Context, *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error)
 	SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error)
 	ChargeFee(context.Context, *connect.Request[v1.ChargeFeeRequest]) (*connect.Response[v1.ChargeFeeResponse], error)
+	AssignIdentifier(context.Context, *connect.Request[v1.AssignIdentifierRequest]) (*connect.Response[v1.AssignIdentifierResponse], error)
+	RetireIdentifier(context.Context, *connect.Request[v1.RetireIdentifierRequest]) (*connect.Response[v1.RetireIdentifierResponse], error)
+	MoveIdentifier(context.Context, *connect.Request[v1.MoveIdentifierRequest]) (*connect.Response[v1.MoveIdentifierResponse], error)
+	AddAsset(context.Context, *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error)
+	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
@@ -122,6 +147,8 @@ type CoreServiceClient interface {
 	ListStuckIntents(context.Context, *connect.Request[v1.ListStuckIntentsRequest]) (*connect.Response[v1.ListStuckIntentsResponse], error)
 	ListFailedJobs(context.Context, *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error)
 	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
+	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
+	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 }
 
 // NewCoreServiceClient constructs a client for the cbs.core.v1.CoreService service. By default, it
@@ -231,6 +258,36 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("ChargeFee")),
 			connect.WithClientOptions(opts...),
 		),
+		assignIdentifier: connect.NewClient[v1.AssignIdentifierRequest, v1.AssignIdentifierResponse](
+			httpClient,
+			baseURL+CoreServiceAssignIdentifierProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("AssignIdentifier")),
+			connect.WithClientOptions(opts...),
+		),
+		retireIdentifier: connect.NewClient[v1.RetireIdentifierRequest, v1.RetireIdentifierResponse](
+			httpClient,
+			baseURL+CoreServiceRetireIdentifierProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("RetireIdentifier")),
+			connect.WithClientOptions(opts...),
+		),
+		moveIdentifier: connect.NewClient[v1.MoveIdentifierRequest, v1.MoveIdentifierResponse](
+			httpClient,
+			baseURL+CoreServiceMoveIdentifierProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("MoveIdentifier")),
+			connect.WithClientOptions(opts...),
+		),
+		addAsset: connect.NewClient[v1.AddAssetRequest, v1.AddAssetResponse](
+			httpClient,
+			baseURL+CoreServiceAddAssetProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("AddAsset")),
+			connect.WithClientOptions(opts...),
+		),
+		setAssetStatus: connect.NewClient[v1.SetAssetStatusRequest, v1.SetAssetStatusResponse](
+			httpClient,
+			baseURL+CoreServiceSetAssetStatusProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("SetAssetStatus")),
+			connect.WithClientOptions(opts...),
+		),
 		getAccount: connect.NewClient[v1.GetAccountRequest, v1.GetAccountResponse](
 			httpClient,
 			baseURL+CoreServiceGetAccountProcedure,
@@ -280,34 +337,55 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		resolveIdentifier: connect.NewClient[v1.ResolveIdentifierRequest, v1.ResolveIdentifierResponse](
+			httpClient,
+			baseURL+CoreServiceResolveIdentifierProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ResolveIdentifier")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listIdentifierHistory: connect.NewClient[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse](
+			httpClient,
+			baseURL+CoreServiceListIdentifierHistoryProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListIdentifierHistory")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // coreServiceClient implements CoreServiceClient.
 type coreServiceClient struct {
-	openAccount          *connect.Client[v1.OpenAccountRequest, v1.OpenAccountResponse]
-	postTransaction      *connect.Client[v1.PostTransactionRequest, v1.PostTransactionResponse]
-	setPartyStatus       *connect.Client[v1.SetPartyStatusRequest, v1.SetPartyStatusResponse]
-	blockAccount         *connect.Client[v1.BlockAccountRequest, v1.BlockAccountResponse]
-	unblockAccount       *connect.Client[v1.UnblockAccountRequest, v1.UnblockAccountResponse]
-	setOverdraftLimit    *connect.Client[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse]
-	postManualAdjustment *connect.Client[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse]
-	setPartyRole         *connect.Client[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse]
-	closeAccount         *connect.Client[v1.CloseAccountRequest, v1.CloseAccountResponse]
-	completeClosure      *connect.Client[v1.CompleteClosureRequest, v1.CompleteClosureResponse]
-	approve              *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
-	reject               *connect.Client[v1.RejectRequest, v1.RejectResponse]
-	resolveIntent        *connect.Client[v1.ResolveIntentRequest, v1.ResolveIntentResponse]
-	retryJob             *connect.Client[v1.RetryJobRequest, v1.RetryJobResponse]
-	setCalendarDay       *connect.Client[v1.SetCalendarDayRequest, v1.SetCalendarDayResponse]
-	chargeFee            *connect.Client[v1.ChargeFeeRequest, v1.ChargeFeeResponse]
-	getAccount           *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
-	getBalance           *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
-	listTransactions     *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
-	listApprovals        *connect.Client[v1.ListApprovalsRequest, v1.ListApprovalsResponse]
-	listStuckIntents     *connect.Client[v1.ListStuckIntentsRequest, v1.ListStuckIntentsResponse]
-	listFailedJobs       *connect.Client[v1.ListFailedJobsRequest, v1.ListFailedJobsResponse]
-	listCalendars        *connect.Client[v1.ListCalendarsRequest, v1.ListCalendarsResponse]
+	openAccount           *connect.Client[v1.OpenAccountRequest, v1.OpenAccountResponse]
+	postTransaction       *connect.Client[v1.PostTransactionRequest, v1.PostTransactionResponse]
+	setPartyStatus        *connect.Client[v1.SetPartyStatusRequest, v1.SetPartyStatusResponse]
+	blockAccount          *connect.Client[v1.BlockAccountRequest, v1.BlockAccountResponse]
+	unblockAccount        *connect.Client[v1.UnblockAccountRequest, v1.UnblockAccountResponse]
+	setOverdraftLimit     *connect.Client[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse]
+	postManualAdjustment  *connect.Client[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse]
+	setPartyRole          *connect.Client[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse]
+	closeAccount          *connect.Client[v1.CloseAccountRequest, v1.CloseAccountResponse]
+	completeClosure       *connect.Client[v1.CompleteClosureRequest, v1.CompleteClosureResponse]
+	approve               *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
+	reject                *connect.Client[v1.RejectRequest, v1.RejectResponse]
+	resolveIntent         *connect.Client[v1.ResolveIntentRequest, v1.ResolveIntentResponse]
+	retryJob              *connect.Client[v1.RetryJobRequest, v1.RetryJobResponse]
+	setCalendarDay        *connect.Client[v1.SetCalendarDayRequest, v1.SetCalendarDayResponse]
+	chargeFee             *connect.Client[v1.ChargeFeeRequest, v1.ChargeFeeResponse]
+	assignIdentifier      *connect.Client[v1.AssignIdentifierRequest, v1.AssignIdentifierResponse]
+	retireIdentifier      *connect.Client[v1.RetireIdentifierRequest, v1.RetireIdentifierResponse]
+	moveIdentifier        *connect.Client[v1.MoveIdentifierRequest, v1.MoveIdentifierResponse]
+	addAsset              *connect.Client[v1.AddAssetRequest, v1.AddAssetResponse]
+	setAssetStatus        *connect.Client[v1.SetAssetStatusRequest, v1.SetAssetStatusResponse]
+	getAccount            *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
+	getBalance            *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
+	listTransactions      *connect.Client[v1.ListTransactionsRequest, v1.ListTransactionsResponse]
+	listApprovals         *connect.Client[v1.ListApprovalsRequest, v1.ListApprovalsResponse]
+	listStuckIntents      *connect.Client[v1.ListStuckIntentsRequest, v1.ListStuckIntentsResponse]
+	listFailedJobs        *connect.Client[v1.ListFailedJobsRequest, v1.ListFailedJobsResponse]
+	listCalendars         *connect.Client[v1.ListCalendarsRequest, v1.ListCalendarsResponse]
+	resolveIdentifier     *connect.Client[v1.ResolveIdentifierRequest, v1.ResolveIdentifierResponse]
+	listIdentifierHistory *connect.Client[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse]
 }
 
 // OpenAccount calls cbs.core.v1.CoreService.OpenAccount.
@@ -390,6 +468,31 @@ func (c *coreServiceClient) ChargeFee(ctx context.Context, req *connect.Request[
 	return c.chargeFee.CallUnary(ctx, req)
 }
 
+// AssignIdentifier calls cbs.core.v1.CoreService.AssignIdentifier.
+func (c *coreServiceClient) AssignIdentifier(ctx context.Context, req *connect.Request[v1.AssignIdentifierRequest]) (*connect.Response[v1.AssignIdentifierResponse], error) {
+	return c.assignIdentifier.CallUnary(ctx, req)
+}
+
+// RetireIdentifier calls cbs.core.v1.CoreService.RetireIdentifier.
+func (c *coreServiceClient) RetireIdentifier(ctx context.Context, req *connect.Request[v1.RetireIdentifierRequest]) (*connect.Response[v1.RetireIdentifierResponse], error) {
+	return c.retireIdentifier.CallUnary(ctx, req)
+}
+
+// MoveIdentifier calls cbs.core.v1.CoreService.MoveIdentifier.
+func (c *coreServiceClient) MoveIdentifier(ctx context.Context, req *connect.Request[v1.MoveIdentifierRequest]) (*connect.Response[v1.MoveIdentifierResponse], error) {
+	return c.moveIdentifier.CallUnary(ctx, req)
+}
+
+// AddAsset calls cbs.core.v1.CoreService.AddAsset.
+func (c *coreServiceClient) AddAsset(ctx context.Context, req *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error) {
+	return c.addAsset.CallUnary(ctx, req)
+}
+
+// SetAssetStatus calls cbs.core.v1.CoreService.SetAssetStatus.
+func (c *coreServiceClient) SetAssetStatus(ctx context.Context, req *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error) {
+	return c.setAssetStatus.CallUnary(ctx, req)
+}
+
 // GetAccount calls cbs.core.v1.CoreService.GetAccount.
 func (c *coreServiceClient) GetAccount(ctx context.Context, req *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return c.getAccount.CallUnary(ctx, req)
@@ -425,6 +528,16 @@ func (c *coreServiceClient) ListCalendars(ctx context.Context, req *connect.Requ
 	return c.listCalendars.CallUnary(ctx, req)
 }
 
+// ResolveIdentifier calls cbs.core.v1.CoreService.ResolveIdentifier.
+func (c *coreServiceClient) ResolveIdentifier(ctx context.Context, req *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error) {
+	return c.resolveIdentifier.CallUnary(ctx, req)
+}
+
+// ListIdentifierHistory calls cbs.core.v1.CoreService.ListIdentifierHistory.
+func (c *coreServiceClient) ListIdentifierHistory(ctx context.Context, req *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error) {
+	return c.listIdentifierHistory.CallUnary(ctx, req)
+}
+
 // CoreServiceHandler is an implementation of the cbs.core.v1.CoreService service.
 type CoreServiceHandler interface {
 	OpenAccount(context.Context, *connect.Request[v1.OpenAccountRequest]) (*connect.Response[v1.OpenAccountResponse], error)
@@ -443,6 +556,11 @@ type CoreServiceHandler interface {
 	RetryJob(context.Context, *connect.Request[v1.RetryJobRequest]) (*connect.Response[v1.RetryJobResponse], error)
 	SetCalendarDay(context.Context, *connect.Request[v1.SetCalendarDayRequest]) (*connect.Response[v1.SetCalendarDayResponse], error)
 	ChargeFee(context.Context, *connect.Request[v1.ChargeFeeRequest]) (*connect.Response[v1.ChargeFeeResponse], error)
+	AssignIdentifier(context.Context, *connect.Request[v1.AssignIdentifierRequest]) (*connect.Response[v1.AssignIdentifierResponse], error)
+	RetireIdentifier(context.Context, *connect.Request[v1.RetireIdentifierRequest]) (*connect.Response[v1.RetireIdentifierResponse], error)
+	MoveIdentifier(context.Context, *connect.Request[v1.MoveIdentifierRequest]) (*connect.Response[v1.MoveIdentifierResponse], error)
+	AddAsset(context.Context, *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error)
+	SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
 	ListTransactions(context.Context, *connect.Request[v1.ListTransactionsRequest]) (*connect.Response[v1.ListTransactionsResponse], error)
@@ -450,6 +568,8 @@ type CoreServiceHandler interface {
 	ListStuckIntents(context.Context, *connect.Request[v1.ListStuckIntentsRequest]) (*connect.Response[v1.ListStuckIntentsResponse], error)
 	ListFailedJobs(context.Context, *connect.Request[v1.ListFailedJobsRequest]) (*connect.Response[v1.ListFailedJobsResponse], error)
 	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
+	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
+	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 }
 
 // NewCoreServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -555,6 +675,36 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("ChargeFee")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceAssignIdentifierHandler := connect.NewUnaryHandler(
+		CoreServiceAssignIdentifierProcedure,
+		svc.AssignIdentifier,
+		connect.WithSchema(coreServiceMethods.ByName("AssignIdentifier")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceRetireIdentifierHandler := connect.NewUnaryHandler(
+		CoreServiceRetireIdentifierProcedure,
+		svc.RetireIdentifier,
+		connect.WithSchema(coreServiceMethods.ByName("RetireIdentifier")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceMoveIdentifierHandler := connect.NewUnaryHandler(
+		CoreServiceMoveIdentifierProcedure,
+		svc.MoveIdentifier,
+		connect.WithSchema(coreServiceMethods.ByName("MoveIdentifier")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceAddAssetHandler := connect.NewUnaryHandler(
+		CoreServiceAddAssetProcedure,
+		svc.AddAsset,
+		connect.WithSchema(coreServiceMethods.ByName("AddAsset")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceSetAssetStatusHandler := connect.NewUnaryHandler(
+		CoreServiceSetAssetStatusProcedure,
+		svc.SetAssetStatus,
+		connect.WithSchema(coreServiceMethods.ByName("SetAssetStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceGetAccountHandler := connect.NewUnaryHandler(
 		CoreServiceGetAccountProcedure,
 		svc.GetAccount,
@@ -604,6 +754,20 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceResolveIdentifierHandler := connect.NewUnaryHandler(
+		CoreServiceResolveIdentifierProcedure,
+		svc.ResolveIdentifier,
+		connect.WithSchema(coreServiceMethods.ByName("ResolveIdentifier")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceListIdentifierHistoryHandler := connect.NewUnaryHandler(
+		CoreServiceListIdentifierHistoryProcedure,
+		svc.ListIdentifierHistory,
+		connect.WithSchema(coreServiceMethods.ByName("ListIdentifierHistory")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/cbs.core.v1.CoreService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CoreServiceOpenAccountProcedure:
@@ -638,6 +802,16 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceSetCalendarDayHandler.ServeHTTP(w, r)
 		case CoreServiceChargeFeeProcedure:
 			coreServiceChargeFeeHandler.ServeHTTP(w, r)
+		case CoreServiceAssignIdentifierProcedure:
+			coreServiceAssignIdentifierHandler.ServeHTTP(w, r)
+		case CoreServiceRetireIdentifierProcedure:
+			coreServiceRetireIdentifierHandler.ServeHTTP(w, r)
+		case CoreServiceMoveIdentifierProcedure:
+			coreServiceMoveIdentifierHandler.ServeHTTP(w, r)
+		case CoreServiceAddAssetProcedure:
+			coreServiceAddAssetHandler.ServeHTTP(w, r)
+		case CoreServiceSetAssetStatusProcedure:
+			coreServiceSetAssetStatusHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
 		case CoreServiceGetBalanceProcedure:
@@ -652,6 +826,10 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceListFailedJobsHandler.ServeHTTP(w, r)
 		case CoreServiceListCalendarsProcedure:
 			coreServiceListCalendarsHandler.ServeHTTP(w, r)
+		case CoreServiceResolveIdentifierProcedure:
+			coreServiceResolveIdentifierHandler.ServeHTTP(w, r)
+		case CoreServiceListIdentifierHistoryProcedure:
+			coreServiceListIdentifierHistoryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -725,6 +903,26 @@ func (UnimplementedCoreServiceHandler) ChargeFee(context.Context, *connect.Reque
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ChargeFee is not implemented"))
 }
 
+func (UnimplementedCoreServiceHandler) AssignIdentifier(context.Context, *connect.Request[v1.AssignIdentifierRequest]) (*connect.Response[v1.AssignIdentifierResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.AssignIdentifier is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) RetireIdentifier(context.Context, *connect.Request[v1.RetireIdentifierRequest]) (*connect.Response[v1.RetireIdentifierResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.RetireIdentifier is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) MoveIdentifier(context.Context, *connect.Request[v1.MoveIdentifierRequest]) (*connect.Response[v1.MoveIdentifierResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.MoveIdentifier is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) AddAsset(context.Context, *connect.Request[v1.AddAssetRequest]) (*connect.Response[v1.AddAssetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.AddAsset is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) SetAssetStatus(context.Context, *connect.Request[v1.SetAssetStatusRequest]) (*connect.Response[v1.SetAssetStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetAssetStatus is not implemented"))
+}
+
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.GetAccount is not implemented"))
 }
@@ -751,4 +949,12 @@ func (UnimplementedCoreServiceHandler) ListFailedJobs(context.Context, *connect.
 
 func (UnimplementedCoreServiceHandler) ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListCalendars is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ResolveIdentifier is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListIdentifierHistory is not implemented"))
 }

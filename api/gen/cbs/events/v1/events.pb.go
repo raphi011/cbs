@@ -46,7 +46,7 @@ type Event struct {
 	SchemaVersion int32  `protobuf:"varint,3,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
 	TenantId      string `protobuf:"bytes,4,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	// What the event is about: an account at Core, an account at the Ledger,
-	// a hold, a calendar, or an intent that names no account. Empty for a
+	// a hold, a calendar, an asset, or an intent that names no account. Empty for a
 	// transaction.rejected that is about no account.
 	AggregateId string `protobuf:"bytes,5,opt,name=aggregate_id,json=aggregateId,proto3" json:"aggregate_id,omitempty"`
 	// Core's events and the hold events count the events of the aggregate
@@ -76,6 +76,10 @@ type Event struct {
 	//	*Event_FeeWaived
 	//	*Event_BusinessDayClosed
 	//	*Event_CommandIntentStuck
+	//	*Event_AccountIdentifierAssigned
+	//	*Event_AccountIdentifierRetired
+	//	*Event_AssetAdded
+	//	*Event_AssetStatusChanged
 	//	*Event_TransactionPosted
 	//	*Event_TransactionReversed
 	//	*Event_TransactionRejected
@@ -312,6 +316,42 @@ func (x *Event) GetCommandIntentStuck() *CommandIntentStuck {
 	return nil
 }
 
+func (x *Event) GetAccountIdentifierAssigned() *AccountIdentifierAssigned {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_AccountIdentifierAssigned); ok {
+			return x.AccountIdentifierAssigned
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetAccountIdentifierRetired() *AccountIdentifierRetired {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_AccountIdentifierRetired); ok {
+			return x.AccountIdentifierRetired
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetAssetAdded() *AssetAdded {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_AssetAdded); ok {
+			return x.AssetAdded
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetAssetStatusChanged() *AssetStatusChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_AssetStatusChanged); ok {
+			return x.AssetStatusChanged
+		}
+	}
+	return nil
+}
+
 func (x *Event) GetTransactionPosted() *TransactionPosted {
 	if x != nil {
 		if x, ok := x.Payload.(*Event_TransactionPosted); ok {
@@ -445,6 +485,22 @@ type Event_CommandIntentStuck struct {
 	CommandIntentStuck *CommandIntentStuck `protobuf:"bytes,31,opt,name=command_intent_stuck,json=commandIntentStuck,proto3,oneof"` // command.intent_stuck
 }
 
+type Event_AccountIdentifierAssigned struct {
+	AccountIdentifierAssigned *AccountIdentifierAssigned `protobuf:"bytes,32,opt,name=account_identifier_assigned,json=accountIdentifierAssigned,proto3,oneof"` // account.identifier_assigned
+}
+
+type Event_AccountIdentifierRetired struct {
+	AccountIdentifierRetired *AccountIdentifierRetired `protobuf:"bytes,33,opt,name=account_identifier_retired,json=accountIdentifierRetired,proto3,oneof"` // account.identifier_retired
+}
+
+type Event_AssetAdded struct {
+	AssetAdded *AssetAdded `protobuf:"bytes,34,opt,name=asset_added,json=assetAdded,proto3,oneof"` // asset.added
+}
+
+type Event_AssetStatusChanged struct {
+	AssetStatusChanged *AssetStatusChanged `protobuf:"bytes,35,opt,name=asset_status_changed,json=assetStatusChanged,proto3,oneof"` // asset.status_changed
+}
+
 type Event_TransactionPosted struct {
 	// The Ledger's events. account_id in them is the ledger account id,
 	// which account.opened gives as ledger_account_id.
@@ -506,6 +562,14 @@ func (*Event_FeeWaived) isEvent_Payload() {}
 func (*Event_BusinessDayClosed) isEvent_Payload() {}
 
 func (*Event_CommandIntentStuck) isEvent_Payload() {}
+
+func (*Event_AccountIdentifierAssigned) isEvent_Payload() {}
+
+func (*Event_AccountIdentifierRetired) isEvent_Payload() {}
+
+func (*Event_AssetAdded) isEvent_Payload() {}
+
+func (*Event_AssetStatusChanged) isEvent_Payload() {}
 
 func (*Event_TransactionPosted) isEvent_Payload() {}
 
@@ -1377,6 +1441,295 @@ func (x *CommandIntentStuck) GetAttempts() int32 {
 	return 0
 }
 
+// An identifier names the account from now on: an account became active
+// with it, an active account was given it, or it was moved to the account.
+// A move is in the stream of both accounts, with the same payload.
+type AccountIdentifierAssigned struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AccountId      string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`                // the account it names now
+	IdentifierType string                 `protobuf:"bytes,2,opt,name=identifier_type,json=identifierType,proto3" json:"identifier_type,omitempty"` // iban, legacy
+	// An account number is personal data: on the restricted topic only.
+	Value string `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	// Set by a move: the account it named before, even if it was retired
+	// there.
+	PreviousAccountId string `protobuf:"bytes,4,opt,name=previous_account_id,json=previousAccountId,proto3" json:"previous_account_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *AccountIdentifierAssigned) Reset() {
+	*x = AccountIdentifierAssigned{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountIdentifierAssigned) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountIdentifierAssigned) ProtoMessage() {}
+
+func (x *AccountIdentifierAssigned) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountIdentifierAssigned.ProtoReflect.Descriptor instead.
+func (*AccountIdentifierAssigned) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *AccountIdentifierAssigned) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *AccountIdentifierAssigned) GetIdentifierType() string {
+	if x != nil {
+		return x.IdentifierType
+	}
+	return ""
+}
+
+func (x *AccountIdentifierAssigned) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *AccountIdentifierAssigned) GetPreviousAccountId() string {
+	if x != nil {
+		return x.PreviousAccountId
+	}
+	return ""
+}
+
+// An identifier that named the account does so no more: the account was
+// closed, or staff retired it. It is not issued again.
+type AccountIdentifierRetired struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AccountId      string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	IdentifierType string                 `protobuf:"bytes,2,opt,name=identifier_type,json=identifierType,proto3" json:"identifier_type,omitempty"`
+	Value          string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"` // on the restricted topic only
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AccountIdentifierRetired) Reset() {
+	*x = AccountIdentifierRetired{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountIdentifierRetired) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountIdentifierRetired) ProtoMessage() {}
+
+func (x *AccountIdentifierRetired) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountIdentifierRetired.ProtoReflect.Descriptor instead.
+func (*AccountIdentifierRetired) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AccountIdentifierRetired) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *AccountIdentifierRetired) GetIdentifierType() string {
+	if x != nil {
+		return x.IdentifierType
+	}
+	return ""
+}
+
+func (x *AccountIdentifierRetired) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+// The tenant's registry at the Ledger has a new asset. It is active.
+type AssetAdded struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AssetId       string                 `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Class         string                 `protobuf:"bytes,3,opt,name=class,proto3" json:"class,omitempty"`       // fiat, crypto, security, points
+	Scale         int32                  `protobuf:"varint,4,opt,name=scale,proto3" json:"scale,omitempty"`      // decimal places of the smallest unit
+	Rounding      string                 `protobuf:"bytes,5,opt,name=rounding,proto3" json:"rounding,omitempty"` // half_even, half_up, down, up
+	MinUnit       string                 `protobuf:"bytes,6,opt,name=min_unit,json=minUnit,proto3" json:"min_unit,omitempty"`
+	CalendarId    string                 `protobuf:"bytes,7,opt,name=calendar_id,json=calendarId,proto3" json:"calendar_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssetAdded) Reset() {
+	*x = AssetAdded{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssetAdded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssetAdded) ProtoMessage() {}
+
+func (x *AssetAdded) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssetAdded.ProtoReflect.Descriptor instead.
+func (*AssetAdded) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *AssetAdded) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *AssetAdded) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *AssetAdded) GetClass() string {
+	if x != nil {
+		return x.Class
+	}
+	return ""
+}
+
+func (x *AssetAdded) GetScale() int32 {
+	if x != nil {
+		return x.Scale
+	}
+	return 0
+}
+
+func (x *AssetAdded) GetRounding() string {
+	if x != nil {
+		return x.Rounding
+	}
+	return ""
+}
+
+func (x *AssetAdded) GetMinUnit() string {
+	if x != nil {
+		return x.MinUnit
+	}
+	return ""
+}
+
+func (x *AssetAdded) GetCalendarId() string {
+	if x != nil {
+		return x.CalendarId
+	}
+	return ""
+}
+
+type AssetStatusChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AssetId       string                 `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"` // active, delisted
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssetStatusChanged) Reset() {
+	*x = AssetStatusChanged{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssetStatusChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssetStatusChanged) ProtoMessage() {}
+
+func (x *AssetStatusChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssetStatusChanged.ProtoReflect.Descriptor instead.
+func (*AssetStatusChanged) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *AssetStatusChanged) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *AssetStatusChanged) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *AssetStatusChanged) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
 // A transaction was booked. There is one event per account it posts to,
 // each with the whole transaction; a consumer of several accounts
 // deduplicates on the transaction id.
@@ -1390,7 +1743,7 @@ type TransactionPosted struct {
 
 func (x *TransactionPosted) Reset() {
 	*x = TransactionPosted{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[14]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1402,7 +1755,7 @@ func (x *TransactionPosted) String() string {
 func (*TransactionPosted) ProtoMessage() {}
 
 func (x *TransactionPosted) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[14]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1415,7 +1768,7 @@ func (x *TransactionPosted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransactionPosted.ProtoReflect.Descriptor instead.
 func (*TransactionPosted) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{14}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TransactionPosted) GetAccountId() string {
@@ -1445,7 +1798,7 @@ type TransactionReversed struct {
 
 func (x *TransactionReversed) Reset() {
 	*x = TransactionReversed{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[15]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1457,7 +1810,7 @@ func (x *TransactionReversed) String() string {
 func (*TransactionReversed) ProtoMessage() {}
 
 func (x *TransactionReversed) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[15]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1470,7 +1823,7 @@ func (x *TransactionReversed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransactionReversed.ProtoReflect.Descriptor instead.
 func (*TransactionReversed) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{15}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TransactionReversed) GetAccountId() string {
@@ -1507,7 +1860,7 @@ type TransactionRejected struct {
 
 func (x *TransactionRejected) Reset() {
 	*x = TransactionRejected{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[16]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1519,7 +1872,7 @@ func (x *TransactionRejected) String() string {
 func (*TransactionRejected) ProtoMessage() {}
 
 func (x *TransactionRejected) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[16]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1532,7 +1885,7 @@ func (x *TransactionRejected) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransactionRejected.ProtoReflect.Descriptor instead.
 func (*TransactionRejected) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{16}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TransactionRejected) GetAccountId() string {
@@ -1569,7 +1922,7 @@ type BalanceChanged struct {
 
 func (x *BalanceChanged) Reset() {
 	*x = BalanceChanged{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[17]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1581,7 +1934,7 @@ func (x *BalanceChanged) String() string {
 func (*BalanceChanged) ProtoMessage() {}
 
 func (x *BalanceChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[17]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1594,7 +1947,7 @@ func (x *BalanceChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BalanceChanged.ProtoReflect.Descriptor instead.
 func (*BalanceChanged) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{17}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *BalanceChanged) GetAccountId() string {
@@ -1628,7 +1981,7 @@ type HoldCreated struct {
 
 func (x *HoldCreated) Reset() {
 	*x = HoldCreated{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[18]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1640,7 +1993,7 @@ func (x *HoldCreated) String() string {
 func (*HoldCreated) ProtoMessage() {}
 
 func (x *HoldCreated) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[18]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1653,7 +2006,7 @@ func (x *HoldCreated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldCreated.ProtoReflect.Descriptor instead.
 func (*HoldCreated) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{18}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *HoldCreated) GetHold() *Hold {
@@ -1681,7 +2034,7 @@ type HoldAdjusted struct {
 
 func (x *HoldAdjusted) Reset() {
 	*x = HoldAdjusted{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[19]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1693,7 +2046,7 @@ func (x *HoldAdjusted) String() string {
 func (*HoldAdjusted) ProtoMessage() {}
 
 func (x *HoldAdjusted) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[19]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1706,7 +2059,7 @@ func (x *HoldAdjusted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldAdjusted.ProtoReflect.Descriptor instead.
 func (*HoldAdjusted) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{19}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *HoldAdjusted) GetHold() *Hold {
@@ -1736,7 +2089,7 @@ type HoldCaptured struct {
 
 func (x *HoldCaptured) Reset() {
 	*x = HoldCaptured{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[20]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1748,7 +2101,7 @@ func (x *HoldCaptured) String() string {
 func (*HoldCaptured) ProtoMessage() {}
 
 func (x *HoldCaptured) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[20]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1761,7 +2114,7 @@ func (x *HoldCaptured) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldCaptured.ProtoReflect.Descriptor instead.
 func (*HoldCaptured) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{20}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *HoldCaptured) GetHold() *Hold {
@@ -1795,7 +2148,7 @@ type HoldReleased struct {
 
 func (x *HoldReleased) Reset() {
 	*x = HoldReleased{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[21]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1807,7 +2160,7 @@ func (x *HoldReleased) String() string {
 func (*HoldReleased) ProtoMessage() {}
 
 func (x *HoldReleased) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[21]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1820,7 +2173,7 @@ func (x *HoldReleased) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldReleased.ProtoReflect.Descriptor instead.
 func (*HoldReleased) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{21}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *HoldReleased) GetHold() *Hold {
@@ -1847,7 +2200,7 @@ type HoldExpired struct {
 
 func (x *HoldExpired) Reset() {
 	*x = HoldExpired{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[22]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1859,7 +2212,7 @@ func (x *HoldExpired) String() string {
 func (*HoldExpired) ProtoMessage() {}
 
 func (x *HoldExpired) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[22]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1872,7 +2225,7 @@ func (x *HoldExpired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HoldExpired.ProtoReflect.Descriptor instead.
 func (*HoldExpired) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{22}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *HoldExpired) GetHold() *Hold {
@@ -1908,7 +2261,7 @@ type Transaction struct {
 
 func (x *Transaction) Reset() {
 	*x = Transaction{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[23]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1920,7 +2273,7 @@ func (x *Transaction) String() string {
 func (*Transaction) ProtoMessage() {}
 
 func (x *Transaction) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[23]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1933,7 +2286,7 @@ func (x *Transaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Transaction.ProtoReflect.Descriptor instead.
 func (*Transaction) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{23}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Transaction) GetTransactionId() string {
@@ -2016,7 +2369,7 @@ type Posting struct {
 
 func (x *Posting) Reset() {
 	*x = Posting{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[24]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2028,7 +2381,7 @@ func (x *Posting) String() string {
 func (*Posting) ProtoMessage() {}
 
 func (x *Posting) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[24]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2041,7 +2394,7 @@ func (x *Posting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Posting.ProtoReflect.Descriptor instead.
 func (*Posting) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{24}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Posting) GetAccountId() string {
@@ -2124,7 +2477,7 @@ type Balance struct {
 
 func (x *Balance) Reset() {
 	*x = Balance{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[25]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2136,7 +2489,7 @@ func (x *Balance) String() string {
 func (*Balance) ProtoMessage() {}
 
 func (x *Balance) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[25]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2149,7 +2502,7 @@ func (x *Balance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Balance.ProtoReflect.Descriptor instead.
 func (*Balance) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{25}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Balance) GetAccountId() string {
@@ -2220,7 +2573,7 @@ type Hold struct {
 
 func (x *Hold) Reset() {
 	*x = Hold{}
-	mi := &file_cbs_events_v1_events_proto_msgTypes[26]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2232,7 +2585,7 @@ func (x *Hold) String() string {
 func (*Hold) ProtoMessage() {}
 
 func (x *Hold) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_events_v1_events_proto_msgTypes[26]
+	mi := &file_cbs_events_v1_events_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2245,7 +2598,7 @@ func (x *Hold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hold.ProtoReflect.Descriptor instead.
 func (*Hold) Descriptor() ([]byte, []int) {
-	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{26}
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Hold) GetHoldId() string {
@@ -2322,7 +2675,7 @@ var File_cbs_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc7\x0f\n" +
+	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb1\x12\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12%\n" +
@@ -2350,7 +2703,12 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"fee_waived\x18\x1d \x01(\v2\x18.cbs.events.v1.FeeWaivedH\x00R\tfeeWaived\x12R\n" +
 	"\x13business_day_closed\x18\x1e \x01(\v2 .cbs.events.v1.BusinessDayClosedH\x00R\x11businessDayClosed\x12U\n" +
-	"\x14command_intent_stuck\x18\x1f \x01(\v2!.cbs.events.v1.CommandIntentStuckH\x00R\x12commandIntentStuck\x12Q\n" +
+	"\x14command_intent_stuck\x18\x1f \x01(\v2!.cbs.events.v1.CommandIntentStuckH\x00R\x12commandIntentStuck\x12j\n" +
+	"\x1baccount_identifier_assigned\x18  \x01(\v2(.cbs.events.v1.AccountIdentifierAssignedH\x00R\x19accountIdentifierAssigned\x12g\n" +
+	"\x1aaccount_identifier_retired\x18! \x01(\v2'.cbs.events.v1.AccountIdentifierRetiredH\x00R\x18accountIdentifierRetired\x12<\n" +
+	"\vasset_added\x18\" \x01(\v2\x19.cbs.events.v1.AssetAddedH\x00R\n" +
+	"assetAdded\x12U\n" +
+	"\x14asset_status_changed\x18# \x01(\v2!.cbs.events.v1.AssetStatusChangedH\x00R\x12assetStatusChanged\x12Q\n" +
 	"\x12transaction_posted\x18( \x01(\v2 .cbs.events.v1.TransactionPostedH\x00R\x11transactionPosted\x12W\n" +
 	"\x14transaction_reversed\x18) \x01(\v2\".cbs.events.v1.TransactionReversedH\x00R\x13transactionReversed\x12W\n" +
 	"\x14transaction_rejected\x18* \x01(\v2\".cbs.events.v1.TransactionRejectedH\x00R\x13transactionRejected\x12H\n" +
@@ -2432,7 +2790,32 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\fcommand_type\x18\x02 \x01(\tR\vcommandType\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x03 \x01(\tR\taccountId\x12\x1a\n" +
-	"\battempts\x18\x04 \x01(\x05R\battempts\"p\n" +
+	"\battempts\x18\x04 \x01(\x05R\battempts\"\xa9\x01\n" +
+	"\x19AccountIdentifierAssigned\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12'\n" +
+	"\x0fidentifier_type\x18\x02 \x01(\tR\x0eidentifierType\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\x12.\n" +
+	"\x13previous_account_id\x18\x04 \x01(\tR\x11previousAccountId\"x\n" +
+	"\x18AccountIdentifierRetired\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12'\n" +
+	"\x0fidentifier_type\x18\x02 \x01(\tR\x0eidentifierType\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\"\xbf\x01\n" +
+	"\n" +
+	"AssetAdded\x12\x19\n" +
+	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x14\n" +
+	"\x05class\x18\x03 \x01(\tR\x05class\x12\x14\n" +
+	"\x05scale\x18\x04 \x01(\x05R\x05scale\x12\x1a\n" +
+	"\brounding\x18\x05 \x01(\tR\brounding\x12\x19\n" +
+	"\bmin_unit\x18\x06 \x01(\tR\aminUnit\x12\x1f\n" +
+	"\vcalendar_id\x18\a \x01(\tR\n" +
+	"calendarId\"[\n" +
+	"\x12AssetStatusChanged\x12\x19\n" +
+	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\"p\n" +
 	"\x11TransactionPosted\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12<\n" +
@@ -2534,41 +2917,45 @@ func file_cbs_events_v1_events_proto_rawDescGZIP() []byte {
 	return file_cbs_events_v1_events_proto_rawDescData
 }
 
-var file_cbs_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_cbs_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_cbs_events_v1_events_proto_goTypes = []any{
-	(*Event)(nil),                   // 0: cbs.events.v1.Event
-	(*AccountOpened)(nil),           // 1: cbs.events.v1.AccountOpened
-	(*AccountActivated)(nil),        // 2: cbs.events.v1.AccountActivated
-	(*AccountBlocked)(nil),          // 3: cbs.events.v1.AccountBlocked
-	(*AccountUnblocked)(nil),        // 4: cbs.events.v1.AccountUnblocked
-	(*AccountClosureStarted)(nil),   // 5: cbs.events.v1.AccountClosureStarted
-	(*AccountClosed)(nil),           // 6: cbs.events.v1.AccountClosed
-	(*AccountPartyRoleChanged)(nil), // 7: cbs.events.v1.AccountPartyRoleChanged
-	(*LimitChanged)(nil),            // 8: cbs.events.v1.LimitChanged
-	(*FeeCharged)(nil),              // 9: cbs.events.v1.FeeCharged
-	(*FeeWaived)(nil),               // 10: cbs.events.v1.FeeWaived
-	(*FeeState)(nil),                // 11: cbs.events.v1.FeeState
-	(*BusinessDayClosed)(nil),       // 12: cbs.events.v1.BusinessDayClosed
-	(*CommandIntentStuck)(nil),      // 13: cbs.events.v1.CommandIntentStuck
-	(*TransactionPosted)(nil),       // 14: cbs.events.v1.TransactionPosted
-	(*TransactionReversed)(nil),     // 15: cbs.events.v1.TransactionReversed
-	(*TransactionRejected)(nil),     // 16: cbs.events.v1.TransactionRejected
-	(*BalanceChanged)(nil),          // 17: cbs.events.v1.BalanceChanged
-	(*HoldCreated)(nil),             // 18: cbs.events.v1.HoldCreated
-	(*HoldAdjusted)(nil),            // 19: cbs.events.v1.HoldAdjusted
-	(*HoldCaptured)(nil),            // 20: cbs.events.v1.HoldCaptured
-	(*HoldReleased)(nil),            // 21: cbs.events.v1.HoldReleased
-	(*HoldExpired)(nil),             // 22: cbs.events.v1.HoldExpired
-	(*Transaction)(nil),             // 23: cbs.events.v1.Transaction
-	(*Posting)(nil),                 // 24: cbs.events.v1.Posting
-	(*Balance)(nil),                 // 25: cbs.events.v1.Balance
-	(*Hold)(nil),                    // 26: cbs.events.v1.Hold
-	nil,                             // 27: cbs.events.v1.Transaction.MetadataEntry
-	nil,                             // 28: cbs.events.v1.Transaction.PersonalMetadataEntry
-	(*timestamppb.Timestamp)(nil),   // 29: google.protobuf.Timestamp
+	(*Event)(nil),                     // 0: cbs.events.v1.Event
+	(*AccountOpened)(nil),             // 1: cbs.events.v1.AccountOpened
+	(*AccountActivated)(nil),          // 2: cbs.events.v1.AccountActivated
+	(*AccountBlocked)(nil),            // 3: cbs.events.v1.AccountBlocked
+	(*AccountUnblocked)(nil),          // 4: cbs.events.v1.AccountUnblocked
+	(*AccountClosureStarted)(nil),     // 5: cbs.events.v1.AccountClosureStarted
+	(*AccountClosed)(nil),             // 6: cbs.events.v1.AccountClosed
+	(*AccountPartyRoleChanged)(nil),   // 7: cbs.events.v1.AccountPartyRoleChanged
+	(*LimitChanged)(nil),              // 8: cbs.events.v1.LimitChanged
+	(*FeeCharged)(nil),                // 9: cbs.events.v1.FeeCharged
+	(*FeeWaived)(nil),                 // 10: cbs.events.v1.FeeWaived
+	(*FeeState)(nil),                  // 11: cbs.events.v1.FeeState
+	(*BusinessDayClosed)(nil),         // 12: cbs.events.v1.BusinessDayClosed
+	(*CommandIntentStuck)(nil),        // 13: cbs.events.v1.CommandIntentStuck
+	(*AccountIdentifierAssigned)(nil), // 14: cbs.events.v1.AccountIdentifierAssigned
+	(*AccountIdentifierRetired)(nil),  // 15: cbs.events.v1.AccountIdentifierRetired
+	(*AssetAdded)(nil),                // 16: cbs.events.v1.AssetAdded
+	(*AssetStatusChanged)(nil),        // 17: cbs.events.v1.AssetStatusChanged
+	(*TransactionPosted)(nil),         // 18: cbs.events.v1.TransactionPosted
+	(*TransactionReversed)(nil),       // 19: cbs.events.v1.TransactionReversed
+	(*TransactionRejected)(nil),       // 20: cbs.events.v1.TransactionRejected
+	(*BalanceChanged)(nil),            // 21: cbs.events.v1.BalanceChanged
+	(*HoldCreated)(nil),               // 22: cbs.events.v1.HoldCreated
+	(*HoldAdjusted)(nil),              // 23: cbs.events.v1.HoldAdjusted
+	(*HoldCaptured)(nil),              // 24: cbs.events.v1.HoldCaptured
+	(*HoldReleased)(nil),              // 25: cbs.events.v1.HoldReleased
+	(*HoldExpired)(nil),               // 26: cbs.events.v1.HoldExpired
+	(*Transaction)(nil),               // 27: cbs.events.v1.Transaction
+	(*Posting)(nil),                   // 28: cbs.events.v1.Posting
+	(*Balance)(nil),                   // 29: cbs.events.v1.Balance
+	(*Hold)(nil),                      // 30: cbs.events.v1.Hold
+	nil,                               // 31: cbs.events.v1.Transaction.MetadataEntry
+	nil,                               // 32: cbs.events.v1.Transaction.PersonalMetadataEntry
+	(*timestamppb.Timestamp)(nil),     // 33: google.protobuf.Timestamp
 }
 var file_cbs_events_v1_events_proto_depIdxs = []int32{
-	29, // 0: cbs.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	33, // 0: cbs.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
 	1,  // 1: cbs.events.v1.Event.account_opened:type_name -> cbs.events.v1.AccountOpened
 	2,  // 2: cbs.events.v1.Event.account_activated:type_name -> cbs.events.v1.AccountActivated
 	3,  // 3: cbs.events.v1.Event.account_blocked:type_name -> cbs.events.v1.AccountBlocked
@@ -2581,40 +2968,44 @@ var file_cbs_events_v1_events_proto_depIdxs = []int32{
 	10, // 10: cbs.events.v1.Event.fee_waived:type_name -> cbs.events.v1.FeeWaived
 	12, // 11: cbs.events.v1.Event.business_day_closed:type_name -> cbs.events.v1.BusinessDayClosed
 	13, // 12: cbs.events.v1.Event.command_intent_stuck:type_name -> cbs.events.v1.CommandIntentStuck
-	14, // 13: cbs.events.v1.Event.transaction_posted:type_name -> cbs.events.v1.TransactionPosted
-	15, // 14: cbs.events.v1.Event.transaction_reversed:type_name -> cbs.events.v1.TransactionReversed
-	16, // 15: cbs.events.v1.Event.transaction_rejected:type_name -> cbs.events.v1.TransactionRejected
-	17, // 16: cbs.events.v1.Event.balance_changed:type_name -> cbs.events.v1.BalanceChanged
-	18, // 17: cbs.events.v1.Event.hold_created:type_name -> cbs.events.v1.HoldCreated
-	19, // 18: cbs.events.v1.Event.hold_adjusted:type_name -> cbs.events.v1.HoldAdjusted
-	20, // 19: cbs.events.v1.Event.hold_captured:type_name -> cbs.events.v1.HoldCaptured
-	21, // 20: cbs.events.v1.Event.hold_released:type_name -> cbs.events.v1.HoldReleased
-	22, // 21: cbs.events.v1.Event.hold_expired:type_name -> cbs.events.v1.HoldExpired
-	11, // 22: cbs.events.v1.FeeCharged.fee:type_name -> cbs.events.v1.FeeState
-	11, // 23: cbs.events.v1.FeeWaived.fee:type_name -> cbs.events.v1.FeeState
-	23, // 24: cbs.events.v1.TransactionPosted.transaction:type_name -> cbs.events.v1.Transaction
-	25, // 25: cbs.events.v1.BalanceChanged.balance:type_name -> cbs.events.v1.Balance
-	26, // 26: cbs.events.v1.HoldCreated.hold:type_name -> cbs.events.v1.Hold
-	25, // 27: cbs.events.v1.HoldCreated.balance:type_name -> cbs.events.v1.Balance
-	26, // 28: cbs.events.v1.HoldAdjusted.hold:type_name -> cbs.events.v1.Hold
-	25, // 29: cbs.events.v1.HoldAdjusted.balance:type_name -> cbs.events.v1.Balance
-	26, // 30: cbs.events.v1.HoldCaptured.hold:type_name -> cbs.events.v1.Hold
-	25, // 31: cbs.events.v1.HoldCaptured.balance:type_name -> cbs.events.v1.Balance
-	26, // 32: cbs.events.v1.HoldReleased.hold:type_name -> cbs.events.v1.Hold
-	25, // 33: cbs.events.v1.HoldReleased.balance:type_name -> cbs.events.v1.Balance
-	26, // 34: cbs.events.v1.HoldExpired.hold:type_name -> cbs.events.v1.Hold
-	25, // 35: cbs.events.v1.HoldExpired.balance:type_name -> cbs.events.v1.Balance
-	29, // 36: cbs.events.v1.Transaction.booked_at:type_name -> google.protobuf.Timestamp
-	24, // 37: cbs.events.v1.Transaction.postings:type_name -> cbs.events.v1.Posting
-	25, // 38: cbs.events.v1.Transaction.balances:type_name -> cbs.events.v1.Balance
-	27, // 39: cbs.events.v1.Transaction.metadata:type_name -> cbs.events.v1.Transaction.MetadataEntry
-	28, // 40: cbs.events.v1.Transaction.personal_metadata:type_name -> cbs.events.v1.Transaction.PersonalMetadataEntry
-	29, // 41: cbs.events.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
-	42, // [42:42] is the sub-list for method output_type
-	42, // [42:42] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	14, // 13: cbs.events.v1.Event.account_identifier_assigned:type_name -> cbs.events.v1.AccountIdentifierAssigned
+	15, // 14: cbs.events.v1.Event.account_identifier_retired:type_name -> cbs.events.v1.AccountIdentifierRetired
+	16, // 15: cbs.events.v1.Event.asset_added:type_name -> cbs.events.v1.AssetAdded
+	17, // 16: cbs.events.v1.Event.asset_status_changed:type_name -> cbs.events.v1.AssetStatusChanged
+	18, // 17: cbs.events.v1.Event.transaction_posted:type_name -> cbs.events.v1.TransactionPosted
+	19, // 18: cbs.events.v1.Event.transaction_reversed:type_name -> cbs.events.v1.TransactionReversed
+	20, // 19: cbs.events.v1.Event.transaction_rejected:type_name -> cbs.events.v1.TransactionRejected
+	21, // 20: cbs.events.v1.Event.balance_changed:type_name -> cbs.events.v1.BalanceChanged
+	22, // 21: cbs.events.v1.Event.hold_created:type_name -> cbs.events.v1.HoldCreated
+	23, // 22: cbs.events.v1.Event.hold_adjusted:type_name -> cbs.events.v1.HoldAdjusted
+	24, // 23: cbs.events.v1.Event.hold_captured:type_name -> cbs.events.v1.HoldCaptured
+	25, // 24: cbs.events.v1.Event.hold_released:type_name -> cbs.events.v1.HoldReleased
+	26, // 25: cbs.events.v1.Event.hold_expired:type_name -> cbs.events.v1.HoldExpired
+	11, // 26: cbs.events.v1.FeeCharged.fee:type_name -> cbs.events.v1.FeeState
+	11, // 27: cbs.events.v1.FeeWaived.fee:type_name -> cbs.events.v1.FeeState
+	27, // 28: cbs.events.v1.TransactionPosted.transaction:type_name -> cbs.events.v1.Transaction
+	29, // 29: cbs.events.v1.BalanceChanged.balance:type_name -> cbs.events.v1.Balance
+	30, // 30: cbs.events.v1.HoldCreated.hold:type_name -> cbs.events.v1.Hold
+	29, // 31: cbs.events.v1.HoldCreated.balance:type_name -> cbs.events.v1.Balance
+	30, // 32: cbs.events.v1.HoldAdjusted.hold:type_name -> cbs.events.v1.Hold
+	29, // 33: cbs.events.v1.HoldAdjusted.balance:type_name -> cbs.events.v1.Balance
+	30, // 34: cbs.events.v1.HoldCaptured.hold:type_name -> cbs.events.v1.Hold
+	29, // 35: cbs.events.v1.HoldCaptured.balance:type_name -> cbs.events.v1.Balance
+	30, // 36: cbs.events.v1.HoldReleased.hold:type_name -> cbs.events.v1.Hold
+	29, // 37: cbs.events.v1.HoldReleased.balance:type_name -> cbs.events.v1.Balance
+	30, // 38: cbs.events.v1.HoldExpired.hold:type_name -> cbs.events.v1.Hold
+	29, // 39: cbs.events.v1.HoldExpired.balance:type_name -> cbs.events.v1.Balance
+	33, // 40: cbs.events.v1.Transaction.booked_at:type_name -> google.protobuf.Timestamp
+	28, // 41: cbs.events.v1.Transaction.postings:type_name -> cbs.events.v1.Posting
+	29, // 42: cbs.events.v1.Transaction.balances:type_name -> cbs.events.v1.Balance
+	31, // 43: cbs.events.v1.Transaction.metadata:type_name -> cbs.events.v1.Transaction.MetadataEntry
+	32, // 44: cbs.events.v1.Transaction.personal_metadata:type_name -> cbs.events.v1.Transaction.PersonalMetadataEntry
+	33, // 45: cbs.events.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
+	46, // [46:46] is the sub-list for method output_type
+	46, // [46:46] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_cbs_events_v1_events_proto_init() }
@@ -2635,6 +3026,10 @@ func file_cbs_events_v1_events_proto_init() {
 		(*Event_FeeWaived)(nil),
 		(*Event_BusinessDayClosed)(nil),
 		(*Event_CommandIntentStuck)(nil),
+		(*Event_AccountIdentifierAssigned)(nil),
+		(*Event_AccountIdentifierRetired)(nil),
+		(*Event_AssetAdded)(nil),
+		(*Event_AssetStatusChanged)(nil),
 		(*Event_TransactionPosted)(nil),
 		(*Event_TransactionReversed)(nil),
 		(*Event_TransactionRejected)(nil),
@@ -2645,14 +3040,14 @@ func file_cbs_events_v1_events_proto_init() {
 		(*Event_HoldReleased)(nil),
 		(*Event_HoldExpired)(nil),
 	}
-	file_cbs_events_v1_events_proto_msgTypes[26].OneofWrappers = []any{}
+	file_cbs_events_v1_events_proto_msgTypes[30].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_events_v1_events_proto_rawDesc), len(file_cbs_events_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   29,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

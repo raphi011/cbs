@@ -101,16 +101,27 @@ func TestEvents(t *testing.T) {
 			out.Payload = &eventsv1.Event_AccountActivated{AccountActivated: &eventsv1.AccountActivated{AccountId: account}}
 		}
 	}
+	// The account's IBAN names it from the moment it is active.
+	assigned := func(account string) func(*eventsv1.Event) {
+		return func(out *eventsv1.Event) {
+			out.Payload = &eventsv1.Event_AccountIdentifierAssigned{AccountIdentifierAssigned: &eventsv1.AccountIdentifierAssigned{
+				AccountId: account, IdentifierType: "iban", Value: e.account(account).Identifiers[0].Value,
+			}}
+		}
+	}
 	wantPending := []*eventsv1.Event{ev("account.opened", checker, opened(pending, "party-9", "pending"))}
 	e.wantEvents("a pending account", pending, wantPending...)
 	e.verify("party-9")
-	wantPending = append(wantPending, ev("account.activated", maker, activated(pending)))
+	wantPending = append(wantPending, ev("account.activated", maker, activated(pending)), ev("account.identifier_assigned", maker, assigned(pending)))
 	e.verify("party-9") // nothing waits for it any more
 	e.wantEvents("after the verification", pending, wantPending...)
 
 	// An account that is active at once has both events from its approval.
 	account := e.open()
-	want := []*eventsv1.Event{ev("account.opened", checker, opened(account, party, "active")), ev("account.activated", checker, activated(account))}
+	want := []*eventsv1.Event{
+		ev("account.opened", checker, opened(account, party, "active")), ev("account.activated", checker, activated(account)),
+		ev("account.identifier_assigned", checker, assigned(account)),
+	}
 	e.wantEvents("an account of a verified party", account, want...)
 	add := func(what, typ, actor string, set func(*eventsv1.Event)) {
 		t.Helper()
@@ -215,6 +226,12 @@ func TestEvents(t *testing.T) {
 	if got := e.complete(account); got != "" {
 		t.Fatal(got)
 	}
+	// The identifier goes with the account, before the account's last event.
+	want = append(want, ev("account.identifier_retired", maker, func(out *eventsv1.Event) {
+		out.Payload = &eventsv1.Event_AccountIdentifierRetired{AccountIdentifierRetired: &eventsv1.AccountIdentifierRetired{
+			AccountId: account, IdentifierType: "iban", Value: e.account(account).Identifiers[0].Value,
+		}}
+	}))
 	add("the end of the closure", "account.closed", maker, func(out *eventsv1.Event) {
 		out.Payload = &eventsv1.Event_AccountClosed{AccountClosed: &eventsv1.AccountClosed{AccountId: account}}
 	})
@@ -252,10 +269,10 @@ func TestFeeEvents(t *testing.T) {
 	fees := func(account string) []*eventsv1.Event {
 		t.Helper()
 		all := e.events(account)
-		if len(all) < 2 || all[1].Type != "account.activated" {
+		if len(all) < 3 || all[2].Type != "account.identifier_assigned" {
 			t.Fatalf("events of %s: %v", account, all)
 		}
-		return all[2:]
+		return all[3:]
 	}
 	state := func(charged, waived string) *eventsv1.FeeState {
 		return &eventsv1.FeeState{Amount: "274", Charged: charged, Waived: waived, Open: "0", InsufficientFunds: "partial"}
@@ -309,14 +326,14 @@ func TestDeferredFeeEvents(t *testing.T) {
 	e.feeTenant("500", "defer")
 	account := e.open()
 	e.run("2026-02-02")
-	if got := e.events(account); len(e.fees(account)) != 1 || len(got) != 2 {
+	if got := e.events(account); len(e.fees(account)) != 1 || len(got) != 3 {
 		t.Fatalf("a deferred fee: fees %q, events %v", e.fees(account), got)
 	}
 	// Collected when the next month is decided, which is deferred in turn.
 	e.deposit(account, "300")
 	e.run("2026-03-02")
 	got := e.events(account)
-	if len(got) != 3 || got[2].Type != "fee.charged" || got[2].GetFeeCharged().GetPeriod() != "2026-01" || got[2].GetFeeCharged().GetAmount() != "274" || got[2].GetFeeCharged().GetFee().GetOpen() != "0" {
+	if len(got) != 4 || got[3].Type != "fee.charged" || got[3].GetFeeCharged().GetPeriod() != "2026-01" || got[3].GetFeeCharged().GetAmount() != "274" || got[3].GetFeeCharged().GetFee().GetOpen() != "0" {
 		t.Errorf("the deferred fee collected: %v", got)
 	}
 }

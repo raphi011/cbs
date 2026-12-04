@@ -27,7 +27,7 @@ message Event {
   int32 schema_version = 3;
   string tenant_id = 4;
   // What the event is about: an account at Core, an account at the Ledger,
-  // a hold, a calendar, or an intent that names no account. Empty for a
+  // a hold, a calendar, an asset, or an intent that names no account. Empty for a
   // transaction.rejected that is about no account.
   string aggregate_id = 5;
   // Core's events and the hold events count the events of the aggregate
@@ -57,6 +57,10 @@ message Event {
     FeeWaived fee_waived = 29; // fee.waived
     BusinessDayClosed business_day_closed = 30; // business_day.closed
     CommandIntentStuck command_intent_stuck = 31; // command.intent_stuck
+    AccountIdentifierAssigned account_identifier_assigned = 32; // account.identifier_assigned
+    AccountIdentifierRetired account_identifier_retired = 33; // account.identifier_retired
+    AssetAdded asset_added = 34; // asset.added
+    AssetStatusChanged asset_status_changed = 35; // asset.status_changed
 
     // The Ledger's events. account_id in them is the ledger account id,
     // which account.opened gives as ledger_account_id.
@@ -171,6 +175,44 @@ message CommandIntentStuck {
   string command_type = 2;
   string account_id = 3; // empty if the command names none
   int32 attempts = 4;
+}
+
+// An identifier names the account from now on: an account became active
+// with it, an active account was given it, or it was moved to the account.
+// A move is in the stream of both accounts, with the same payload.
+message AccountIdentifierAssigned {
+  string account_id = 1; // the account it names now
+  string identifier_type = 2; // iban, legacy
+  // An account number is personal data: on the restricted topic only.
+  string value = 3;
+  // Set by a move: the account it named before, even if it was retired
+  // there.
+  string previous_account_id = 4;
+}
+
+// An identifier that named the account does so no more: the account was
+// closed, or staff retired it. It is not issued again.
+message AccountIdentifierRetired {
+  string account_id = 1;
+  string identifier_type = 2;
+  string value = 3; // on the restricted topic only
+}
+
+// The tenant's registry at the Ledger has a new asset. It is active.
+message AssetAdded {
+  string asset_id = 1;
+  string code = 2;
+  string class = 3; // fiat, crypto, security, points
+  int32 scale = 4; // decimal places of the smallest unit
+  string rounding = 5; // half_even, half_up, down, up
+  string min_unit = 6;
+  string calendar_id = 7;
+}
+
+message AssetStatusChanged {
+  string asset_id = 1;
+  string code = 2;
+  string status = 3; // active, delisted
 }
 
 // A transaction was booked. There is one event per account it posts to,

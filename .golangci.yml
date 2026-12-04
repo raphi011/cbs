@@ -140,6 +140,18 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/outbox/store
               desc: only core/internal/outbox imports its store
+        core-store-identifiers:
+          files:
+            - "!**/core/internal/identifiers/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/identifiers/store
+              desc: only core/internal/identifiers imports its store
+        core-store-assets:
+          files:
+            - "!**/core/internal/assets/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/assets/store
+              desc: only core/internal/assets imports its store
         gateway-store-webhooks:
           files:
             - "!**/gateway/internal/webhooks/**"

@@ -41,7 +41,7 @@ func TestSecurity(t *testing.T) {
 	router := tenant.Router{Default: app}
 	as := tenant.With(ctx, id.New(clock.System{}))
 	// staff_roles is not append-only: core_app cannot write it at all.
-	for _, table := range []string{"product_versions", "account_state_history", "command_log", "read_audit", "outbox", "staff_roles"} {
+	for _, table := range []string{"product_versions", "account_state_history", "command_log", "read_audit", "outbox", "identifier_history", "staff_roles"} {
 		for _, statement := range []string{"UPDATE " + table + " SET tenant_id = tenant_id", "DELETE FROM " + table, "TRUNCATE " + table} {
 			err := router.InTx(as, func(tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, statement)

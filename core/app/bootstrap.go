@@ -13,8 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/calendar"
+	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
@@ -30,7 +32,7 @@ import (
 // LedgerOperations are the operations of the Ledger that Core calls: what
 // the Ledger's allow-list has to grant Core's certificate.
 var LedgerOperations = []string{
-	"CreateCalendar", "CreateAsset", "CreateEntity", "OpenAccount", "SetAccountConstraints", "CloseAccount",
+	"CreateCalendar", "CreateAsset", "SetAssetStatus", "CreateEntity", "OpenAccount", "SetAccountConstraints", "CloseAccount",
 	"PostTransaction", "GetBalances", "ListPostings", "CloseDay", "ListHolds", "GetCommand",
 }
 
@@ -45,6 +47,9 @@ const (
 	glCash, glDeposits    = "1000", "2000"
 	glAdjustments         = "2990"
 	glFeeIncome           = "4000"
+	// The number range of the entity MAIN: IBANs of a bank code that no
+	// bank has, with an account part of 11 digits.
+	ibanCountry, ibanBankCode, ibanAccountDigits = "AT", "99999", 11
 )
 
 type Bootstrap struct {
@@ -68,9 +73,9 @@ type Bootstrap struct {
 // post to a current account: in the Ledger a calendar at today's date in
 // the calendar's zone, which Core records with its cut-off, the
 // asset EUR, the entity MAIN, a cash clearing account, one for manual
-// adjustments and one for fee income; in Core the tenant, the product with
-// its fee and the posting rules of deposits, withdrawals, adjustments and
-// fees. A tenant
+// adjustments and one for fee income; in Core the tenant, the asset, the
+// entity's number range, the product with its fee and the posting rules of
+// deposits, withdrawals, adjustments and fees. A tenant
 // that has the product is left as it is. A run that stopped half way can be
 // repeated on the same day; later the Ledger refuses the other calendar date.
 func BootstrapTenant(ctx context.Context, b Bootstrap) error {
@@ -180,6 +185,12 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 			return err
 		}
 		terms.CalendarID = &calendarID
+		if err := assets.Create(ctx, tx, b.TenantID, "EUR", assetID); err != nil {
+			return err
+		}
+		if err := identifiers.CreateRange(ctx, tx, b.TenantID, entityID, ibanCountry, ibanBankCode, ibanAccountDigits); err != nil {
+			return err
+		}
 		err := products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, terms, b.Clock.Now())
 		if err != nil {
 			return err

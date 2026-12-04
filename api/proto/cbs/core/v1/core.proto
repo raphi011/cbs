@@ -18,7 +18,8 @@ import "google/protobuf/timestamp.proto";
 // is stored and replayed like any other. A malformed request is an error.
 //
 // Some commands need a checker: OpenAccount, UnblockAccount,
-// SetOverdraftLimit, PostManualAdjustment, SetPartyRole and CloseAccount.
+// SetOverdraftLimit, PostManualAdjustment, SetPartyRole, CloseAccount and
+// MoveIdentifier.
 // Such a command checks the state, records an approval and answers with its
 // id; nothing else changes. Approve, by someone other than its maker,
 // executes it; Reject ends it.
@@ -44,6 +45,11 @@ service CoreService {
   rpc RetryJob(RetryJobRequest) returns (RetryJobResponse);
   rpc SetCalendarDay(SetCalendarDayRequest) returns (SetCalendarDayResponse);
   rpc ChargeFee(ChargeFeeRequest) returns (ChargeFeeResponse);
+  rpc AssignIdentifier(AssignIdentifierRequest) returns (AssignIdentifierResponse);
+  rpc RetireIdentifier(RetireIdentifierRequest) returns (RetireIdentifierResponse);
+  rpc MoveIdentifier(MoveIdentifierRequest) returns (MoveIdentifierResponse);
+  rpc AddAsset(AddAssetRequest) returns (AddAssetResponse);
+  rpc SetAssetStatus(SetAssetStatusRequest) returns (SetAssetStatusResponse);
 
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -64,6 +70,12 @@ service CoreService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc ListCalendars(ListCalendarsRequest) returns (ListCalendarsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ResolveIdentifier(ResolveIdentifierRequest) returns (ResolveIdentifierResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListIdentifierHistory(ListIdentifierHistoryRequest) returns (ListIdentifierHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -99,6 +111,10 @@ enum PartyStatus {
 
 // Needs a checker. Approved, the account is pending until its owner is
 // verified, then active. Approve returns the account's id.
+//
+// The request takes the next IBAN of the number range of the product's
+// entity and answers with it. The IBAN is reserved until the account is
+// active, and retired if the opening is rejected or the account is closed.
 message OpenAccountRequest {
   CommandMeta meta = 1;
   string product_code = 2;
@@ -109,8 +125,9 @@ message OpenAccountResponse {
   reserved 2;
   reserved "account_id";
 
-  string rejection_reason = 1; // product_not_found
+  string rejection_reason = 1; // product_not_found, asset_delisted, number_range_unavailable
   string approval_id = 3;
+  string iban = 4; // the account's, once it is active
 }
 
 // Sets the status the identity check gave a party, known or not. Verifying
@@ -286,7 +303,10 @@ message PendingCommand {
     PostManualAdjustmentRequest post_manual_adjustment = 4;
     SetPartyRoleRequest set_party_role = 5;
     CloseAccountRequest close_account = 6;
+    MoveIdentifierRequest move_identifier = 7;
   }
+  // The IBAN the request of an opening reserved.
+  string reserved_iban = 10;
 }
 
 message Approval {
@@ -345,6 +365,157 @@ message Account {
   bool block_credits = 8;
   repeated AccountParty parties = 9; // by party id
   repeated FeeCharge fees = 10; // oldest month first
+  repeated Identifier identifiers = 11; // by type and value, the retired ones too
+}
+
+// What the outside world names an account by. Type and value are unique in
+// the tenant and point to one account; an account may have many. A value is
+// given out once: a retired identifier is never issued again.
+message Identifier {
+  // iban: issued by Core from the number range of the account's entity,
+  // with the check digits of ISO 7064 mod 97-10, in the electronic format.
+  // legacy: a number from a system before this one, kept as an alias.
+  string type = 1;
+  string value = 2;
+  // reserved: of an account that is not active yet. active. retired: of a
+  // closed account or a rejected opening, or retired by staff.
+  string status = 3;
+  string account_id = 4; // empty: of an opening that waits, or waited, for its checker
+}
+
+// Gives an account a further identifier: another IBAN from the number
+// range, to tell payers apart, or a legacy number. It is active at once,
+// or reserved while the account is pending.
+message AssignIdentifierRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string type = 3; // iban or legacy
+  string value = 4; // legacy: 1 to 64 bytes. iban: empty, Core issues it
+}
+
+message AssignIdentifierResponse {
+  // account_not_found, account_closed, number_range_unavailable (the
+  // account's entity has no range, or it is used up), identifier_exists
+  string rejection_reason = 1;
+  Identifier identifier = 2;
+}
+
+// Retires one identifier of an account that stays open. Retiring a retired
+// one changes nothing.
+message RetireIdentifierRequest {
+  CommandMeta meta = 1;
+  string type = 2;
+  string value = 3;
+}
+
+message RetireIdentifierResponse {
+  // identifier_not_found, identifier_not_assigned (it is reserved for an
+  // opening that waits for its checker)
+  string rejection_reason = 1;
+  Identifier identifier = 2;
+}
+
+// Needs a checker. Points an identifier to another account, which must be
+// active, and makes it active there: also a retired one, such as that of a
+// closed account for its successor. The history keeps what it pointed to.
+message MoveIdentifierRequest {
+  CommandMeta meta = 1;
+  string type = 2;
+  string value = 3;
+  string to_account_id = 4;
+}
+
+message MoveIdentifierResponse {
+  // account_not_found, account_not_active, identifier_not_found,
+  // identifier_not_assigned, same_account
+  string rejection_reason = 1;
+  string approval_id = 2;
+}
+
+// What an inbound payment needs to know of the account an identifier names.
+// An identifier the tenant does not have is not_found.
+message ResolveIdentifierRequest {
+  string type = 1;
+  string value = 2;
+}
+
+message ResolveIdentifierResponse {
+  Identifier identifier = 1;
+  // Of the account, if the identifier has one that is open at the Ledger.
+  string account_status = 2; // pending, active, closing, closed
+  string asset_id = 3; // the one asset the account takes
+  bool block_credits = 4;
+}
+
+// One state of an identifier: what it pointed to from changed_at on.
+message IdentifierChange {
+  int32 seq = 1; // from 1
+  string account_id = 2;
+  string status = 3;
+  string actor = 4;
+  google.protobuf.Timestamp changed_at = 5;
+}
+
+// Every state the identifier had, so that a late return can be traced to
+// the account it named on the day of the payment. not_found without one.
+message ListIdentifierHistoryRequest {
+  string type = 1;
+  string value = 2;
+}
+
+message ListIdentifierHistoryResponse {
+  repeated IdentifierChange changes = 1; // oldest first
+}
+
+enum AssetClass {
+  ASSET_CLASS_UNSPECIFIED = 0;
+  ASSET_CLASS_FIAT = 1;
+  ASSET_CLASS_CRYPTO = 2;
+  ASSET_CLASS_SECURITY = 3;
+  ASSET_CLASS_POINTS = 4;
+}
+
+enum Rounding {
+  ROUNDING_UNSPECIFIED = 0;
+  ROUNDING_HALF_EVEN = 1;
+  ROUNDING_HALF_UP = 2;
+  ROUNDING_DOWN = 3;
+  ROUNDING_UP = 4;
+}
+
+enum AssetStatus {
+  ASSET_STATUS_UNSPECIFIED = 0;
+  ASSET_STATUS_ACTIVE = 1;
+  ASSET_STATUS_DELISTED = 2;
+}
+
+// Adds an asset to the tenant's registry at the Ledger. It is active.
+message AddAssetRequest {
+  CommandMeta meta = 1;
+  string code = 2; // unique in the tenant, 1 to 255 bytes
+  AssetClass class = 3;
+  int32 scale = 4; // decimal places of the smallest unit, 0 to 38
+  Rounding rounding = 5;
+  string min_unit = 6; // smallest transferable amount, greater than 0
+  string calendar_id = 7;
+}
+
+message AddAssetResponse {
+  string rejection_reason = 1; // asset_code_exists, calendar_not_found
+  string asset_id = 2;
+}
+
+// Delists an asset, or makes it active again. No account is opened in a
+// delisted asset; postings to the accounts it has go on. Setting the status
+// it has changes nothing.
+message SetAssetStatusRequest {
+  CommandMeta meta = 1;
+  string asset_id = 2;
+  AssetStatus status = 3;
+}
+
+message SetAssetStatusResponse {
+  string rejection_reason = 1; // asset_not_found
 }
 
 message AccountParty {

@@ -413,7 +413,8 @@ func (r *relay) ensureTopics(ctx context.Context, names ...string) error {
 }
 
 // coreEvents are the rows of Core's outbox: each is an event as Core wrote
-// it, keyed by its aggregate.
+// it, keyed by its aggregate. The value of an account identifier is
+// personal data and on the restricted topic only.
 func coreEvents(_ context.Context, rows []row) ([]message, error) {
 	var out []message
 	for _, r := range rows {
@@ -424,7 +425,21 @@ func coreEvents(_ context.Context, rows []row) ([]message, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, message{tenantID: r.cols["tenant_id"], key: r.cols["aggregate_id"], event: event})
+		m := message{tenantID: r.cols["tenant_id"], key: r.cols["aggregate_id"], event: event}
+		if t := r.cols["event_type"]; t == "account.identifier_assigned" || t == "account.identifier_retired" {
+			var e eventsv1.Event
+			if err := proto.Unmarshal(event, &e); err != nil {
+				return nil, fmt.Errorf("event %s of Core: %w", r.cols["event_id"], err)
+			}
+			if p := e.GetAccountIdentifierAssigned(); p != nil {
+				p.Value = ""
+			}
+			if p := e.GetAccountIdentifierRetired(); p != nil {
+				p.Value = ""
+			}
+			m.event, m.restricted = marshal(&e), event
+		}
+		out = append(out, m)
 	}
 	return out, nil
 }
