@@ -85,8 +85,16 @@ func EnsurePartitions(ctx context.Context, ownerDSN string, from, to time.Time) 
 // is left to look at, and to publish from by hand if a slot is lost.
 const DaysKept = 7
 
-// RelaySlot is the replication slot of the relay that publishes the outbox.
-const RelaySlot = "core_relay"
+// RelaySlotName returns the name of the replication slot of the relay that
+// publishes the outbox of the connection's database: "core_relay_" and the
+// oid of the database, as the relay names it. A slot's name is unique in
+// the server, and the databases of dev and of the tests share one.
+func RelaySlotName(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (name string, err error) {
+	err = db.QueryRow(ctx, "SELECT 'core_relay_' || oid FROM pg_database WHERE datname = current_database()").Scan(&name)
+	return name, err
+}
 
 // ErrNotPublished says that old partitions stay because the relay has not
 // confirmed their events: it has no slot yet, or it is behind.
@@ -108,12 +116,16 @@ func DropPartitions(ctx context.Context, ownerDSN string, before time.Time, wait
 	if err != nil || len(old) == 0 {
 		return nil, err
 	}
+	slot, err := RelaySlotName(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
 	var exists bool
-	if err := owner.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_replication_slots WHERE slot_name = $1 AND database = current_database())", RelaySlot).Scan(&exists); err != nil {
+	if err := owner.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_replication_slots WHERE slot_name = $1)", slot).Scan(&exists); err != nil {
 		return nil, err
 	}
 	if !exists {
-		return nil, fmt.Errorf("%w: no slot %s", ErrNotPublished, RelaySlot)
+		return nil, fmt.Errorf("%w: no slot %s", ErrNotPublished, slot)
 	}
 
 	// Locked first, so that nothing is written to them from here on, and a
@@ -148,7 +160,7 @@ func DropPartitions(ctx context.Context, ownerDSN string, before time.Time, wait
 	}
 	for deadline := time.Now().Add(wait); ; time.Sleep(100 * time.Millisecond) {
 		var confirmed bool
-		err := other.QueryRow(ctx, "SELECT coalesce(confirmed_flush_lsn >= $1::pg_lsn, false) FROM pg_replication_slots WHERE slot_name = $2", mark, RelaySlot).Scan(&confirmed)
+		err := other.QueryRow(ctx, "SELECT coalesce(confirmed_flush_lsn >= $1::pg_lsn, false) FROM pg_replication_slots WHERE slot_name = $2", mark, slot).Scan(&confirmed)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +168,7 @@ func DropPartitions(ctx context.Context, ownerDSN string, before time.Time, wait
 			break
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("%w: slot %s is behind %s", ErrNotPublished, RelaySlot, mark)
+			return nil, fmt.Errorf("%w: slot %s is behind %s", ErrNotPublished, slot, mark)
 		}
 	}
 	for _, name := range old {

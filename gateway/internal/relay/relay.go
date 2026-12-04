@@ -35,6 +35,9 @@ import (
 )
 
 // The slots and publications are the two services' published interfaces.
+// A slot's name is unique in the server, and the databases of dev and of
+// the tests share one, so the name is this prefix, "_" and the oid of the
+// database. Core's db.RelaySlotName builds the same name.
 const (
 	LedgerSlot, LedgerPublication = "ledger_relay", "ledger_events"
 	CoreSlot, CorePublication     = "core_relay", "core_events"
@@ -84,7 +87,7 @@ type message struct {
 
 // source is one service's publication.
 type source struct {
-	name, dsn, slot, publication string
+	name, dsn, slot, publication string // slot: the prefix of its name
 	events                       func(ctx context.Context, rows []row) ([]message, error)
 	// asOf is a time, on the database's clock, up to which everything
 	// committed is published; in Unix nanoseconds. It is 0 until this relay
@@ -183,18 +186,23 @@ func (r *relay) run(ctx context.Context, s *source) error {
 
 	// The slot holds the position. The relay creates it on its first start:
 	// what was committed before that is not published.
-	found, err := conn.Exec(ctx, "SELECT 1 FROM pg_replication_slots WHERE slot_name = '"+s.slot+"'").ReadAll()
+	named, err := conn.Exec(ctx, "SELECT '"+s.slot+"_' || oid FROM pg_database WHERE datname = current_database()").ReadAll()
+	if err != nil || len(named) == 0 || len(named[0].Rows) != 1 {
+		return fmt.Errorf("relay: %s: the name of the slot: %w", s.name, err)
+	}
+	slot := string(named[0].Rows[0][0])
+	found, err := conn.Exec(ctx, "SELECT 1 FROM pg_replication_slots WHERE slot_name = '"+slot+"'").ReadAll()
 	if err != nil {
 		return fmt.Errorf("relay: %s: %w", s.name, err)
 	}
 	if len(found) == 0 || len(found[0].Rows) == 0 {
-		if _, err := pglogrepl.CreateReplicationSlot(ctx, conn, s.slot, "pgoutput", pglogrepl.CreateReplicationSlotOptions{}); err != nil {
+		if _, err := pglogrepl.CreateReplicationSlot(ctx, conn, slot, "pgoutput", pglogrepl.CreateReplicationSlotOptions{}); err != nil {
 			return fmt.Errorf("relay: %s: create slot: %w", s.name, err)
 		}
-		slog.InfoContext(ctx, "relay: created the replication slot; earlier transactions are not published", "source", s.name, "slot", s.slot)
+		slog.InfoContext(ctx, "relay: created the replication slot; earlier transactions are not published", "source", s.name, "slot", slot)
 	}
 	// From position 0: the server starts at what the slot has confirmed.
-	err = pglogrepl.StartReplication(ctx, conn, s.slot, 0, pglogrepl.StartReplicationOptions{
+	err = pglogrepl.StartReplication(ctx, conn, slot, 0, pglogrepl.StartReplicationOptions{
 		PluginArgs: []string{"proto_version '1'", "publication_names '" + s.publication + "'"},
 	})
 	if err != nil {

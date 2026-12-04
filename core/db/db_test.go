@@ -151,7 +151,11 @@ func TestDropPartitions(t *testing.T) {
 	if dropped, err := db.DropPartitions(ctx, ownerDSN, before, time.Second); !errors.Is(err, db.ErrNotPublished) || len(dropped) != 0 || partitions() != all {
 		t.Fatalf("without a slot: dropped %v, %v", dropped, err)
 	}
-	if _, err := relay.Exec(ctx, "SELECT pg_create_logical_replication_slot($1, 'pgoutput')", db.RelaySlot); err != nil {
+	slot, err := db.RelaySlotName(ctx, relay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := relay.Exec(ctx, "SELECT pg_create_logical_replication_slot($1, 'pgoutput')", slot); err != nil {
 		t.Fatal(err)
 	}
 	// An event the relay has not confirmed: its day stays, and is writable
@@ -175,7 +179,7 @@ func TestDropPartitions(t *testing.T) {
 			case <-done:
 				return
 			case <-time.After(50 * time.Millisecond):
-				_, _ = relay.Exec(ctx, "SELECT pg_replication_slot_advance($1, pg_current_wal_flush_lsn())", db.RelaySlot)
+				_, _ = relay.Exec(ctx, "SELECT pg_replication_slot_advance($1, pg_current_wal_flush_lsn())", slot)
 			}
 		}
 	}()
