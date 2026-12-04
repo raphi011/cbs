@@ -21,7 +21,7 @@ This file holds the decisions, the rules for the repository and the databases, a
 | T9 | Test database | One Postgres from Docker Compose, in CI too; a test helper creates a database per test from a migrated template | No library |
 | T10 | Telemetry | OpenTelemetry Go SDK, OTLP export. `grafana/otel-lgtm` container in dev (not in `compose.yaml` yet). Logs through `log/slog`. Production backend open | Code depends on OTLP only |
 | T11 | CI and static checks | GitHub Actions; `go vet`, `golangci-lint` (with `depguard`), `go test -race`, `buf lint`, `buf breaking`, `sqlc diff`, `govulncheck` | The repo is `github.com/raphi011/cbs` |
-| T12 | Containers | Multi-stage Dockerfile per binary (distroless static), Docker Compose for dev and CI. Orchestrator decided at step 10. No Dockerfile yet: the services run as processes | Cloud vendor is out of the book's scope |
+| T12 | Containers | Multi-stage Dockerfile per binary (distroless static), Docker Compose for dev and CI. Orchestrator decided at step 10. One `Dockerfile` with a target per binary; the Compose stack is the profile `stack` (`make stack`), and the tests and demos still run the services as processes | Cloud vendor is out of the book's scope |
 | T13 | Console UI | `templ` + `htmx`, server-rendered by a Go binary | No Node toolchain. htmx is one vendored file |
 | T14 | AuthN | `coreos/go-oidc` + `golang.org/x/oauth2`; Dex as IdP in dev and CI. Service-to-service mTLS with `crypto/tls` | Real identities for maker-checker from step 2 |
 | T15 | Job queue | River (Go + Postgres) | Transactional enqueue with Core state, retries, unique jobs |
@@ -99,14 +99,6 @@ The folders and what each holds: `AGENTS.md`, "Layout". Not built yet: the provi
 - River's tables live in `cbs_core` and `cbs_gateway`. Its schema is applied through goose, from River's own migration SQL, so there is one migration path per database.
 
 ## 4. Work to do
-
-### Step 3. Event contract, identifier registry, gateway with a simulated rail
-
-Chunks 1 to 7 and M1 are built (`docs/status.md`). One chunk is left.
-
-**Chunk 8. "Done when".** The inbound payment to a signed webhook as a demo in CI; the synthetic-tenant check in Compose.
-
-**Done when.** An inbound payment on the simulated rail resolves an account number, posts, and arrives on a webhook with a valid signature; the synthetic-tenant check (ch. 9) runs every minute in Compose.
 
 ### Step 4. Warehouse feed and daily control snapshot
 

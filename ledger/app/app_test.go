@@ -225,7 +225,7 @@ func TestNewRefuses(t *testing.T) {
 	}
 	a.Close()
 	tlsDir := t.TempDir()
-	if err := mtls.WriteDevCA(tlsDir, "ledger"); err != nil {
+	if err := mtls.WriteDevCA(tlsDir, 24*time.Hour, "ledger"); err != nil {
 		t.Fatal(err)
 	}
 	tlsFiles := mtls.DevFiles(tlsDir, "ledger")
@@ -281,7 +281,7 @@ func TestTLS(t *testing.T) {
 	d := ledgertest.New(t)
 	keyFile, _ := rootKeyFile(t)
 	dir, otherCA := t.TempDir(), t.TempDir()
-	if err := errors.Join(mtls.WriteDevCA(dir, "ledger", "core", "stranger"), mtls.WriteDevCA(otherCA, "core")); err != nil {
+	if err := errors.Join(mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "stranger"), mtls.WriteDevCA(otherCA, 24*time.Hour, "core")); err != nil {
 		t.Fatal(err)
 	}
 	files := mtls.DevFiles(dir, "ledger")

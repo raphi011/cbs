@@ -5,6 +5,7 @@
 package devstack
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -13,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -90,6 +92,56 @@ func TokenAs(clientID, clientSecret, email string) (token, subject string, err e
 	return answer.IDToken, claims.Subject, nil
 }
 
+// Call sends a request to Core's API as JSON, with the token of a member of
+// staff, and returns the fields of the answer.
+func Call(coreAddr, token, method string, request map[string]any) (map[string]any, error) {
+	body, _ := json.Marshal(request)
+	req, _ := http.NewRequest(http.MethodPost, "http://"+coreAddr+"/cbs.core.v1.CoreService/"+method, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	text, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]any
+	if resp.StatusCode != http.StatusOK || json.Unmarshal(text, &fields) != nil {
+		return nil, fmt.Errorf("%s: HTTP %d: %s", method, resp.StatusCode, text)
+	}
+	return fields, nil
+}
+
+// OpenAccount opens a current account of the entity MAIN for a party that
+// it verifies first: the maker asks, the checker approves. The idempotency
+// keys start with key. It returns the account, which is active.
+func OpenAccount(coreAddr, maker, checker, partyID, key string) (map[string]any, error) {
+	meta := func(step string) map[string]any { return map[string]any{"idempotencyKey": key + "-" + step} }
+	if _, err := Call(coreAddr, maker, "SetPartyStatus", map[string]any{"meta": meta("verify"), "partyId": partyID, "status": "PARTY_STATUS_VERIFIED"}); err != nil {
+		return nil, err
+	}
+	requested, err := Call(coreAddr, maker, "OpenAccount", map[string]any{"meta": meta("open"), "productCode": "current_account", "entityCode": "MAIN", "partyId": partyID})
+	if err != nil {
+		return nil, err
+	}
+	opened, err := Call(coreAddr, checker, "Approve", map[string]any{"meta": meta("approve"), "approvalId": requested["approvalId"]})
+	if err != nil {
+		return nil, err
+	}
+	shown, err := Call(coreAddr, maker, "GetAccount", map[string]any{"accountId": opened["accountId"]})
+	if err != nil {
+		return nil, err
+	}
+	account, _ := shown["account"].(map[string]any)
+	if account["status"] != "active" {
+		return nil, fmt.Errorf("the account is %v, want active", account["status"])
+	}
+	return account, nil
+}
+
 // The machine clients of Dex, for the Gateway's edge.
 const (
 	ChannelID, ChannelSecret           = "channel-a", "channel-a-dev-secret"
@@ -127,6 +179,14 @@ func ClientToken(clientID, clientSecret string) (token, subject string, err erro
 	return answer.AccessToken, claims.Subject, nil
 }
 
+// What the platform's services may do at Core's listener for them: the
+// Gateway's rail adapter with the type codes it books, and the
+// synthetic-tenant check.
+const (
+	ServiceAllow     = "gateway=ResolveIdentifier,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem;synthetic=PostTransaction"
+	ServiceTypeCodes = "gateway=SIMRAIL_;synthetic=DEPOSIT,WITHDRAWAL"
+)
+
 // Stack is a running Ledger and Core. Stop ends them.
 type Stack struct {
 	CoreAddr string
@@ -142,6 +202,8 @@ type Stack struct {
 
 	startLedger func() (stop func(), err error)
 	stopLedger  func()
+
+	gatewayBinary string // set by gateway
 }
 
 func Step(what string) { fmt.Println("== " + what) }
@@ -259,24 +321,101 @@ func (s *Stack) Relay() error {
 			fmt.Fprintln(os.Stderr, "delete the tenant's topics:", err)
 		}
 	})
-	return s.Serve("", gateway, "relay")
+	if err := s.Serve("", gateway, "relay"); err != nil {
+		return err
+	}
+	return WaitRelay(s.dsn["GATEWAY_LEDGER_RELAY_DSN"], s.dsn["GATEWAY_CORE_RELAY_DSN"])
+}
+
+// WaitRelay returns once a relay reads the log of each database: what is
+// committed from then on is published.
+func WaitRelay(dsns ...string) error {
+	for _, dsn := range dsns {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		conn, err := pgx.Connect(ctx, dsn)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = conn.Close(ctx) }()
+		for active := false; !active; time.Sleep(100 * time.Millisecond) {
+			err := conn.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_replication_slots WHERE database = current_database() AND active)").Scan(&active)
+			if err != nil {
+				return fmt.Errorf("the relay did not start reading %s: %w", conn.Config().Database, err)
+			}
+		}
+	}
+	return nil
 }
 
 // SimRailAddr is where SimRail serves the simulated scheme.
 const SimRailAddr = "127.0.0.1:8084"
 
-// SimRail migrates the Gateway's database and starts the simulated rail
-// against Core's listener for services. It needs Relay: Core's events tell
-// it of cleared suspense items.
-func (s *Stack) SimRail() error {
+// gateway builds the Gateway's binary and migrates its database, once.
+func (s *Stack) gateway() (string, error) {
+	if s.gatewayBinary != "" {
+		return s.gatewayBinary, nil
+	}
 	gateway, err := s.Build("./gateway/cmd/gateway")
+	if err != nil {
+		return "", err
+	}
+	if err := s.command(gateway, "maintain").Run(); err != nil {
+		return "", fmt.Errorf("gateway maintain: %w", err)
+	}
+	s.gatewayBinary = gateway
+	return gateway, nil
+}
+
+// Gateway runs a command of the Gateway's binary and returns what it printed.
+func (s *Stack) Gateway(args ...string) (string, error) {
+	gateway, err := s.gateway()
+	if err != nil {
+		return "", err
+	}
+	out, err := s.command(gateway, args...).Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+// SimRail starts the simulated rail against Core's listener for services.
+// It needs Relay: Core's events tell it of cleared suspense items.
+func (s *Stack) SimRail() error {
+	gateway, err := s.gateway()
 	if err != nil {
 		return err
 	}
-	if err := s.command(gateway, "maintain").Run(); err != nil {
-		return fmt.Errorf("gateway maintain: %w", err)
-	}
 	return s.Serve(SimRailAddr, gateway, "simrail", "-addr", SimRailAddr)
+}
+
+// Webhooks starts the sender of webhooks, with a signing key of the run. It
+// sends to http and to private addresses too, and looks for a new tenant's
+// topics every second. `gateway admin public-key` prints the key's public half.
+func (s *Stack) Webhooks() error {
+	gateway, err := s.gateway()
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "signing.key"), []byte(randomHex()), 0o600); err != nil {
+		return err
+	}
+	return s.Serve("", gateway, "webhooks", "-allow-private-endpoints", "-metadata-interval", "1s")
+}
+
+// SyntheticAddr is where Synthetic receives its webhooks.
+const SyntheticAddr = "127.0.0.1:8087"
+
+// Synthetic runs rounds of the synthetic-tenant check on an account of the
+// stack's tenant, as a service with a certificate of its own, and returns
+// an error if one failed. The tenant needs an endpoint at SyntheticAddr.
+func (s *Stack) Synthetic(accountID, webhookKey string, rounds int) error {
+	gateway, err := s.gateway()
+	if err != nil {
+		return err
+	}
+	files := mtls.DevFiles(s.dir, "synthetic")
+	c := s.command(gateway, "synthetic", "-addr", SyntheticAddr, "-tenant", s.TenantID, "-account", accountID, "-webhook-key", webhookKey,
+		"-core-tls-cert", files.Cert, "-core-tls-key", files.Key, "-rounds", fmt.Sprint(rounds), "-interval", "1s")
+	return c.Run()
 }
 
 // deleteTopics deletes the two topics the relay made for the stack's tenant
@@ -363,7 +502,7 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 			s.env = append(s.env, name+"="+s.dsn[name])
 		}
 	}
-	if err := mtls.WriteDevCA(dir, "ledger", "core", "gateway"); err != nil {
+	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "gateway", "synthetic"); err != nil {
 		return nil, err
 	}
 	ledgerTLS, coreTLS, gatewayTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core"), mtls.DevFiles(dir, "gateway")
@@ -374,11 +513,10 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,SetAssetStatus,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings,CloseDay,ListHolds,GetCommand,DefineMetadataField,CreateHold,CaptureHold,ReleaseHold",
 		"CORE_LEDGER_URL=https://"+ledgerAddr,
 		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key,
-		// The Gateway's rail adapter at Core: what it calls, and the type codes it books.
 		"CORE_SERVICE_ADDR="+s.ServiceAddr,
 		"CORE_SERVICE_TLS_CA="+coreTLS.CA, "CORE_SERVICE_TLS_CERT="+coreTLS.Cert, "CORE_SERVICE_TLS_KEY="+coreTLS.Key,
-		"CORE_SERVICE_ALLOW=gateway=ResolveIdentifier,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem",
-		"CORE_SERVICE_TYPE_CODES=gateway=SIMRAIL_",
+		"CORE_SERVICE_ALLOW="+ServiceAllow, "CORE_SERVICE_TYPE_CODES="+ServiceTypeCodes,
+		"GATEWAY_SIGNING_KEY_FILE="+filepath.Join(dir, "signing.key"), // written by Webhooks
 		"GATEWAY_CORE_URL=https://"+s.ServiceAddr,
 		"GATEWAY_CORE_TLS_CA="+gatewayTLS.CA, "GATEWAY_CORE_TLS_CERT="+gatewayTLS.Cert, "GATEWAY_CORE_TLS_KEY="+gatewayTLS.Key,
 		"CORE_OIDC_ISSUER="+Issuer, "CORE_OIDC_AUDIENCE="+ClientID, "CONSOLE_OIDC_CLIENT_SECRET="+ClientSecret)

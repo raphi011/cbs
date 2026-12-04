@@ -1,4 +1,60 @@
 name: cbs
+
+# The environment of the stack's services (profile "stack"), as devstack
+# gives it to the processes it starts on the host. One block for all of
+# them: a deployment gives each service its own secrets and nothing else.
+x-stack-env: &stack-env
+  LEDGER_OWNER_DSN: postgres://ledger_owner:ledger_owner@postgres:5432/cbs_stack_ledger?sslmode=disable
+  LEDGER_APP_DSN: postgres://ledger_app:ledger_app@postgres:5432/cbs_stack_ledger?sslmode=disable
+  CORE_OWNER_DSN: postgres://core_owner:core_owner@postgres:5432/cbs_stack_core?sslmode=disable
+  CORE_APP_DSN: postgres://core_app:core_app@postgres:5432/cbs_stack_core?sslmode=disable
+  GATEWAY_OWNER_DSN: postgres://gateway_owner:gateway_owner@postgres:5432/cbs_stack_gateway?sslmode=disable
+  GATEWAY_APP_DSN: postgres://gateway_app:gateway_app@postgres:5432/cbs_stack_gateway?sslmode=disable
+  GATEWAY_LEDGER_RELAY_DSN: postgres://ledger_relay:ledger_relay@postgres:5432/cbs_stack_ledger?sslmode=disable
+  GATEWAY_CORE_RELAY_DSN: postgres://core_relay:core_relay@postgres:5432/cbs_stack_core?sslmode=disable
+  # A dev key for the personal metadata fields, here for anyone to read.
+  LEDGER_FIELD_KEYS: stack:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+  GATEWAY_FIELD_KEYS: stack:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+  LEDGER_ROOT_KEY_FILE: /run/cbs/root.key
+  LEDGER_ROOT_DIR: /run/cbs/roots
+  LEDGER_TLS_CA: /run/cbs/ca.pem
+  LEDGER_TLS_CERT: /run/cbs/ledger.pem
+  LEDGER_TLS_KEY: /run/cbs/ledger-key.pem
+  # What Core calls, and nothing else.
+  LEDGER_ALLOW: core=CreateCalendar,CreateAsset,SetAssetStatus,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings,CloseDay,ListHolds,GetCommand,DefineMetadataField,CreateHold,CaptureHold,ReleaseHold
+  CORE_LEDGER_URL: https://127.0.0.1:8080
+  CORE_LEDGER_TLS_CA: /run/cbs/ca.pem
+  CORE_LEDGER_TLS_CERT: /run/cbs/core.pem
+  CORE_LEDGER_TLS_KEY: /run/cbs/core-key.pem
+  CORE_SERVICE_ADDR: 127.0.0.1:8443
+  CORE_SERVICE_TLS_CA: /run/cbs/ca.pem
+  CORE_SERVICE_TLS_CERT: /run/cbs/core.pem
+  CORE_SERVICE_TLS_KEY: /run/cbs/core-key.pem
+  CORE_SERVICE_ALLOW: synthetic=PostTransaction
+  CORE_SERVICE_TYPE_CODES: synthetic=DEPOSIT,WITHDRAWAL
+  CORE_OIDC_ISSUER: http://127.0.0.1:5556/dex
+  CORE_OIDC_AUDIENCE: console
+  GATEWAY_BROKERS: redpanda:9092
+  GATEWAY_SIGNING_KEY_FILE: /run/cbs/signing.key
+  GATEWAY_WEBHOOKS_GROUP: cbs-stack-webhooks
+  # The synthetic-tenant check at Core, with a certificate of its own.
+  GATEWAY_CORE_URL: https://127.0.0.1:8443
+  GATEWAY_CORE_TLS_CA: /run/cbs/ca.pem
+  GATEWAY_CORE_TLS_CERT: /run/cbs/synthetic.pem
+  GATEWAY_CORE_TLS_KEY: /run/cbs/synthetic-key.pem
+
+# A service of the stack. It shares Dex's network namespace, so the stack is
+# on one loopback interface as the processes of devstack are on the host's:
+# Dex's issuer is a loopback URL, and Core's listener for staff takes no
+# other address. Nothing of the stack is reachable from the host.
+x-stack-service: &stack-service
+  profiles: [stack]
+  network_mode: service:dex
+  environment: *stack-env
+  volumes:
+    - stack:/run/cbs
+  restart: on-failure
+
 services:
   postgres:
     image: postgres:18
@@ -85,3 +141,61 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # The stack: the Ledger, Core, the relay, the webhook sender and the
+  # synthetic-tenant check as containers, with databases of their own
+  # (cbs_stack_*), next to whatever `make run` and the tests do. `make stack`
+  # starts it; the check's rounds are in `docker compose logs synthetic`.
+  stack-init:
+    <<: *stack-service
+    build: {context: ., target: stack-init}
+    command: [prepare]
+    restart: "no"
+    depends_on:
+      postgres: {condition: service_healthy}
+      dex: {condition: service_healthy}
+
+  ledger:
+    <<: *stack-service
+    build: {context: ., target: ledger}
+    command: [serve]
+    depends_on:
+      stack-init: {condition: service_completed_successfully}
+
+  core:
+    <<: *stack-service
+    build: {context: ., target: core}
+    command: [serve]
+    depends_on:
+      ledger: {condition: service_started}
+
+  relay:
+    <<: *stack-service
+    build: {context: ., target: gateway}
+    command: [relay]
+    depends_on:
+      stack-init: {condition: service_completed_successfully}
+      redpanda: {condition: service_healthy}
+
+  webhooks:
+    <<: *stack-service
+    build: {context: ., target: gateway}
+    # The check's endpoint is http on loopback.
+    command: [webhooks, -allow-private-endpoints]
+    depends_on:
+      stack-init: {condition: service_completed_successfully}
+      redpanda: {condition: service_healthy}
+
+  # A round every minute (ch. 9): stack-init makes the tenant, its account
+  # and its endpoint, and then is `gateway synthetic`.
+  synthetic:
+    <<: *stack-service
+    build: {context: ., target: stack-init}
+    command: [synthetic]
+    depends_on:
+      core: {condition: service_started}
+      relay: {condition: service_started}
+      webhooks: {condition: service_started}
+
+volumes:
+  stack:

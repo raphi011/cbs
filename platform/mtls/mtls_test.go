@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseAllow(t *testing.T) {
@@ -31,10 +32,10 @@ func TestParseAllow(t *testing.T) {
 // certificate is of its CA and whose name is on the list for the operation.
 func TestAllow(t *testing.T) {
 	dir, otherCA := t.TempDir(), t.TempDir()
-	if err := WriteDevCA(dir, "server", "core", "ops", "stranger"); err != nil {
+	if err := WriteDevCA(dir, 24*time.Hour, "server", "core", "ops", "stranger"); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteDevCA(otherCA, "core"); err != nil {
+	if err := WriteDevCA(otherCA, 24*time.Hour, "core"); err != nil {
 		t.Fatal(err)
 	}
 	serverTLS, err := DevFiles(dir, "server").Server()

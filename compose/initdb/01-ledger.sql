@@ -6,3 +6,5 @@ CREATE ROLE ledger_app LOGIN PASSWORD 'ledger_app';
 CREATE ROLE ledger_relay LOGIN REPLICATION PASSWORD 'ledger_relay';
 CREATE ROLE ledger_redaction LOGIN PASSWORD 'ledger_redaction';
 CREATE DATABASE cbs_ledger OWNER ledger_owner;
+-- The stack of compose.yaml (profile "stack").
+CREATE DATABASE cbs_stack_ledger OWNER ledger_owner;

@@ -153,7 +153,7 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	t.Helper()
 	d := ledgertest.New(t)
 	dir := t.TempDir()
-	if err := mtls.WriteDevCA(dir, "ledger", "core", "test", "gateway", "stranger"); err != nil {
+	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "test", "gateway", "stranger"); err != nil {
 		t.Fatal(err)
 	}
 	ledgerTLS := mtls.DevFiles(dir, "ledger")

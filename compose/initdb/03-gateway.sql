@@ -2,3 +2,4 @@
 CREATE ROLE gateway_owner LOGIN PASSWORD 'gateway_owner';
 CREATE ROLE gateway_app LOGIN PASSWORD 'gateway_app';
 CREATE DATABASE cbs_gateway OWNER gateway_owner;
+CREATE DATABASE cbs_stack_gateway OWNER gateway_owner;

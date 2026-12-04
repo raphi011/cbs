@@ -1,4 +1,4 @@
-.PHONY: gen fix lint test test-prop bench demo-ledger demo-core run up down
+.PHONY: gen fix lint test test-prop bench demo-ledger demo-core demo-gateway run stack stack-check up down
 
 gen:
 	go tool sqlc generate
@@ -39,13 +39,32 @@ demo-ledger:
 demo-core:
 	go run ./core/cmd/core-demo
 
+# Needs `make up`. Starts the Ledger, Core and the Gateway's relay, simulated
+# rail and webhook sender: a payment in on the rail arrives on a signed
+# webhook, and the synthetic-tenant check runs a round.
+demo-gateway:
+	go run ./gateway/cmd/gateway-demo
+
 # Needs `make up`. Starts the Ledger, Core, the relay and the console with a new tenant
 # and prints the console's URL. Ctrl-C stops them.
 run:
 	go run ./console/cmd/console-dev
 
+# Needs `make up`. Builds the images and starts the services as containers,
+# with the synthetic-tenant check posting every minute. `make down` ends it.
+stack:
+	docker compose --profile stack up -d --build
+
+# `make stack`, then waits for a round of the check that passed.
+stack-check: stack
+	@for i in $$(seq 90); do \
+		docker compose logs synthetic 2>&1 | grep -q 'synthetic: round ok' && echo 'stack-check: ok' && exit 0; \
+		sleep 2; \
+	done; \
+	docker compose --profile stack logs --tail 50; echo 'stack-check: FAILED: no round of the synthetic-tenant check passed'; exit 1
+
 up:
 	docker compose up -d --wait
 
 down:
-	docker compose down -v
+	docker compose --profile stack down -v

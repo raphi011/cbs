@@ -30,7 +30,7 @@ One Go module, three services, each with a database of its own and no access to 
 - `gateway/`: the relay (write-ahead log to the broker), webhooks, the public edge, the simulated rail, the hook host. It calls Core at Core's listener for services; Core calls its hook host.
 - `console/`: back-office UI (templ, htmx). A client of Core's API with no database.
 - `platform/`: shared code without business logic. `api/proto`: the contracts; `api/gen` is generated and committed.
-- `e2e/`: tests over real services. `devstack/`: starts the services as processes for `make run` and the demos.
+- `e2e/`: tests over real services. `devstack/`: starts the services as processes for `make run` and the demos; `devstack/cmd/stack-init` sets up the Compose stack.
 
 Import rules are enforced by the compiler (`internal/`) and by `depguard` in `.golangci.yml`; a new module or `store` package needs its rule there.
 
@@ -40,7 +40,8 @@ Import rules are enforced by the compiler (`internal/`) and by `depguard` in `.g
 
 - `make gen` regenerates from SQL, `.proto` and `.templ` files; `make fix` applies what tools repair by themselves (`go fix`, `golangci-lint --fix`, the formatters, `go mod tidy`). CI fails when either leaves a diff.
 - A Stop hook (`.claude/hooks/stop.sh`) runs `make gen fix lint` when a Claude turn ends with code changed, and hands back what it could not repair. Do not run the three by hand before stopping; do not hand-fix what `make fix` fixes.
-- `make lint`, `make test`, `make test-prop`, `make demo-ledger`, `make demo-core`: all pass before a chunk is done. CI runs the same, with `buf breaking` and `govulncheck`.
+- `make lint`, `make test`, `make test-prop`, `make demo-ledger`, `make demo-core`, `make demo-gateway`, `make stack-check`: all pass before a chunk is done. CI runs the same, with `buf breaking` and `govulncheck`.
+- `make stack`: the services as containers (Compose profile `stack`, images from `Dockerfile`) with the synthetic-tenant check every minute; `make stack-check` waits for a round that passed. A new binary or a variable a service needs goes into `Dockerfile` and `compose.yaml` too.
 - `make run`: the whole stack with a new tenant and the console; it prints where to sign in.
 
 Tools are pinned in `go.mod` and run as `go tool <name>`. Install nothing besides Go and Docker.

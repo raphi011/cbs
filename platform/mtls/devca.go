@@ -15,15 +15,15 @@ import (
 )
 
 // WriteDevCA makes a CA in dir and, for each name, a certificate with that
-// common name, valid for a day on localhost as server and as client. The
+// common name, valid for validFor on localhost as server and as client. The
 // CA's key is not kept. For development and tests only: production
 // certificates come from the operator's CA.
-func WriteDevCA(dir string, names ...string) error {
+func WriteDevCA(dir string, validFor time.Duration, names ...string) error {
 	now := time.Now()
 	template := func(serial int64, name string) *x509.Certificate {
 		return &x509.Certificate{
 			SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: name},
-			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(24 * time.Hour),
+			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(validFor),
 		}
 	}
 	write := func(file, kind string, der []byte) error {

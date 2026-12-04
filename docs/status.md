@@ -21,7 +21,7 @@ Step 2, Core with a current account: all of it.
 - Monthly fee, pro rata, with the four insufficient-funds options.
 - The console: accounts, approvals, operations, entities.
 
-Step 3, events, identifiers and the Gateway: chunks 1 to 7 and M1 of 9.
+Step 3, events, identifiers and the Gateway: all of it.
 
 - [x] Chunk 1. Event contract (`events/v1`) and Core's outbox.
 - [x] Chunk 2. Relay: both publications to the broker, two topics per tenant, the Ledger's events built from its rows.
@@ -31,15 +31,16 @@ Step 3, events, identifiers and the Gateway: chunks 1 to 7 and M1 of 9.
 - [x] Chunk M1. Entity registry: `CreateEntity`, `CopyProduct`, internal accounts per entity and asset by a job.
 - [x] Chunk 6. Suspense and the simulated rail: Core's listener for services, holds and suspense items, `gateway simrail`.
 - [x] Chunk 7. Pre-commit hooks: `SetHookPolicy` per type code, the hook asked before the Ledger by `PostTransaction` and `CreateHold`, `gateway hooks` with the simulated screening.
-- [ ] Chunk 8. The step's "Done when".
+- [x] Chunk 8. The step's "Done when": `make demo-gateway` (a payment in on the simulated rail to a signed webhook), `gateway synthetic` (the synthetic-tenant check), a Dockerfile with an image per binary, and the services in Compose with the check every minute (`make stack`).
 
 Steps 4 to 10: not started.
 
-Review: of step 3, chunks 1 and 5 were reviewed by a second agent; nothing else was. The user has not reviewed the canonical hash form (R1) or the decisions marked as the build's.
+Review: of step 3, chunks 1 and 5 were reviewed by a second agent; nothing else was. CI has not run chunk 8 yet: `compose/initdb` with the stack's databases and the image build on Linux were not run anywhere. The user has not reviewed the canonical hash form (R1) or the decisions marked as the build's.
 
 ## Next
 
-1. Step 3, chunk 8: the step's "Done when". "Every minute in Compose" needs the services in Compose, and there is no Dockerfile yet (T12): ask how far that goes.
+1. Step 4, the multi-entity chunks first: M2 (staff and parties per entity), then M3 (entity on events, branches). Then the snapshots, the feed and the reference warehouse; split them into chunks when M3 is done.
+2. Before step 4's "Done when": the console in the Compose stack (G176).
 
 ## Local setup
 
@@ -47,6 +48,7 @@ Review: of step 3, chunks 1 and 5 were reviewed by a second agent; nothing else 
 - `compose/initdb` creates the roles and databases and runs once per volume. After a change there, or to anything else in the stack: `make down && make up`.
 - Dex users, all with the password `password`: `maker@example.com`, `checker@example.com`, `outsider@example.com` (no role), `demo@example.com` and `demo-checker@example.com` (the demos'). Machine clients: `channel-a` and `channel-b`. Dex reads its configuration at start only: `docker compose restart dex` after a change.
 - `make run` starts Ledger, Core, the relay and the console (`http://127.0.0.1:8082`, or `CONSOLE_ADDR`) with a new tenant per run, and prints whom to sign in as. It also starts Core's listener for services and `gateway simrail` on `127.0.0.1:8084` (it migrates `cbs_gateway` first), and prints a `curl` that delivers a payment in. It does not start `gateway webhooks` or `gateway edge`. It drops its replication slots and deletes its tenant's topics when it stops; a run that is killed leaves them.
+- `make stack` builds the images (`Dockerfile`, a target per binary) and starts the Ledger, Core, the relay, the webhook sender and the synthetic-tenant check as containers (Compose profile `stack`), on the databases `cbs_stack_*` and a consumer group of their own, so it runs next to `make run`, the demos and the tests. `docker compose logs synthetic` shows a round a minute; `make stack-check` waits for one that passed. `stack-init` makes the certificates, keys, tenant, account and endpoint once and keeps them in the volume `cbs_stack`; `make down` removes it with the databases, and a plain `docker compose down` does not, which leaves a volume that names a tenant the new Postgres does not have. A Postgres volume from before the stack lacks its databases: `make down && make up`.
 - Leftovers of killed runs and tests: `docker compose exec redpanda rpk topic delete -r 'cbs\..*'` for topics (Redpanda refuses new ones past about 200 partitions' worth), and `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE NOT active` for slots, which otherwise keep the log on the server (G117).
 - Each binary without arguments prints its configuration: `ledger`, `core`, `gateway`. The `*_OWNER_DSN` and `*_APP_DSN` variables override the demos' connection strings; `CBS_TEST_ADMIN_DSN` points the tests at another server.
 - The Gateway by hand: `gateway maintain` migrates `cbs_gateway`; `gateway webhooks -signing-key-file <hex seed file> -allow-private-endpoints` sends; `gateway edge -oidc-issuer http://127.0.0.1:5556/dex -allow-private-endpoints` serves on `127.0.0.1:8083`; `gateway simrail` needs Core's listener for services and the three `-core-tls` files of a certificate named on Core's `-service-allow`. A machine's token: `curl -s -u channel-a:channel-a-dev-secret -d grant_type=client_credentials http://127.0.0.1:5556/dex/token`; its subject is `CgljaGFubmVsLWE` (`channel-b`: `CgljaGFubmVsLWI`), and `gateway admin add-credential <tenant> <subject> webhooks:read,webhooks:write` gives it a tenant.
@@ -122,6 +124,11 @@ Why the code is as it is, where the code does not say: the user's decisions, the
 
 - C123 What reads the topics (the user was not asked; ch. 5 says webhooks are fed from the broker): `gateway webhooks` is a consumer group, `cbs-webhooks`, on every topic that matches the relay's names. It reads a new topic from its start and commits an offset once the event has its delivery rows, in one transaction per event. A message that is no event, or an event whose tenant is not the topic's, is skipped with an error in the log: there is no one to park it for (G127). Endpoints and deliveries are in `cbs_gateway`, so one group belongs to one Gateway database.
 
+### Synthetic check and the Compose stack
+
+- C156 A round of the synthetic-tenant check is a deposit and a withdrawal on one account, each against the entity's cash clearing account, not a transfer between two customer accounts as ch. 9 reads: Core has no transfer before step 7. The check is a caller of Core's listener for services with a certificate of its own (`synthetic`), not staff with a token, and it is in the Gateway's binary because the client of that listener and the signature check are there.
+- C157 The user's decision: the services go into Compose in this chunk, not at step 10. The build's: they share Dex's network namespace, so the stack is on one loopback interface, as on the host. Dex's issuer is `http://127.0.0.1:5556/dex`, which a container of its own cannot reach, and Core reads the issuer when it starts; Core's listener for staff takes a loopback address only (D35). Separate hosts need both solved (G176).
+
 ### Pre-commit hooks
 
 - C154 The user's decisions: the hooks run in the Gateway (`gateway hooks`), which Core calls over mutual TLS; only `PostTransaction` and `CreateHold` ask one, so a payment out is asked about before its amount is held and its capture and release are not; every `SetHookPolicy` needs a checker, not only fail-open; a hook that fails under fail-closed rejects the command, there is no queue.
@@ -162,7 +169,7 @@ Why the code is as it is, where the code does not say: the user's decisions, the
 - D65 The relay uses no gateway database: its position is the replication slot and it has no other state. There is no `gateway/app`: the binary calls `relay.Run`.
 - D69 The relay's test is in `e2e`, not in `gateway`: it needs a Ledger and a Core to write what is published. It runs the built binary as a process, so the kill is a real one.
 - D70 The relay role writes to the log of the database it reads: a logical message per status interval, and it creates its slot. The plan gives it `REPLICATION` and `SELECT` on the published tables; neither action needs a grant.
-- D72 The webhooks are tested in `gateway/internal/webhooks` with events the test writes to the broker; no Ledger, Core or relay runs in it. The path from a posting to a webhook is the demo of step 3, chunk 8. `make run` does not start `gateway webhooks`.
+- D72 The webhooks are tested in `gateway/internal/webhooks` with events the test writes to the broker; no Ledger, Core or relay runs in it. The path from a posting to a webhook is `make demo-gateway` and the Compose stack, both in CI and neither in `make test`. `make run` does not start `gateway webhooks`.
 - D74 Tables without `tenant_id` first and without row-level security, against the rule for every table: `tenants`, `staff_roles` in Core and `credentials` in the Gateway (each is read to find the tenant), and the tables of goose and River. `credentials` holds no secret: the secret is Dex's.
 - D73 There is no table of streams: a parked stream is a parked row.
 - D78 Core has a table `assets`: without it a code that is taken or an asset that does not exist would be a Ledger call that fails for good and a stuck intent.
@@ -281,11 +288,15 @@ What is missing, untested or undecided. Delete an entry when it is closed.
 - G173 The hook's request has the payment's personal fields and is stored in clear in `intents.hook_request` (as G148). The details of a hold reach the hook only: a hold has no metadata at the Ledger.
 - G174 Two approvals of a policy for one type code at once: the second fails on the key with an internal error and its `Approve` can be sent again. Not tested, nor: two completions of one intent that ask the hook at once, a crash between a stored veto and the command log (both by reasoning from the key's lock and the stored decision).
 - G175 `SetHookPolicy` takes a type code without a posting rule. A hooked command that the recovery completes is asked then, however late.
+- G176 The Compose stack has no console, edge, simulated rail or hook host, and nothing of it is reachable from the host: a loopback listener in Dex's network namespace cannot be published (C157). Step 4's "Done when" needs the console there. Containers on hosts of their own need TLS on Core's listener for staff and on the edge (D35, G140), an issuer that containers and the browser reach under one name, and dev certificates for the service names: `WriteDevCA` names `localhost` only.
+- G177 The synthetic check: its metric is exported only with an OTLP endpoint, and no alert rule exists for it; its endpoint is plain http, so the sender needs `-allow-private-endpoints`; a round that fails after the deposit leaves the amount on the account; In the stack its tenant is made by `stack-init` with the dev users `maker` and `checker`. Tested with a stand-in for Core and for the sender; on real services only by `make demo-gateway` and `make stack-check`, not by `make test`.
+- G178 The stack's services share one environment block, the owner connection strings included, and a field key that is in `compose.yaml`. The images are not pinned by digest and not scanned; `golang:1.27` names no patch version. The stack's certificates end after 90 days: `make down`, `make up`, `make stack`. `stack-check` reads the check's log, as the containers have no shell for a health check. A stack that is stopped and not removed leaves the relay's two slots inactive, and they keep the log on the server (G117).
 
 ## Tool facts
 
 Behaviour of the tools that was checked by hand.
 
+- Checked: a Compose service with `network_mode: service:dex` resolves the names of the other services (`postgres`, `redpanda`), as Dex does, and its loopback is Dex's. A new named volume takes the owner of the image's directory at its mount point, so `nonroot` of distroless writes to `/run/cbs`.
 - Checked: `sqlc` under `go tool` builds and generates with `CGO_ENABLED=0`.
 - Checked: logical decoding ignores row-level security. `ledger_relay` decoded an insert on `ledger_events` while its `SELECT` on the table failed for lack of a tenant. The initial table copy is a `SELECT` and would hit the policy.
 - Checked: an inactive logical replication slot does not block `DROP DATABASE`. An active one was not tested.

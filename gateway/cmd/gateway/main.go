@@ -18,12 +18,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
 	"github.com/raphi011/cbs/gateway/db"
 	"github.com/raphi011/cbs/gateway/internal/adapters/simrail"
 	"github.com/raphi011/cbs/gateway/internal/coreclient"
 	"github.com/raphi011/cbs/gateway/internal/edge"
 	"github.com/raphi011/cbs/gateway/internal/hookhost"
 	"github.com/raphi011/cbs/gateway/internal/relay"
+	"github.com/raphi011/cbs/gateway/internal/synthetic"
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/fieldcrypt"
@@ -68,6 +70,9 @@ const usage = `usage: gateway <command>
                -signing-key-file  GATEWAY_SIGNING_KEY_FILE  file with the hex seed of the Ed25519 key
                                                             that signs deliveries
                -workers           GATEWAY_WORKERS           attempts at a time (20)
+               -group             GATEWAY_WEBHOOKS_GROUP    consumer group, one per Gateway database (cbs-webhooks)
+               -metadata-interval                           how often the broker is asked for new tenants'
+                                                            topics (10s)
                -allow-private-endpoints                     send to http and to private addresses
                                                             as well: dev only
              Secrets come from the environment only:
@@ -127,6 +132,28 @@ const usage = `usage: gateway <command>
                -allow     GATEWAY_HOOKS_ALLOW     caller=Operation;... (core=PreCommit)
                -deny      GATEWAY_SIMSCREEN_DENY  the denied names, comma-separated
 
+  synthetic  the synthetic-tenant check: every interval, deposit to an
+             account of a test tenant and withdraw it again at Core's
+             listener for services, and wait for the event of each on a
+             webhook. Staff set the tenant up once: an active account for
+             the check alone, and an endpoint at the check's address. Its
+             certificate needs PostTransaction and the type codes DEPOSIT
+             and WITHDRAWAL at Core. Flags, each with an environment
+             variable as its default:
+               -addr         GATEWAY_SYNTHETIC_ADDR         listen address of the endpoint (127.0.0.1:8087)
+               -tenant       GATEWAY_SYNTHETIC_TENANT       the test tenant's id
+               -account      GATEWAY_SYNTHETIC_ACCOUNT      the account's id
+               -webhook-key  GATEWAY_SYNTHETIC_WEBHOOK_KEY  the public key that signs deliveries, in base64,
+                                                            as "admin public-key" prints it
+               -amount       GATEWAY_SYNTHETIC_AMOUNT       of each posting, in the asset's smallest unit (1)
+               -interval                                    from one round to the next (1m)
+               -timeout                                     how long an event may take to arrive (30s)
+               -rounds                                      end after that many rounds, with an error
+                                                            if one failed (0: never)
+               -core-url, -core-tls-ca, -core-tls-cert, -core-tls-key: as simrail
+             gateway.synthetic.rounds counts rounds by outcome; alert on
+             outcome "failed", and when there is no "ok" for a few intervals.
+
   maintain   apply the migrations of the Gateway's database, as
              GATEWAY_OWNER_DSN.
 
@@ -181,6 +208,8 @@ func run(ctx context.Context, args []string) error {
 		return runSimrail(ctx, args[1:])
 	case "hooks":
 		return runHooks(ctx, args[1:])
+	case "synthetic":
+		return runSynthetic(ctx, args[1:])
 	case "maintain":
 		dsn, err := env("GATEWAY_OWNER_DSN")
 		if err != nil {
@@ -206,6 +235,8 @@ func runWebhooks(ctx context.Context, args []string) error {
 	brokers := flags.String("brokers", cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092"), "Kafka seed brokers, comma-separated")
 	keyFile := flags.String("signing-key-file", os.Getenv("GATEWAY_SIGNING_KEY_FILE"), "file with the hex seed of the signing key")
 	workers := flags.Int("workers", envInt("GATEWAY_WORKERS", webhooks.DefaultWorkers), "attempts at a time")
+	group := flags.String("group", cmp.Or(os.Getenv("GATEWAY_WEBHOOKS_GROUP"), webhooks.DefaultGroup), "consumer group, one per Gateway database")
+	metadataInterval := flags.Duration("metadata-interval", webhooks.DefaultMetadataInterval, "how often the broker is asked for new topics")
 	allowPrivate := flags.Bool("allow-private-endpoints", false, "send to http and to private addresses as well: dev only")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -213,8 +244,8 @@ func runWebhooks(ctx context.Context, args []string) error {
 	if flags.NArg() > 0 {
 		return fmt.Errorf("webhooks: unexpected argument %q", flags.Arg(0))
 	}
-	if *workers < 1 || *keyFile == "" {
-		return errors.New("webhooks: -workers must be at least 1 and -signing-key-file is required")
+	if *workers < 1 || *keyFile == "" || *metadataInterval <= 0 {
+		return errors.New("webhooks: -workers must be at least 1, -metadata-interval greater than 0 and -signing-key-file is required")
 	}
 	signer, err := signing.LoadKeySigner(*keyFile)
 	if err != nil {
@@ -235,7 +266,8 @@ func runWebhooks(ctx context.Context, args []string) error {
 	}
 	slog.InfoContext(ctx, "sending webhooks", "brokers", *brokers, "key_id", signer.KeyID(), "allow_private_endpoints", *allowPrivate)
 	err = webhooks.Run(ctx, pool, webhooks.Config{
-		Brokers: strings.Split(*brokers, ","), Signer: signer, Clock: clock.System{}, Workers: *workers, AllowPrivate: *allowPrivate,
+		Brokers: strings.Split(*brokers, ","), Group: *group, Signer: signer, Clock: clock.System{}, Workers: *workers, AllowPrivate: *allowPrivate,
+		MetadataInterval: *metadataInterval,
 	})
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
@@ -419,10 +451,7 @@ func runSimrail(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("gateway simrail", flag.ContinueOnError)
 	addr := flags.String("addr", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_ADDR"), "127.0.0.1:8084"), "listen address, loopback only")
 	brokers := flags.String("brokers", cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092"), "Kafka seed brokers, comma-separated")
-	coreURL := flags.String("core-url", os.Getenv("GATEWAY_CORE_URL"), "Core's listener for services")
-	tlsCA := flags.String("core-tls-ca", os.Getenv("GATEWAY_CORE_TLS_CA"), "PEM file with the CA of Core's certificate")
-	tlsCert := flags.String("core-tls-cert", os.Getenv("GATEWAY_CORE_TLS_CERT"), "PEM file with the Gateway's certificate")
-	tlsKey := flags.String("core-tls-key", os.Getenv("GATEWAY_CORE_TLS_KEY"), "PEM file with its key")
+	core := coreFlags(flags)
 	asset := flags.String("asset", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_ASSET"), "EUR"), "the code of the rail's asset")
 	entity := flags.String("entity", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_ENTITY"), "MAIN"), "the code of the entity it settles for")
 	group := flags.String("group", cmp.Or(os.Getenv("GATEWAY_SIMRAIL_GROUP"), simrail.DefaultGroup), "consumer group, one per Gateway database")
@@ -434,16 +463,12 @@ func runSimrail(ctx context.Context, args []string) error {
 	if flags.NArg() > 0 {
 		return fmt.Errorf("simrail: unexpected argument %q", flags.Arg(0))
 	}
-	files, err := mtls.Optional(*tlsCA, *tlsCert, *tlsKey)
-	if err != nil {
-		return err
+	if *metadataInterval <= 0 || *stepRetry <= 0 {
+		return errors.New("simrail: the intervals must be greater than 0")
 	}
-	if *coreURL == "" || files == nil || *metadataInterval <= 0 || *stepRetry <= 0 {
-		return errors.New("simrail: -core-url and the three -core-tls files are required, and the intervals greater than 0")
-	}
-	tlsConfig, err := files.Client()
+	coreClient, err := core()
 	if err != nil {
-		return err
+		return fmt.Errorf("simrail: %w", err)
 	}
 	dsn, err := env("GATEWAY_APP_DSN")
 	if err != nil {
@@ -458,10 +483,75 @@ func runSimrail(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	core := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true}}
 	err = simrail.Run(ctx, pool, simrail.Config{
-		Addr: *addr, Brokers: strings.Split(*brokers, ","), Group: *group, Core: coreclient.New(core, *coreURL),
+		Addr: *addr, Brokers: strings.Split(*brokers, ","), Group: *group, Core: coreClient,
 		Asset: *asset, Entity: *entity, Clock: clock.System{}, StepRetry: *stepRetry, MetadataInterval: *metadataInterval,
+	})
+	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return errors.Join(err, shutdown(flush))
+}
+
+// coreFlags adds the flags of Core's listener for services and returns what
+// makes the client from them, once they are parsed.
+func coreFlags(flags *flag.FlagSet) func() (corev1connect.CoreServiceClient, error) {
+	coreURL := flags.String("core-url", os.Getenv("GATEWAY_CORE_URL"), "Core's listener for services")
+	tlsCA := flags.String("core-tls-ca", os.Getenv("GATEWAY_CORE_TLS_CA"), "PEM file with the CA of Core's certificate")
+	tlsCert := flags.String("core-tls-cert", os.Getenv("GATEWAY_CORE_TLS_CERT"), "PEM file with the Gateway's certificate")
+	tlsKey := flags.String("core-tls-key", os.Getenv("GATEWAY_CORE_TLS_KEY"), "PEM file with its key")
+	return func() (corev1connect.CoreServiceClient, error) {
+		files, err := mtls.Optional(*tlsCA, *tlsCert, *tlsKey)
+		if err != nil {
+			return nil, err
+		}
+		if *coreURL == "" || files == nil {
+			return nil, errors.New("-core-url and the three -core-tls files are required")
+		}
+		tlsConfig, err := files.Client()
+		if err != nil {
+			return nil, err
+		}
+		client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true}}
+		return coreclient.New(client, *coreURL), nil
+	}
+}
+
+func runSynthetic(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("gateway synthetic", flag.ContinueOnError)
+	addr := flags.String("addr", cmp.Or(os.Getenv("GATEWAY_SYNTHETIC_ADDR"), "127.0.0.1:8087"), "listen address of the endpoint")
+	tenantFlag := flags.String("tenant", os.Getenv("GATEWAY_SYNTHETIC_TENANT"), "the test tenant's id")
+	account := flags.String("account", os.Getenv("GATEWAY_SYNTHETIC_ACCOUNT"), "the account's id")
+	webhookKey := flags.String("webhook-key", os.Getenv("GATEWAY_SYNTHETIC_WEBHOOK_KEY"), "the public key that signs deliveries, in base64")
+	amount := flags.String("amount", cmp.Or(os.Getenv("GATEWAY_SYNTHETIC_AMOUNT"), "1"), "of each posting, in the asset's smallest unit")
+	interval := flags.Duration("interval", synthetic.DefaultInterval, "from one round to the next")
+	timeout := flags.Duration("timeout", synthetic.DefaultTimeout, "how long an event may take to arrive")
+	rounds := flags.Int("rounds", 0, "end after that many rounds, with an error if one failed; 0: never")
+	core := coreFlags(flags)
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("synthetic: unexpected argument %q", flags.Arg(0))
+	}
+	tenantID, err := id.Parse(*tenantFlag)
+	if err != nil {
+		return fmt.Errorf("synthetic: -tenant: %w", err)
+	}
+	key, err := base64.StdEncoding.DecodeString(*webhookKey)
+	if err != nil {
+		return errors.New("synthetic: -webhook-key is not base64")
+	}
+	coreClient, err := core()
+	if err != nil {
+		return fmt.Errorf("synthetic: %w", err)
+	}
+	shutdown, err := telemetry.Setup(ctx, "gateway", os.Stderr)
+	if err != nil {
+		return err
+	}
+	err = synthetic.Run(ctx, synthetic.Config{
+		Addr: *addr, Core: coreClient, TenantID: tenantID, AccountID: *account, Amount: *amount, Key: key,
+		Clock: clock.System{}, Interval: *interval, Timeout: *timeout, Rounds: *rounds,
 	})
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
