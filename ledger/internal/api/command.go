@@ -148,31 +148,18 @@ func (s *service) CreateAsset(ctx context.Context, req *connect.Request[ledgerv1
 	if m.GetScale() < 0 || m.GetScale() > 38 {
 		return nil, invalid("scale: must be 0 to 38")
 	}
-	rounding, err := enumText("rounding", "ROUNDING_", m.GetRounding())
-	if err != nil {
-		return nil, err
-	}
-	minUnit, err := parseAmount("min_unit", m.GetMinUnit())
-	if err != nil {
-		return nil, err
-	}
-	if minUnit.Sign() <= 0 {
-		return nil, invalid("min_unit: must be greater than 0")
-	}
 	calendarID, err := parseID("calendar_id", m.GetCalendarId())
 	if err != nil {
 		return nil, err
 	}
-	hash := requestHash("CreateAsset").Str(m.GetCode()).Str(class).Int(int64(m.GetScale())).Str(rounding).
-		Str(minUnit.String()).ID(calendarID)
+	hash := requestHash("CreateAsset").Str(m.GetCode()).Str(class).Int(int64(m.GetScale())).ID(calendarID)
 	resp := &ledgerv1.CreateAssetResponse{}
 	err = s.run(ctx, req.Header(), m.GetMeta(), "CreateAsset", hash, resp,
 		func(q *store.Queries, tenantID id.ID) (outcome, error) {
 			assetID := id.New(s.clock)
 			resp.AssetId = assetID.String()
 			return outcome{}, q.InsertAsset(ctx, store.InsertAssetParams{
-				TenantID: tenantID, AssetID: assetID, Code: m.GetCode(), Class: class, Scale: m.GetScale(),
-				Rounding: rounding, MinUnit: minUnit, CalendarID: calendarID,
+				TenantID: tenantID, AssetID: assetID, Code: m.GetCode(), Class: class, Scale: m.GetScale(), CalendarID: calendarID,
 			})
 		})
 	if err != nil {

@@ -281,7 +281,7 @@ templ entitiesPage(user, outcome string, failed bool, entities []*corev1.Entity)
 	}
 }
 
-templ suspensePage(user, outcome string, failed bool, items []*corev1.SuspenseItem) {
+templ suspensePage(user, outcome string, failed bool, items []*corev1.SuspenseItem, units map[string]unit) {
 	@layout("Suspense", user) {
 		<h2>Suspense</h2>
 		if outcome != "" {
@@ -305,7 +305,7 @@ templ suspensePage(user, outcome string, failed bool, items []*corev1.SuspenseIt
 				for _, i := range items {
 					<tr>
 						<td>{ suspenseReason(i.Reason) }</td>
-						<td class="num">{ i.Amount }</td>
+						<td class="num">{ units[i.AssetId].withCode(i.Amount) }</td>
 						<td>{ i.Details.GetEndToEndRef() }</td>
 						<td>{ i.Details.GetCounterpartyName() }</td>
 						<td class="id">{ i.Details.GetIdentifier() }</td>
@@ -418,7 +418,7 @@ templ hooksPage(user, outcome string, failed bool, policies []*corev1.HookPolicy
 	}
 }
 
-templ approvalsPage(user string, approvals []*corev1.Approval, d decision) {
+templ approvalsPage(user string, approvals []*corev1.Approval, units map[string]unit, d decision) {
 	@layout("Approvals", user) {
 		<h2>Approvals</h2>
 		if d.Outcome != "" {
@@ -444,7 +444,7 @@ templ approvalsPage(user string, approvals []*corev1.Approval, d decision) {
 				</tr>
 				for _, a := range approvals {
 					<tr>
-						<td>{ details(a.Command) }</td>
+						<td>{ details(a.Command, units[a.ApprovalId]) }</td>
 						<td class="id">
 							if a.AccountId != "" {
 								<a href={ templ.URL("/accounts/" + a.AccountId) }>{ a.AccountId }</a>
@@ -618,7 +618,7 @@ templ operationsPage(user string, calendars []*corev1.Calendar, intents []*corev
 	}
 }
 
-templ accountPage(user string, account *corev1.Account, balance *corev1.Balance, entries []*corev1.Entry, form postForm) {
+templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.Balance, entries []*corev1.Entry, form postForm) {
 	@layout("Account "+account.AccountId, user) {
 		<h2>Account <span class="id">{ account.AccountId }</span></h2>
 		if form.Outcome != "" {
@@ -641,11 +641,11 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 			<dt>Opened</dt>
 			<dd>{ timestamp(account.OpenedAt) }</dd>
 			<dt>Asset</dt>
-			<dd class="id">{ account.AssetId }</dd>
+			<dd>{ u.Code } <span class="id">{ account.AssetId }</span></dd>
 		</dl>
 		<section>
 			<h3>Balance</h3>
-			<p>Amounts are in the asset's smallest unit.</p>
+			<p>Amounts are in { u.Code }.</p>
 			<table>
 				<tr>
 					<th class="num">Booked</th>
@@ -655,11 +655,11 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 					<th class="num">Available</th>
 				</tr>
 				<tr>
-					<td class="num" id="booked">{ balance.Booked }</td>
-					<td class="num">{ balance.PendingDebit }</td>
-					<td class="num">{ balance.Reserved }</td>
-					<td class="num">{ balance.CreditLimit }</td>
-					<td class="num" id="available">{ balance.Available }</td>
+					<td class="num" id="booked">{ u.show(balance.Booked) }</td>
+					<td class="num">{ u.show(balance.PendingDebit) }</td>
+					<td class="num">{ u.show(balance.Reserved) }</td>
+					<td class="num">{ u.show(balance.CreditLimit) }</td>
+					<td class="num" id="available">{ u.show(balance.Available) }</td>
 				</tr>
 			</table>
 		</section>
@@ -676,8 +676,8 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 					</select>
 				</label>
 				<label>
-					Amount, smallest unit
-					<input name="amount" class="num" inputmode="numeric" pattern="[0-9]+" value={ form.Amount } required/>
+					Amount, { u.Code }
+					<input name="amount" class="num" inputmode="decimal" pattern="[0-9]+(\.[0-9]+)?" value={ form.Amount } required/>
 				</label>
 				<button>Post</button>
 			</form>
@@ -702,8 +702,8 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/limit") } hx-disabled-elt="find button" hx-push-url="false">
 				<input type="hidden" name="key" value={ form.key("limit") }/>
 				<label>
-					Limit, smallest unit
-					<input name="limit" class="num" inputmode="numeric" pattern="[0-9]+" required/>
+					Limit, { u.Code }
+					<input name="limit" class="num" inputmode="decimal" pattern="[0-9]+(\.[0-9]+)?" required/>
 				</label>
 				<button>Request the limit</button>
 			</form>
@@ -720,8 +720,8 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 					</select>
 				</label>
 				<label>
-					Amount, smallest unit
-					<input name="amount" class="num" inputmode="numeric" pattern="[0-9]+" required/>
+					Amount, { u.Code }
+					<input name="amount" class="num" inputmode="decimal" pattern="[0-9]+(\.[0-9]+)?" required/>
 				</label>
 				<label>
 					Reason code
@@ -774,10 +774,10 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 						<tr>
 							<td>{ f.Period }</td>
 							<td class="num">{ fmt.Sprintf("%d of %d", f.Days, f.DaysInPeriod) }</td>
-							<td class="num">{ f.Amount }</td>
-							<td class="num">{ f.Charged }</td>
-							<td class="num">{ f.Waived }</td>
-							<td class="num">{ f.Open }</td>
+							<td class="num">{ u.show(f.Amount) }</td>
+							<td class="num">{ u.show(f.Charged) }</td>
+							<td class="num">{ u.show(f.Waived) }</td>
+							<td class="num">{ u.show(f.Open) }</td>
 							<td>{ f.InsufficientFunds }</td>
 						</tr>
 					}
@@ -823,8 +823,8 @@ templ accountPage(user string, account *corev1.Account, balance *corev1.Balance,
 							<td>{ e.BusinessDate }</td>
 							<td>{ e.ValueDate }</td>
 							<td>{ direction(e.Direction) }</td>
-							<td class="num">{ e.Amount }</td>
-							<td class="num">{ e.BalanceAfter }</td>
+							<td class="num">{ u.show(e.Amount) }</td>
+							<td class="num">{ u.show(e.BalanceAfter) }</td>
 							<td class="id">{ e.TransactionId }</td>
 						</tr>
 					}

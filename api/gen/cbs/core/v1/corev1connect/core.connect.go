@@ -141,6 +141,8 @@ const (
 	// CoreServiceListEntitiesProcedure is the fully-qualified name of the CoreService's ListEntities
 	// RPC.
 	CoreServiceListEntitiesProcedure = "/cbs.core.v1.CoreService/ListEntities"
+	// CoreServiceListAssetsProcedure is the fully-qualified name of the CoreService's ListAssets RPC.
+	CoreServiceListAssetsProcedure = "/cbs.core.v1.CoreService/ListAssets"
 	// CoreServiceListIdentifierHistoryProcedure is the fully-qualified name of the CoreService's
 	// ListIdentifierHistory RPC.
 	CoreServiceListIdentifierHistoryProcedure = "/cbs.core.v1.CoreService/ListIdentifierHistory"
@@ -197,6 +199,7 @@ type CoreServiceClient interface {
 	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
 	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
 	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
+	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 	ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error)
 	ListHookPolicies(context.Context, *connect.Request[v1.ListHookPoliciesRequest]) (*connect.Response[v1.ListHookPoliciesResponse], error)
@@ -464,6 +467,13 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listAssets: connect.NewClient[v1.ListAssetsRequest, v1.ListAssetsResponse](
+			httpClient,
+			baseURL+CoreServiceListAssetsProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ListAssets")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listIdentifierHistory: connect.NewClient[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse](
 			httpClient,
 			baseURL+CoreServiceListIdentifierHistoryProcedure,
@@ -537,6 +547,7 @@ type coreServiceClient struct {
 	listCalendars           *connect.Client[v1.ListCalendarsRequest, v1.ListCalendarsResponse]
 	resolveIdentifier       *connect.Client[v1.ResolveIdentifierRequest, v1.ResolveIdentifierResponse]
 	listEntities            *connect.Client[v1.ListEntitiesRequest, v1.ListEntitiesResponse]
+	listAssets              *connect.Client[v1.ListAssetsRequest, v1.ListAssetsResponse]
 	listIdentifierHistory   *connect.Client[v1.ListIdentifierHistoryRequest, v1.ListIdentifierHistoryResponse]
 	listSuspenseItems       *connect.Client[v1.ListSuspenseItemsRequest, v1.ListSuspenseItemsResponse]
 	listHookPolicies        *connect.Client[v1.ListHookPoliciesRequest, v1.ListHookPoliciesResponse]
@@ -743,6 +754,11 @@ func (c *coreServiceClient) ListEntities(ctx context.Context, req *connect.Reque
 	return c.listEntities.CallUnary(ctx, req)
 }
 
+// ListAssets calls cbs.core.v1.CoreService.ListAssets.
+func (c *coreServiceClient) ListAssets(ctx context.Context, req *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error) {
+	return c.listAssets.CallUnary(ctx, req)
+}
+
 // ListIdentifierHistory calls cbs.core.v1.CoreService.ListIdentifierHistory.
 func (c *coreServiceClient) ListIdentifierHistory(ctx context.Context, req *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error) {
 	return c.listIdentifierHistory.CallUnary(ctx, req)
@@ -805,6 +821,7 @@ type CoreServiceHandler interface {
 	ListCalendars(context.Context, *connect.Request[v1.ListCalendarsRequest]) (*connect.Response[v1.ListCalendarsResponse], error)
 	ResolveIdentifier(context.Context, *connect.Request[v1.ResolveIdentifierRequest]) (*connect.Response[v1.ResolveIdentifierResponse], error)
 	ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error)
+	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
 	ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error)
 	ListSuspenseItems(context.Context, *connect.Request[v1.ListSuspenseItemsRequest]) (*connect.Response[v1.ListSuspenseItemsResponse], error)
 	ListHookPolicies(context.Context, *connect.Request[v1.ListHookPoliciesRequest]) (*connect.Response[v1.ListHookPoliciesResponse], error)
@@ -1068,6 +1085,13 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceListAssetsHandler := connect.NewUnaryHandler(
+		CoreServiceListAssetsProcedure,
+		svc.ListAssets,
+		connect.WithSchema(coreServiceMethods.ByName("ListAssets")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceListIdentifierHistoryHandler := connect.NewUnaryHandler(
 		CoreServiceListIdentifierHistoryProcedure,
 		svc.ListIdentifierHistory,
@@ -1178,6 +1202,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceResolveIdentifierHandler.ServeHTTP(w, r)
 		case CoreServiceListEntitiesProcedure:
 			coreServiceListEntitiesHandler.ServeHTTP(w, r)
+		case CoreServiceListAssetsProcedure:
+			coreServiceListAssetsHandler.ServeHTTP(w, r)
 		case CoreServiceListIdentifierHistoryProcedure:
 			coreServiceListIdentifierHistoryHandler.ServeHTTP(w, r)
 		case CoreServiceListSuspenseItemsProcedure:
@@ -1353,6 +1379,10 @@ func (UnimplementedCoreServiceHandler) ResolveIdentifier(context.Context, *conne
 
 func (UnimplementedCoreServiceHandler) ListEntities(context.Context, *connect.Request[v1.ListEntitiesRequest]) (*connect.Response[v1.ListEntitiesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListEntities is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ListAssets is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) ListIdentifierHistory(context.Context, *connect.Request[v1.ListIdentifierHistoryRequest]) (*connect.Response[v1.ListIdentifierHistoryResponse], error) {

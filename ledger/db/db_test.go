@@ -52,7 +52,7 @@ var appendOnly = []string{"entities", "metadata_fields", "day_closes", "commands
 var sample = []struct{ table, insert string }{
 	{"calendars", `INSERT INTO calendars VALUES ($1, '00000000-0000-7000-8000-00000000000c', '2026-01-15')`},
 	{"day_closes", `INSERT INTO day_closes VALUES ($1, '00000000-0000-7000-8000-00000000000c', '2026-01-14', '2026-01-15', '2026-01-15 12:00:00+00')`},
-	{"assets", `INSERT INTO assets VALUES ($1, '00000000-0000-7000-8000-00000000000a', 'EUR', 'fiat', 2, 'half_even', 1, '00000000-0000-7000-8000-00000000000c', 'active')`},
+	{"assets", `INSERT INTO assets VALUES ($1, '00000000-0000-7000-8000-00000000000a', 'EUR', 'fiat', 2, '00000000-0000-7000-8000-00000000000c', 'active')`},
 	{"entities", `INSERT INTO entities VALUES ($1, '00000000-0000-7000-8000-00000000000e', 'E1')`},
 	{"metadata_fields", `INSERT INTO metadata_fields VALUES ($1, 'purpose', 'string', 'non_personal')`},
 	{"accounts", `INSERT INTO accounts (tenant_id, account_id, entity_id, asset_id, checked, status, created_at)
@@ -169,7 +169,9 @@ func TestGrants(t *testing.T) {
 		}
 	}
 	grant("ledger_app", "SELECT", "tenants")
-	grant("ledger_app", "INSERT,SELECT,UPDATE", "calendars", "assets", "accounts", "balances")
+	grant("ledger_app", "INSERT,SELECT,UPDATE", "calendars", "accounts", "balances")
+	grant("ledger_app", "INSERT,SELECT", "assets") // the scale never changes (C159)
+	grant("ledger_app", "UPDATE", "assets.status")
 	grant("ledger_app", "DELETE,INSERT,SELECT,UPDATE", "open_holds")
 	grant("ledger_app", "INSERT,SELECT", appendOnly...)
 	grant("ledger_redaction", "DELETE", "transaction_pii")
@@ -262,10 +264,19 @@ func TestTenantIsolation(t *testing.T) {
 			t.Errorf("tenant B reads %d rows of %s, %v", rows, table, err)
 		}
 	}
+	// Of an asset the role may update the status alone (C159), so its tenant
+	// cannot be set at all: the grant refuses what the policy would.
+	mutable = slices.DeleteFunc(mutable, func(table string) bool { return table == "assets" })
 	for _, table := range mutable {
 		if rows, err := ledgertest.Exec(d.App, b, "UPDATE "+table+" SET tenant_id = $1", b); err != nil || rows != 0 {
 			t.Errorf("tenant B updated %d rows of %s, %v", rows, table, err)
 		}
+	}
+	if rows, err := ledgertest.Exec(d.App, b, "UPDATE assets SET status = 'delisted'"); err != nil || rows != 0 {
+		t.Errorf("tenant B updated %d rows of assets, %v", rows, err)
+	}
+	if _, err := ledgertest.Exec(d.App, a, "UPDATE assets SET tenant_id = $1", b); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("tenant A moving an asset to B: %v", err)
 	}
 	if rows, err := ledgertest.Exec(d.App, b, "DELETE FROM open_holds"); err != nil || rows != 0 {
 		t.Errorf("tenant B deleted %d open holds, %v", rows, err)

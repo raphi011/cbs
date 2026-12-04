@@ -104,8 +104,12 @@ func run() error {
 		return err
 	}
 
+	scale, err := stack.AssetScale(devstack.SimRailAsset)
+	if err != nil {
+		return err
+	}
 	page, receiver, err := sandbox.New(sandbox.Config{
-		TenantID: stack.TenantID, SimRailURL: "http://" + devstack.SimRailAddr, ConsoleURL: "http://" + addr,
+		TenantID: stack.TenantID, SimRailURL: "http://" + devstack.SimRailAddr, Asset: devstack.SimRailAsset, Scale: scale, ConsoleURL: "http://" + addr,
 		Links: []sandbox.Link{{Name: "events (Redpanda Console)", URL: "http://localhost:8085"}, {Name: "databases (pgweb)", URL: "http://localhost:8086"}},
 		Services: []sandbox.Service{
 			{Name: "ledger", About: "Core's commands get stuck intents, which the console's operations page repairs once it runs again.", Stop: stack.StopLedger, Start: stack.StartLedger},

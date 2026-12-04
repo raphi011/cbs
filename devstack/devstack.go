@@ -27,12 +27,16 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
+	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
 	"github.com/raphi011/cbs/platform/mtls"
+	"github.com/raphi011/cbs/platform/tenant"
 )
 
 // The Dex of compose.yaml (compose/dex/config.yaml): the issuer of staff
@@ -181,9 +185,9 @@ func ClientToken(clientID, clientSecret string) (token, subject string, err erro
 
 // What the platform's services may do at Core's listener for them: the
 // Gateway's rail adapter with the type codes it books, and the
-// synthetic-tenant check.
+// synthetic-tenant check, and the sandbox page for the scale it shows amounts in.
 const (
-	ServiceAllow     = "gateway=ResolveIdentifier,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem;synthetic=PostTransaction"
+	ServiceAllow     = "gateway=ResolveIdentifier,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem;synthetic=PostTransaction;sandbox=ListAssets"
 	ServiceTypeCodes = "gateway=SIMRAIL_;synthetic=DEPOSIT,WITHDRAWAL"
 )
 
@@ -353,6 +357,9 @@ func WaitRelay(dsns ...string) error {
 // SimRailAddr is where SimRail serves the simulated scheme.
 const SimRailAddr = "127.0.0.1:8084"
 
+// SimRailAsset is the code of the asset the simulated rail is in.
+const SimRailAsset = "EUR"
+
 // gateway builds the Gateway's binary and migrates its database, once.
 func (s *Stack) gateway() (string, error) {
 	if s.gatewayBinary != "" {
@@ -386,7 +393,31 @@ func (s *Stack) SimRail() error {
 	if err != nil {
 		return err
 	}
-	return s.Serve(SimRailAddr, gateway, "simrail", "-addr", SimRailAddr)
+	return s.Serve(SimRailAddr, gateway, "simrail", "-addr", SimRailAddr, "-asset", SimRailAsset)
+}
+
+// AssetScale asks Core for the scale of an asset of the stack's tenant
+// (C159), as the sandbox with a certificate of its own.
+func (s *Stack) AssetScale(code string) (int, error) {
+	tlsConfig, err := mtls.DevFiles(s.dir, "sandbox").Client()
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	core := corev1connect.NewCoreServiceClient(&http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig}}, "https://"+s.ServiceAddr)
+	req := connect.NewRequest(&corev1.ListAssetsRequest{})
+	req.Header().Set(tenant.Header, s.TenantID)
+	list, err := core.ListAssets(ctx, req)
+	if err != nil {
+		return 0, fmt.Errorf("core ListAssets: %w", err)
+	}
+	for _, a := range list.Msg.Assets {
+		if a.Code == code {
+			return int(a.Scale), nil
+		}
+	}
+	return 0, fmt.Errorf("the tenant has no asset %s", code)
 }
 
 // Webhooks starts the sender of webhooks, with a signing key of the run. It
@@ -539,7 +570,7 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 			s.env = append(s.env, name+"="+s.dsn[name])
 		}
 	}
-	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "gateway", "synthetic"); err != nil {
+	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "gateway", "synthetic", "sandbox"); err != nil {
 		return nil, err
 	}
 	ledgerTLS, coreTLS, gatewayTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core"), mtls.DevFiles(dir, "gateway")

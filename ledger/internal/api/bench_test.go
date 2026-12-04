@@ -106,7 +106,7 @@ func BenchmarkPostTransaction(b *testing.B) {
 		calendar := call(b, f.c.CreateCalendar, &ledgerv1.CreateCalendarRequest{Meta: f.meta(), CurrentBusinessDate: businessDate}).CalendarId
 		ownAssets[i] = call(b, f.c.CreateAsset, &ledgerv1.CreateAssetRequest{
 			Meta: f.meta(), Code: fmt.Sprintf("A%d", i), Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
-			Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar,
+			CalendarId: calendar,
 		}).AssetId
 	}
 	internal := f.account(false)

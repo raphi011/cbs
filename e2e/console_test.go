@@ -186,7 +186,7 @@ func TestConsole(t *testing.T) {
 	account := c.field(accountLink, c.browser(devstack.Checker).approveNext())
 	at = "/accounts/" + account
 	status, _, page = c.send(at, nil)
-	if status != http.StatusOK || !strings.Contains(page, "<dd>active</dd>") || !strings.Contains(page, `id="booked">0<`) {
+	if status != http.StatusOK || !strings.Contains(page, "<dd>active</dd>") || !strings.Contains(page, `id="booked">0.00<`) {
 		t.Fatalf("the opened account: status %d:\n%s", status, page)
 	}
 	if _, _, list := c.send("/approvals", nil); !strings.Contains(list, "Nothing waits") {
@@ -202,12 +202,12 @@ func TestConsole(t *testing.T) {
 
 	// Deposit: the form sent twice books once, and shows the same outcome.
 	key := c.field(keyField, page)
-	status, _, page = c.send(at, posting(key, "DEPOSIT", "1000"))
+	status, _, page = c.send(at, posting(key, "DEPOSIT", "10.00"))
 	deposit := c.field(bookedTxn, page)
-	if status != http.StatusOK || !strings.Contains(page, `id="booked">1000<`) || c.field(keyField, page) == key {
+	if status != http.StatusOK || !strings.Contains(page, `id="booked">10.00<`) || c.field(keyField, page) == key {
 		t.Errorf("deposit: status %d:\n%s", status, page)
 	}
-	if _, _, again := c.send(at, posting(key, "DEPOSIT", "1000")); c.field(bookedTxn, again) != deposit {
+	if _, _, again := c.send(at, posting(key, "DEPOSIT", "10.00")); c.field(bookedTxn, again) != deposit {
 		t.Errorf("the deposit form sent twice:\n%s", again)
 	}
 	if entries := c.entries(account); len(entries) != 1 || entries[0].TransactionId != deposit ||
@@ -216,7 +216,7 @@ func TestConsole(t *testing.T) {
 	}
 
 	// The signed-in user is the actor of the command.
-	_, _, page = c.send(at, posting(c.field(keyField, page), "WITHDRAWAL", "300"))
+	_, _, page = c.send(at, posting(c.field(keyField, page), "WITHDRAWAL", "3"))
 	withdrawal := c.field(bookedTxn, page)
 	_, maker := signIn(t, devstack.Maker)
 	if got := call(t, c.ledger.GetTransaction, &ledgerv1.GetTransactionRequest{TransactionId: withdrawal}).Actor; got != maker {
@@ -224,15 +224,15 @@ func TestConsole(t *testing.T) {
 	}
 
 	// A rejection is an outcome on the page, and books nothing.
-	status, _, page = c.send(at, posting(c.field(keyField, page), "WITHDRAWAL", "701"))
-	if status != http.StatusOK || !strings.Contains(page, "Rejected: insufficient_funds") || !strings.Contains(page, `id="available">700<`) {
+	status, _, page = c.send(at, posting(c.field(keyField, page), "WITHDRAWAL", "7.01"))
+	if status != http.StatusOK || !strings.Contains(page, "Rejected: insufficient_funds") || !strings.Contains(page, `id="available">7.00<`) {
 		t.Errorf("overdraw: status %d:\n%s", status, page)
 	}
 	// A request Core refuses keeps its key and what was typed.
 	key = c.field(keyField, page)
-	status, _, page = c.send(at, posting(key, "WITHDRAWAL", "1.5"))
-	if status != http.StatusUnprocessableEntity || c.field(keyField, page) != key || !strings.Contains(page, `value="1.5"`) {
-		t.Errorf("amount 1.5: status %d:\n%s", status, page)
+	status, _, page = c.send(at, posting(key, "WITHDRAWAL", "1.555"))
+	if status != http.StatusUnprocessableEntity || c.field(keyField, page) != key || !strings.Contains(page, `value="1.555"`) {
+		t.Errorf("amount 1.555: status %d:\n%s", status, page)
 	}
 	// A form posted by a page of another site is refused.
 	if status, _, _ := c.send(at, posting(key, "DEPOSIT", "5"), "Sec-Fetch-Site", "cross-site"); status != http.StatusForbidden {
@@ -246,7 +246,7 @@ func TestConsole(t *testing.T) {
 	}
 	// The page lists them, newest first.
 	_, _, page = c.send(at, nil)
-	if w, d := strings.Index(page, withdrawal), strings.Index(page, deposit); w < 0 || d < w || !strings.Contains(page, `id="booked">700<`) {
+	if w, d := strings.Index(page, withdrawal), strings.Index(page, deposit); w < 0 || d < w || !strings.Contains(page, `id="booked">7.00<`) {
 		t.Errorf("account page:\n%s", page)
 	}
 
@@ -288,7 +288,7 @@ func TestConsole(t *testing.T) {
 	// page shows it. Someone without a role sees nothing.
 	c.signIn(devstack.Checker)
 	status, _, page = c.send(at, nil)
-	if status != http.StatusOK || !strings.Contains(page, devstack.Checker) || !strings.Contains(page, `id="booked">700<`) {
+	if status != http.StatusOK || !strings.Contains(page, devstack.Checker) || !strings.Contains(page, `id="booked">7.00<`) {
 		t.Errorf("the checker's account page: status %d:\n%s", status, page)
 	}
 	if status, _, page := c.send(at, posting(c.field(keyField, page), "DEPOSIT", "9")); status != http.StatusForbidden || !strings.Contains(page, "Not allowed") {
@@ -374,8 +374,8 @@ func TestConsoleLifecycle(t *testing.T) {
 	}
 	const requested = "waits for a checker"
 
-	_, _, page := c.send(at, posting(c.meta().IdempotencyKey, "DEPOSIT", "1000"))
-	want("deposit", http.StatusOK, page, `id="booked">1000<`, `id="blocked">no<`, party, "owner, verified")
+	_, _, page := c.send(at, posting(c.meta().IdempotencyKey, "DEPOSIT", "10.00"))
+	want("deposit", http.StatusOK, page, `id="booked">10.00<`, `id="blocked">no<`, party, "owner, verified")
 
 	// Block at once; unblock through the checker.
 	status, page := do("block", "debits", "1")
@@ -391,16 +391,16 @@ func TestConsoleLifecycle(t *testing.T) {
 	want("after the unblock", http.StatusOK, page, `id="blocked">no<`)
 
 	// Overdraft limit: one request rejected, one approved.
-	status, page = do("limit", "limit", "900")
+	status, page = do("limit", "limit", "9")
 	want("limit", status, page, requested)
 	_, _, list = checker.send("/approvals", nil)
-	want("the checker's list", http.StatusOK, list, "overdraft limit 900")
+	want("the checker's list", http.StatusOK, list, "overdraft limit 9.00 EUR")
 	_, _, page = checker.send("/approvals/"+checker.field(approvalForm, list), url.Values{"key": {c.meta().IdempotencyKey}, "decision": {"reject"}})
 	want("reject", http.StatusOK, page, "Rejected the request.", "Nothing waits")
 	if got := c.balance(account).CreditLimit; got != "0" {
 		t.Errorf("credit limit after the rejected request: %s", got)
 	}
-	do("limit", "limit", "500")
+	do("limit", "limit", "5.00")
 	checker.approveNext()
 	if got := c.balance(account).CreditLimit; got != "500" {
 		t.Errorf("credit limit: %s", got)
@@ -410,10 +410,10 @@ func TestConsoleLifecycle(t *testing.T) {
 	}
 
 	// Manual adjustment.
-	status, page = do("adjust", "direction", "DIRECTION_CREDIT", "amount", "250", "reason_code", "ERR-1", "document_ref", "doc 9")
-	want("adjust", status, page, requested, `id="booked">1000<`)
+	status, page = do("adjust", "direction", "DIRECTION_CREDIT", "amount", "2.50", "reason_code", "ERR-1", "document_ref", "doc 9")
+	want("adjust", status, page, requested, `id="booked">10.00<`)
 	_, _, list = checker.send("/approvals", nil)
-	want("the checker's list", http.StatusOK, list, "adjustment: credit 250, reason ERR-1, document doc 9")
+	want("the checker's list", http.StatusOK, list, "adjustment: credit 2.50 EUR, reason ERR-1, document doc 9")
 	checker.approveNext()
 	c.wantEntries(account, credit, "1000", credit, "250")
 
@@ -442,10 +442,10 @@ func TestConsoleLifecycle(t *testing.T) {
 	checker.approveNext()
 	status, page = do("complete")
 	want("complete with a balance", status, page, "Rejected: balance_not_zero", "<dd>closing</dd>")
-	do("adjust", "direction", "DIRECTION_DEBIT", "amount", "1250", "reason_code", "PAYOUT", "document_ref", "doc 10")
+	do("adjust", "direction", "DIRECTION_DEBIT", "amount", "12.50", "reason_code", "PAYOUT", "document_ref", "doc 10")
 	checker.approveNext()
 	status, page = do("complete")
-	want("complete", status, page, "Done: complete", "<dd>closed</dd>", `id="booked">0<`)
+	want("complete", status, page, "Done: complete", "<dd>closed</dd>", `id="booked">0.00<`)
 	c.wantEntries(account, credit, "1000", credit, "250", debit, "1250")
 
 	// The checker enters nothing, and there is no other action.
@@ -480,7 +480,7 @@ func TestConsoleFees(t *testing.T) {
 		}
 	}
 	status, page := fee()
-	for _, text := range []string{"Done: fee", "<td>2026-01</td>", "17 of 31", `<td class="num">274</td>`, `id="booked">-274<`} {
+	for _, text := range []string{"Done: fee", "<td>2026-01</td>", "17 of 31", `<td class="num">2.74</td>`, `id="booked">-2.74<`} {
 		if status != http.StatusOK || !strings.Contains(page, text) {
 			t.Fatalf("the fee of January: status %d, no %q in the page:\n%s", status, text, page)
 		}

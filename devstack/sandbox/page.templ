@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"github.com/raphi011/cbs/platform/money"
 	"net/url"
 	"strconv"
 	"strings"
@@ -47,7 +48,7 @@ templ page(cfg Config, running map[string]bool, o outcome, payments []payment, w
 				<h2>A payment in</h2>
 				<p>The scheme delivers a payment for an IBAN of an account page, or for one that is none: it goes to suspense. The simulated screening vetoes the counterparties { strings.Join(cfg.Deny, " and ") } once a type code has a hook (the console's hooks page; payments in book SIMRAIL_CREDIT).</p>
 				<form method="post" action="/payments/in">
-					@paymentFields("Counterparty")
+					@paymentFields(cfg, "Counterparty")
 					<button>Deliver</button>
 				</form>
 			</section>
@@ -55,7 +56,7 @@ templ page(cfg Config, running map[string]bool, o outcome, payments []payment, w
 				<h2>A payment out</h2>
 				<p>A customer pays from their account: the rail holds the amount until the scheme answers. Payments out book SIMRAIL_DEBIT.</p>
 				<form method="post" action="/payments/out">
-					@paymentFields("Receiver")
+					@paymentFields(cfg, "Receiver")
 					<button>Send</button>
 				</form>
 			</section>
@@ -83,7 +84,7 @@ templ page(cfg Config, running map[string]bool, o outcome, payments []payment, w
 									<td colspan="7">{ p.Err }</td>
 								} else {
 									<td>{ p.Direction }</td>
-									<td class="num">{ p.Amount }</td>
+									<td class="num">{ cfg.amount(p.Amount) }</td>
 									<td>{ p.Status }</td>
 									<td>{ p.Reason }</td>
 									<td class="id">
@@ -231,7 +232,7 @@ templ page(cfg Config, running map[string]bool, o outcome, payments []payment, w
 			</section>
 			<section>
 				<h2>A synthetic round</h2>
-				<p>The synthetic-tenant check deposits 1 on an account and withdraws it again, and waits for both events at its webhook endpoint.</p>
+				<p>The synthetic-tenant check deposits { cfg.amount("1") } on an account and withdraws it again, and waits for both events at its webhook endpoint.</p>
 				<form method="post" action="/synthetic">
 					<label>
 						Account
@@ -244,7 +245,7 @@ templ page(cfg Config, running map[string]bool, o outcome, payments []payment, w
 	</html>
 }
 
-templ paymentFields(counterparty string) {
+templ paymentFields(cfg Config, counterparty string) {
 	<label>
 		Reference
 		<input name="ref" class="id" value={ newRef() } maxlength="100" required/>
@@ -254,8 +255,8 @@ templ paymentFields(counterparty string) {
 		<input name="identifier" class="id" size="24" required/>
 	</label>
 	<label>
-		Amount, in cents
-		<input name="amount" class="num" size="8" value="1000" required/>
+		Amount, in { cfg.Asset }
+		<input name="amount" class="num" size="8" value={ money.FromInt64(1000).Format(cfg.Scale) } required/>
 	</label>
 	<label>
 		{ counterparty }

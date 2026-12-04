@@ -28,6 +28,7 @@ import (
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
+	"github.com/raphi011/cbs/platform/money"
 )
 
 // htmx 2.0.4, https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js
@@ -359,12 +360,16 @@ func (a *App) showEntities(w http.ResponseWriter, r *http.Request, status int, o
 
 func (a *App) showSuspense(w http.ResponseWriter, r *http.Request, status int, outcome string, failed bool) {
 	list, err := a.core.ListSuspenseItems(r.Context(), connect.NewRequest(&corev1.ListSuspenseItemsRequest{}))
+	var units map[string]unit
+	if err == nil {
+		units, err = a.units(r.Context())
+	}
 	if err != nil {
 		status, text := problem(r.Context(), err)
 		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
-	render(w, r, status, suspensePage(signedIn(r.Context()).email, outcome, failed, list.Msg.Items))
+	render(w, r, status, suspensePage(signedIn(r.Context()).email, outcome, failed, list.Msg.Items, units))
 }
 
 // clearSuspense asks to apply an item to an account or to send it back; a
@@ -532,6 +537,68 @@ func (a *App) partyStatus(w http.ResponseWriter, r *http.Request) {
 	a.showHome(w, r, http.StatusOK, newKey(), text, false)
 }
 
+// unit is how amounts of one asset are shown and read (C57): Core's
+// contract has integers in the smallest unit, staff see and type decimals.
+// The zero unit is an asset Core did not list; its amounts stay integers and
+// say so.
+type unit struct {
+	Code  string
+	Scale int
+}
+
+// show is the decimal form of an amount Core sent.
+func (u unit) show(units string) string {
+	a, err := money.Parse(units)
+	if err != nil {
+		return units
+	}
+	if u.Code == "" {
+		return units + " smallest units"
+	}
+	return a.Format(u.Scale)
+}
+
+func (u unit) withCode(units string) string {
+	if u.Code == "" {
+		return u.show(units)
+	}
+	return u.show(units) + " " + u.Code
+}
+
+// read is the amount for Core of a decimal that staff typed. More decimal
+// places than the asset has are refused, not rounded.
+func (u unit) read(field, typed string) (string, error) {
+	a, err := money.ParseDecimal(typed, u.Scale)
+	if err != nil || u.Code == "" {
+		return "", connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("%s: must be a number with at most %d decimal places", field, u.Scale))
+	}
+	return a.String(), nil
+}
+
+// units returns the tenant's assets by asset id.
+func (a *App) units(ctx context.Context) (map[string]unit, error) {
+	list, err := a.core.ListAssets(ctx, connect.NewRequest(&corev1.ListAssetsRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	units := map[string]unit{}
+	for _, asset := range list.Msg.Assets {
+		units[asset.AssetId] = unit{Code: asset.Code, Scale: int(asset.Scale)}
+	}
+	return units, nil
+}
+
+// unitOf returns the unit of the account's asset.
+func (a *App) unitOf(ctx context.Context, accountID string) (unit, error) {
+	account, err := a.core.GetAccount(ctx, connect.NewRequest(&corev1.GetAccountRequest{AccountId: accountID}))
+	if err != nil {
+		return unit{}, err
+	}
+	units, err := a.units(ctx)
+	return units[account.Msg.Account.AssetId], err
+}
+
 // postForm is the state of the forms on the account page.
 type postForm struct {
 	Key, Action      string // the key of the form that was sent, if it can be sent again
@@ -551,9 +618,17 @@ func (f postForm) key(action string) string {
 
 func (a *App) post(w http.ResponseWriter, r *http.Request) {
 	form := postForm{Action: "post", TypeCode: r.PostFormValue("type_code"), Amount: strings.TrimSpace(r.PostFormValue("amount"))}
-	resp, err := a.core.PostTransaction(r.Context(), connect.NewRequest(&corev1.PostTransactionRequest{
-		Meta: meta(r), TypeCode: form.TypeCode, AccountId: r.PathValue("id"), Amount: form.Amount,
-	}))
+	u, err := a.unitOf(r.Context(), r.PathValue("id"))
+	var amount string
+	if err == nil {
+		amount, err = u.read("amount", form.Amount)
+	}
+	var resp *connect.Response[corev1.PostTransactionResponse]
+	if err == nil {
+		resp, err = a.core.PostTransaction(r.Context(), connect.NewRequest(&corev1.PostTransactionRequest{
+			Meta: meta(r), TypeCode: form.TypeCode, AccountId: r.PathValue("id"), Amount: amount,
+		}))
+	}
 	status := http.StatusOK
 	switch {
 	case err != nil:
@@ -564,7 +639,7 @@ func (a *App) post(w http.ResponseWriter, r *http.Request) {
 		// A rejection is the command's outcome, not a failure of the page.
 		form = postForm{Outcome: "Rejected: " + resp.Msg.RejectionReason, Failed: true}
 	default:
-		form = postForm{Outcome: "Booked: " + strings.ToLower(form.TypeCode) + " of " + form.Amount + ", transaction " + resp.Msg.TransactionId}
+		form = postForm{Outcome: "Booked: " + strings.ToLower(form.TypeCode) + " of " + u.withCode(amount) + ", transaction " + resp.Msg.TransactionId}
 	}
 	a.showAccount(w, r, status, form)
 }
@@ -581,13 +656,22 @@ func (a *App) act(w http.ResponseWriter, r *http.Request) {
 		rejection, _, err = send(ctx, a.core.BlockAccount, &corev1.BlockAccountRequest{Meta: meta(r), AccountId: accountID, Debits: debits, Credits: credits})
 	case "unblock":
 		rejection, approvalID, err = send(ctx, a.core.UnblockAccount, &corev1.UnblockAccountRequest{Meta: meta(r), AccountId: accountID, Debits: debits, Credits: credits})
-	case "limit":
-		rejection, approvalID, err = send(ctx, a.core.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: meta(r), AccountId: accountID, Limit: value("limit")})
-	case "adjust":
-		rejection, approvalID, err = send(ctx, a.core.PostManualAdjustment, &corev1.PostManualAdjustmentRequest{
-			Meta: meta(r), AccountId: accountID, Direction: corev1.Direction(corev1.Direction_value[value("direction")]),
-			Amount: value("amount"), ReasonCode: value("reason_code"), DocumentRef: value("document_ref"),
-		})
+	case "limit", "adjust":
+		var u unit
+		var amount string
+		if u, err = a.unitOf(ctx, accountID); err != nil {
+			break
+		}
+		if action == "limit" {
+			if amount, err = u.read("limit", value("limit")); err == nil {
+				rejection, approvalID, err = send(ctx, a.core.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: meta(r), AccountId: accountID, Limit: amount})
+			}
+		} else if amount, err = u.read("amount", value("amount")); err == nil {
+			rejection, approvalID, err = send(ctx, a.core.PostManualAdjustment, &corev1.PostManualAdjustmentRequest{
+				Meta: meta(r), AccountId: accountID, Direction: corev1.Direction(corev1.Direction_value[value("direction")]),
+				Amount: amount, ReasonCode: value("reason_code"), DocumentRef: value("document_ref"),
+			})
+		}
 	case "party":
 		rejection, approvalID, err = send(ctx, a.core.SetPartyRole, &corev1.SetPartyRoleRequest{
 			Meta: meta(r), AccountId: accountID, PartyId: value("party_id"),
@@ -630,12 +714,16 @@ func (a *App) showAccount(w http.ResponseWriter, r *http.Request, status int, fo
 	if err == nil {
 		list, err = a.core.ListTransactions(ctx, connect.NewRequest(&corev1.ListTransactionsRequest{AccountId: accountID}))
 	}
+	var units map[string]unit
+	if err == nil {
+		units, err = a.units(ctx)
+	}
 	if err != nil {
 		status, text := problem(ctx, err)
 		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
-	render(w, r, status, accountPage(signedIn(r.Context()).email, account.Msg.Account, balance.Msg.Balance, list.Msg.Entries, form))
+	render(w, r, status, accountPage(signedIn(r.Context()).email, account.Msg.Account, units[account.Msg.Account.AssetId], balance.Msg.Balance, list.Msg.Entries, form))
 }
 
 // decision is what the approvals page says about the decision just sent.
@@ -681,12 +769,20 @@ func (a *App) decide(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) showApprovals(w http.ResponseWriter, r *http.Request, status int, d decision) {
 	list, err := a.core.ListApprovals(r.Context(), connect.NewRequest(&corev1.ListApprovalsRequest{}))
+	// The unit of each request that names an amount, by approval id.
+	units := map[string]unit{}
+	for i := 0; err == nil && i < len(list.Msg.Approvals); i++ {
+		switch p := list.Msg.Approvals[i]; p.GetCommand().GetCommand().(type) {
+		case *corev1.PendingCommand_SetOverdraftLimit, *corev1.PendingCommand_PostManualAdjustment:
+			units[p.ApprovalId], err = a.unitOf(r.Context(), p.AccountId)
+		}
+	}
 	if err != nil {
 		status, text := problem(r.Context(), err)
 		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
-	render(w, r, status, approvalsPage(signedIn(r.Context()).email, list.Msg.Approvals, d))
+	render(w, r, status, approvalsPage(signedIn(r.Context()).email, list.Msg.Approvals, units, d))
 }
 
 // repair is what the operations page says about the form just sent.
@@ -787,8 +883,9 @@ func partyIDs(accounts []*corev1.Account) []string {
 	return slices.Compact(ids)
 }
 
-// details says in a line what a pending command asks for.
-func details(c *corev1.PendingCommand) string {
+// details says in a line what a pending command asks for; u is the unit of
+// its amount, if it has one.
+func details(c *corev1.PendingCommand, u unit) string {
 	which := func(debits, credits bool) string {
 		switch {
 		case debits && credits:
@@ -808,10 +905,10 @@ func details(c *corev1.PendingCommand) string {
 	case *corev1.PendingCommand_UnblockAccount:
 		return "lift the block on " + which(c.UnblockAccount.GetDebits(), c.UnblockAccount.GetCredits())
 	case *corev1.PendingCommand_SetOverdraftLimit:
-		return "overdraft limit " + c.SetOverdraftLimit.GetLimit()
+		return "overdraft limit " + u.withCode(c.SetOverdraftLimit.GetLimit())
 	case *corev1.PendingCommand_PostManualAdjustment:
 		m := c.PostManualAdjustment
-		return "adjustment: " + direction(m.GetDirection()) + " " + m.GetAmount() + ", reason " + m.GetReasonCode() + ", document " + m.GetDocumentRef()
+		return "adjustment: " + direction(m.GetDirection()) + " " + u.withCode(m.GetAmount()) + ", reason " + m.GetReasonCode() + ", document " + m.GetDocumentRef()
 	case *corev1.PendingCommand_SetPartyRole:
 		if c.SetPartyRole.GetRemove() {
 			return "remove party " + c.SetPartyRole.GetPartyId()

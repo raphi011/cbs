@@ -26,7 +26,9 @@ $$;
 GRANT SELECT ON tenants TO ledger_app;
 
 -- Mutable tables.
-GRANT SELECT, INSERT, UPDATE ON calendars, assets, accounts, balances TO ledger_app;
+GRANT SELECT, INSERT, UPDATE ON calendars, accounts, balances TO ledger_app;
+-- An asset changes its status only: amounts are counted in its scale.
+GRANT SELECT, INSERT, UPDATE (status) ON assets TO ledger_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON open_holds TO ledger_app;
 
 -- Append-only tables: no UPDATE, DELETE or TRUNCATE. Partitions get no grant

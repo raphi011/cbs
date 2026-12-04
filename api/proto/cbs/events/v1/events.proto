@@ -207,9 +207,7 @@ message AssetAdded {
   string code = 2;
   string class = 3; // fiat, crypto, security, points
   int32 scale = 4; // decimal places of the smallest unit
-  string rounding = 5; // half_even, half_up, down, up
-  string min_unit = 6;
-  string calendar_id = 7;
+  string calendar_id = 5;
 }
 
 message AssetStatusChanged {
@@ -336,6 +334,7 @@ message Balance {
   string credit_limit = 5;
   string available = 6;
   int64 last_seq = 7; // the seq of the account's newest posting
+  string asset_id = 8; // of the account: its amounts are in this asset's smallest unit
 }
 
 // A hold as it is after the event.

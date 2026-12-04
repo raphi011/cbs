@@ -37,16 +37,17 @@ func (q *Queries) Added(ctx context.Context, arg AddedParams) error {
 }
 
 const begin = `-- name: Begin :execrows
-INSERT INTO assets (tenant_id, code, status) VALUES ($1, $2, 'adding') ON CONFLICT DO NOTHING
+INSERT INTO assets (tenant_id, code, scale, status) VALUES ($1, $2, $3, 'adding') ON CONFLICT DO NOTHING
 `
 
 type BeginParams struct {
 	TenantID id.ID
 	Code     string
+	Scale    int32
 }
 
 func (q *Queries) Begin(ctx context.Context, arg BeginParams) (int64, error) {
-	result, err := q.db.Exec(ctx, begin, arg.TenantID, arg.Code)
+	result, err := q.db.Exec(ctx, begin, arg.TenantID, arg.Code, arg.Scale)
 	if err != nil {
 		return 0, err
 	}
@@ -77,18 +78,61 @@ func (q *Queries) Code(ctx context.Context, assetID *id.ID) (string, error) {
 }
 
 const create = `-- name: Create :exec
-INSERT INTO assets (tenant_id, code, asset_id, status) VALUES ($1, $2, $3, 'active')
+INSERT INTO assets (tenant_id, code, asset_id, scale, status) VALUES ($1, $2, $3, $4, 'active')
 `
 
 type CreateParams struct {
 	TenantID id.ID
 	Code     string
 	AssetID  *id.ID
+	Scale    int32
 }
 
 func (q *Queries) Create(ctx context.Context, arg CreateParams) error {
-	_, err := q.db.Exec(ctx, create, arg.TenantID, arg.Code, arg.AssetID)
+	_, err := q.db.Exec(ctx, create,
+		arg.TenantID,
+		arg.Code,
+		arg.AssetID,
+		arg.Scale,
+	)
 	return err
+}
+
+const list = `-- name: List :many
+SELECT asset_id::uuid, code, scale, status FROM assets WHERE asset_id IS NOT NULL ORDER BY code
+`
+
+type ListRow struct {
+	AssetID id.ID
+	Code    string
+	Scale   int32
+	Status  string
+}
+
+// The assets the Ledger has, by code.
+func (q *Queries) List(ctx context.Context) ([]ListRow, error) {
+	rows, err := q.db.Query(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRow
+	for rows.Next() {
+		var i ListRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.Code,
+			&i.Scale,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lock = `-- name: Lock :one

@@ -17,7 +17,6 @@ import (
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/platform/id"
-	"github.com/raphi011/cbs/platform/money"
 )
 
 // enumText is the name of an enum value as events and tables have it:
@@ -40,32 +39,26 @@ func (s *Service) AddAsset(ctx context.Context, req *connect.Request[corev1.AddA
 	if m.GetScale() < 0 || m.GetScale() > 38 {
 		return nil, invalid("scale: must be 0 to 38")
 	}
-	if _, known := corev1.Rounding_name[int32(m.GetRounding())]; !known || m.GetRounding() == corev1.Rounding_ROUNDING_UNSPECIFIED {
-		return nil, invalid("rounding: must be set")
-	}
-	if minUnit, err := money.Parse(m.GetMinUnit()); err != nil || minUnit.Sign() <= 0 {
-		return nil, invalid("min_unit: must be an integer greater than 0 in canonical form")
-	}
 	calendarID, err := parseID("calendar_id", m.GetCalendarId())
 	if err != nil {
 		return nil, err
 	}
 	resp := &corev1.AddAssetResponse{}
-	hash := commandlog.Hash("AddAsset", m.GetCode(), m.GetClass().String(), fmt.Sprint(m.GetScale()), m.GetRounding().String(), m.GetMinUnit(), calendarID.String())
+	hash := commandlog.Hash("AddAsset", m.GetCode(), m.GetClass().String(), fmt.Sprint(m.GetScale()), calendarID.String())
 	err = s.run(ctx, req.Header(), m.GetMeta(), "AddAsset", hash, resp,
 		func(tx pgx.Tx, tenantID id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
 			if _, found, err := calendar.Lock(ctx, tx, calendarID); err != nil {
 				return prepared{}, err
 			} else if !found {
 				resp.RejectionReason = "calendar_not_found"
-			} else if free, err := assets.Begin(ctx, tx, tenantID, m.GetCode()); err != nil {
+			} else if free, err := assets.Begin(ctx, tx, tenantID, m.GetCode(), m.GetScale()); err != nil {
 				return prepared{}, err
 			} else if !free {
 				resp.RejectionReason = "asset_code_exists"
 			}
 			return prepared{rejection: resp.RejectionReason, ledgerRequest: &ledgerv1.CreateAssetRequest{
 				Meta: ledgerMeta, Code: m.GetCode(), Class: ledgerv1.AssetClass(m.GetClass()), Scale: m.GetScale(),
-				Rounding: ledgerv1.Rounding(m.GetRounding()), MinUnit: m.GetMinUnit(), CalendarId: calendarID.String(),
+				CalendarId: calendarID.String(),
 			}}, nil
 		})
 	if err != nil {
@@ -89,7 +82,7 @@ func applyAddAsset(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent
 	err = s.emit(ctx, tx, in.TenantID, assetID, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AssetAdded{AssetAdded: &eventsv1.AssetAdded{
 			AssetId: assetID.String(), Code: sent.GetCode(), Class: enumText("ASSET_CLASS_", sent.GetClass()), Scale: sent.GetScale(),
-			Rounding: enumText("ROUNDING_", sent.GetRounding()), MinUnit: sent.GetMinUnit(), CalendarId: sent.GetCalendarId(),
+			CalendarId: sent.GetCalendarId(),
 		}}
 	})
 	return &corev1.AddAssetResponse{AssetId: assetID.String()}, "", err
@@ -153,4 +146,19 @@ func applySetAssetStatus(ctx context.Context, s *Service, tx pgx.Tx, in intents.
 		}}
 	})
 	return &corev1.SetAssetStatusResponse{}, "", err
+}
+
+func (s *Service) ListAssets(ctx context.Context, _ *connect.Request[corev1.ListAssetsRequest]) (*connect.Response[corev1.ListAssetsResponse], error) {
+	out := &corev1.ListAssetsResponse{}
+	err := s.inTx(ctx, func(tx pgx.Tx, _ id.ID) error {
+		list, err := assets.List(ctx, tx)
+		for _, a := range list {
+			out.Assets = append(out.Assets, &corev1.Asset{AssetId: a.AssetID.String(), Code: a.Code, Scale: a.Scale, Status: a.Status})
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(out), nil
 }

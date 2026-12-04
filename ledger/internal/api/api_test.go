@@ -507,8 +507,7 @@ func TestRegistry(t *testing.T) {
 	calendar := call(t, f.c.CreateCalendar, &ledgerv1.CreateCalendarRequest{Meta: f.meta(), CurrentBusinessDate: "2026-03-02"}).CalendarId
 	asset := func(change func(*ledgerv1.CreateAssetRequest)) *ledgerv1.CreateAssetRequest {
 		r := &ledgerv1.CreateAssetRequest{
-			Meta: f.meta(), Code: "BTC", Class: ledgerv1.AssetClass_ASSET_CLASS_CRYPTO, Scale: 8,
-			Rounding: ledgerv1.Rounding_ROUNDING_DOWN, MinUnit: "1", CalendarId: calendar,
+			Meta: f.meta(), Code: "BTC", Class: ledgerv1.AssetClass_ASSET_CLASS_CRYPTO, Scale: 8, CalendarId: calendar,
 		}
 		change(r)
 		return r
@@ -517,8 +516,8 @@ func TestRegistry(t *testing.T) {
 
 	f.inTx(t, f.tenantID, func(tx pgx.Tx) {
 		got := query[store.Asset](t, tx, "SELECT * FROM assets WHERE asset_id = $1", btc)
-		if len(got) != 1 || got[0].Code != "BTC" || got[0].Class != "crypto" || got[0].Scale != 8 || got[0].Rounding != "down" ||
-			got[0].MinUnit.String() != "1" || got[0].CalendarID.String() != calendar || got[0].Status != "active" {
+		if len(got) != 1 || got[0].Code != "BTC" || got[0].Class != "crypto" || got[0].Scale != 8 ||
+			got[0].CalendarID.String() != calendar || got[0].Status != "active" {
 			t.Errorf("stored asset: %+v", got)
 		}
 	})
@@ -530,9 +529,7 @@ func TestRegistry(t *testing.T) {
 		"code taken":       {asset(func(*ledgerv1.CreateAssetRequest) {}), connect.CodeAlreadyExists},
 		"no code":          {asset(func(r *ledgerv1.CreateAssetRequest) { r.Code = "" }), connect.CodeInvalidArgument},
 		"no class":         {asset(func(r *ledgerv1.CreateAssetRequest) { r.Code, r.Class = "X", 0 }), connect.CodeInvalidArgument},
-		"unknown rounding": {asset(func(r *ledgerv1.CreateAssetRequest) { r.Code, r.Rounding = "X", 99 }), connect.CodeInvalidArgument},
 		"scale 39":         {asset(func(r *ledgerv1.CreateAssetRequest) { r.Code, r.Scale = "X", 39 }), connect.CodeInvalidArgument},
-		"min unit 0":       {asset(func(r *ledgerv1.CreateAssetRequest) { r.Code, r.MinUnit = "X", "0" }), connect.CodeInvalidArgument},
 		"unknown calendar": {asset(func(r *ledgerv1.CreateAssetRequest) { r.Code, r.CalendarId = "X", f.entity }), connect.CodeFailedPrecondition},
 	} {
 		if code := codeOf(f.c.CreateAsset, c.req); code != c.want {

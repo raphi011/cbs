@@ -1630,11 +1630,9 @@ type AssetAdded struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AssetId       string                 `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
 	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	Class         string                 `protobuf:"bytes,3,opt,name=class,proto3" json:"class,omitempty"`       // fiat, crypto, security, points
-	Scale         int32                  `protobuf:"varint,4,opt,name=scale,proto3" json:"scale,omitempty"`      // decimal places of the smallest unit
-	Rounding      string                 `protobuf:"bytes,5,opt,name=rounding,proto3" json:"rounding,omitempty"` // half_even, half_up, down, up
-	MinUnit       string                 `protobuf:"bytes,6,opt,name=min_unit,json=minUnit,proto3" json:"min_unit,omitempty"`
-	CalendarId    string                 `protobuf:"bytes,7,opt,name=calendar_id,json=calendarId,proto3" json:"calendar_id,omitempty"`
+	Class         string                 `protobuf:"bytes,3,opt,name=class,proto3" json:"class,omitempty"`  // fiat, crypto, security, points
+	Scale         int32                  `protobuf:"varint,4,opt,name=scale,proto3" json:"scale,omitempty"` // decimal places of the smallest unit
+	CalendarId    string                 `protobuf:"bytes,5,opt,name=calendar_id,json=calendarId,proto3" json:"calendar_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1695,20 +1693,6 @@ func (x *AssetAdded) GetScale() int32 {
 		return x.Scale
 	}
 	return 0
-}
-
-func (x *AssetAdded) GetRounding() string {
-	if x != nil {
-		return x.Rounding
-	}
-	return ""
-}
-
-func (x *AssetAdded) GetMinUnit() string {
-	if x != nil {
-		return x.MinUnit
-	}
-	return ""
 }
 
 func (x *AssetAdded) GetCalendarId() string {
@@ -2690,6 +2674,7 @@ type Balance struct {
 	CreditLimit   string                 `protobuf:"bytes,5,opt,name=credit_limit,json=creditLimit,proto3" json:"credit_limit,omitempty"`
 	Available     string                 `protobuf:"bytes,6,opt,name=available,proto3" json:"available,omitempty"`
 	LastSeq       int64                  `protobuf:"varint,7,opt,name=last_seq,json=lastSeq,proto3" json:"last_seq,omitempty"` // the seq of the account's newest posting
+	AssetId       string                 `protobuf:"bytes,8,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`  // of the account: its amounts are in this asset's smallest unit
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2771,6 +2756,13 @@ func (x *Balance) GetLastSeq() int64 {
 		return x.LastSeq
 	}
 	return 0
+}
+
+func (x *Balance) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
 }
 
 // A hold as it is after the event.
@@ -3112,16 +3104,14 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12'\n" +
 	"\x0fidentifier_type\x18\x02 \x01(\tR\x0eidentifierType\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\tR\x05value\"\xbf\x01\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\"\x88\x01\n" +
 	"\n" +
 	"AssetAdded\x12\x19\n" +
 	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x14\n" +
 	"\x05class\x18\x03 \x01(\tR\x05class\x12\x14\n" +
-	"\x05scale\x18\x04 \x01(\x05R\x05scale\x12\x1a\n" +
-	"\brounding\x18\x05 \x01(\tR\brounding\x12\x19\n" +
-	"\bmin_unit\x18\x06 \x01(\tR\aminUnit\x12\x1f\n" +
-	"\vcalendar_id\x18\a \x01(\tR\n" +
+	"\x05scale\x18\x04 \x01(\x05R\x05scale\x12\x1f\n" +
+	"\vcalendar_id\x18\x05 \x01(\tR\n" +
 	"calendarId\"[\n" +
 	"\x12AssetStatusChanged\x12\x19\n" +
 	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x12\n" +
@@ -3206,7 +3196,7 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\rbusiness_date\x18\a \x01(\tR\fbusinessDate\x12\x1d\n" +
 	"\n" +
 	"value_date\x18\b \x01(\tR\tvalueDate\x12#\n" +
-	"\rbalance_after\x18\t \x01(\tR\fbalanceAfter\"\xdd\x01\n" +
+	"\rbalance_after\x18\t \x01(\tR\fbalanceAfter\"\xf8\x01\n" +
 	"\aBalance\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x16\n" +
@@ -3215,7 +3205,8 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\breserved\x18\x04 \x01(\tR\breserved\x12!\n" +
 	"\fcredit_limit\x18\x05 \x01(\tR\vcreditLimit\x12\x1c\n" +
 	"\tavailable\x18\x06 \x01(\tR\tavailable\x12\x19\n" +
-	"\blast_seq\x18\a \x01(\x03R\alastSeq\"\xba\x02\n" +
+	"\blast_seq\x18\a \x01(\x03R\alastSeq\x12\x19\n" +
+	"\basset_id\x18\b \x01(\tR\aassetId\"\xba\x02\n" +
 	"\x04Hold\x12\x17\n" +
 	"\ahold_id\x18\x01 \x01(\tR\x06holdId\x12\x1d\n" +
 	"\n" +

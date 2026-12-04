@@ -2,7 +2,7 @@
 
 There is no "currency" field anywhere. There is an asset id, and fiat is one asset class among several.
 
-**Asset registry.** One row per asset: id, code, class (fiat, crypto, security, points), scale, rounding rule, minimum transferable unit, calendar, status. Adding an asset is a data change, not a deploy.
+**Asset registry.** One row per asset in the ledger: id, code, class (fiat, crypto, security, points), scale, calendar, status. The scale never changes once the asset exists. Core keeps a copy of the scale. An asset has no rounding rule and no minimum amount. Rounding belongs to the calculation that produces an amount: a product block for interest and fees, the tax provider for withholding, the operation for a conversion or a revaluation. The ledger takes integers and never rounds. A minimum belongs to a network (a dust limit) or a product (a limit). Adding an asset is a data change, not a deploy.
 
 **Amount representation.** An integer count of the smallest unit, plus the asset id. Scale comes from the registry: EUR 2, JPY 0, BTC 8, ETH 18. A signed 64-bit integer holds only about 9.2 ETH at 18 decimals, so amounts are 128-bit integers or arbitrary-precision decimals in storage and strings in APIs. No floats anywhere.
 
@@ -66,7 +66,7 @@ What this creates, and how each is handled:
 - **Deposits on an unsupported network.** The adapter books them to a suspense account for manual handling; they never reach a customer account automatically.
 - **Reconciliation** runs per asset, network and wallet.
 
-**What varies per asset is configuration:** rounding, interest eligibility, day-count convention, cut-off calendar (crypto runs 24/7 with no banking holidays), confirmation depth, transfer minimums.
+**What varies per asset is configuration:** interest eligibility, day-count convention, cut-off calendar (crypto runs 24/7 with no banking holidays). Confirmation depth and transfer minimums are per asset and network.
 
 **Interest and fees.** Accruals are kept at higher precision than the asset scale and rounded only when posted.
 

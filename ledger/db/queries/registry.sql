@@ -2,8 +2,8 @@
 INSERT INTO calendars (tenant_id, calendar_id, current_business_date) VALUES ($1, $2, $3);
 
 -- name: InsertAsset :exec
-INSERT INTO assets (tenant_id, asset_id, code, class, scale, rounding, min_unit, calendar_id, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active');
+INSERT INTO assets (tenant_id, asset_id, code, class, scale, calendar_id, status)
+VALUES ($1, $2, $3, $4, $5, $6, 'active');
 
 -- name: SetAssetStatus :execrows
 UPDATE assets SET status = $2 WHERE asset_id = $1;

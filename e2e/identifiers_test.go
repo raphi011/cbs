@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"maps"
 	"math/big"
 	"regexp"
 	"slices"
@@ -498,8 +499,7 @@ func TestAssets(t *testing.T) {
 	add := func(code, calendar string) *corev1.AddAssetResponse {
 		t.Helper()
 		return call(t, e.c.AddAsset, &corev1.AddAssetRequest{
-			Meta: e.meta(), Code: code, Class: corev1.AssetClass_ASSET_CLASS_CRYPTO, Scale: 8,
-			Rounding: corev1.Rounding_ROUNDING_DOWN, MinUnit: "546", CalendarId: calendar,
+			Meta: e.meta(), Code: code, Class: corev1.AssetClass_ASSET_CLASS_CRYPTO, Scale: 8, CalendarId: calendar,
 		})
 	}
 	set := func(asset string, status corev1.AssetStatus) string {
@@ -519,21 +519,45 @@ func TestAssets(t *testing.T) {
 	}
 	want := []*eventsv1.Event{ev("asset.added", func(out *eventsv1.Event) {
 		out.Payload = &eventsv1.Event_AssetAdded{AssetAdded: &eventsv1.AssetAdded{
-			AssetId: btc.AssetId, Code: "BTC", Class: "crypto", Scale: 8, Rounding: "down", MinUnit: "546", CalendarId: cal,
+			AssetId: btc.AssetId, Code: "BTC", Class: "crypto", Scale: 8, CalendarId: cal,
 		}}
 	})}
 	e.wantEvents("an asset added", btc.AssetId, want...)
 	// The Ledger has it, as Core sent it.
 	type asset struct {
-		Code, Class, Rounding, MinUnit, Status string
-		Scale                                  int32
+		Code, Class, Status string
+		Scale               int32
 	}
 	atLedger := func(assetID string) asset {
 		t.Helper()
-		return queryDB[asset](e, ledgertest.DSN(e.ledgerDB, "ledger_app"), "SELECT code, class, rounding, min_unit::text, status, scale FROM assets WHERE asset_id = $1", assetID)[0]
+		return queryDB[asset](e, ledgertest.DSN(e.ledgerDB, "ledger_app"), "SELECT code, class, status, scale FROM assets WHERE asset_id = $1", assetID)[0]
 	}
-	if got := atLedger(btc.AssetId); got != (asset{"BTC", "crypto", "down", "546", "active", 8}) {
+	if got := atLedger(btc.AssetId); got != (asset{"BTC", "crypto", "active", 8}) {
 		t.Errorf("the asset at the Ledger: %+v", got)
+	}
+	// Core serves the scale, so a client can show the integers it gets as
+	// decimals, and neither service's role can change it (C159).
+	listed := map[string]int32{}
+	for _, a := range call(t, e.c.ListAssets, &corev1.ListAssetsRequest{}).Assets {
+		if a.AssetId == "" || a.Status != "active" {
+			t.Errorf("a listed asset: %v", a)
+		}
+		listed[a.Code] = a.Scale
+	}
+	if !maps.Equal(listed, map[string]int32{"BTC": 8, "EUR": 2}) {
+		t.Errorf("the assets Core lists: %v", listed)
+	}
+	for role, dsn := range map[string]string{
+		"core_app": coretest.DSN(e.coreDB, "core_app"), "ledger_app": ledgertest.DSN(e.ledgerDB, "ledger_app"),
+	} {
+		app := tenant.Router{Default: testdb.Pool(t, dsn)}
+		err := app.InTx(tenant.With(ctx, e.tenant), func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "UPDATE assets SET scale = 2 WHERE code = 'BTC'")
+			return err
+		})
+		if err == nil || !strings.Contains(err.Error(), "permission denied") {
+			t.Errorf("%s changing a scale: %v", role, err)
+		}
 	}
 	e.keys--
 	if again := add("BTC", cal); again.AssetId != btc.AssetId {
@@ -553,13 +577,11 @@ func TestAssets(t *testing.T) {
 		t.Errorf("the code after a refusal: %v", got)
 	}
 	for what, bad := range map[string]*corev1.AddAssetRequest{
-		"no code":          {Class: 1, Rounding: 1, MinUnit: "1", CalendarId: cal},
-		"no class":         {Code: "X", Rounding: 1, MinUnit: "1", CalendarId: cal},
-		"an unknown class": {Code: "X", Class: 9, Rounding: 1, MinUnit: "1", CalendarId: cal},
-		"no rounding":      {Code: "X", Class: 1, MinUnit: "1", CalendarId: cal},
-		"a scale of 39":    {Code: "X", Class: 1, Rounding: 1, Scale: 39, MinUnit: "1", CalendarId: cal},
-		"a unit of 0":      {Code: "X", Class: 1, Rounding: 1, MinUnit: "0", CalendarId: cal},
-		"no calendar":      {Code: "X", Class: 1, Rounding: 1, MinUnit: "1"},
+		"no code":          {Class: 1, CalendarId: cal},
+		"no class":         {Code: "X", CalendarId: cal},
+		"an unknown class": {Code: "X", Class: 9, CalendarId: cal},
+		"a scale of 39":    {Code: "X", Class: 1, Scale: 39, CalendarId: cal},
+		"no calendar":      {Code: "X", Class: 1},
 	} {
 		bad.Meta = e.meta()
 		if code := codeOf(e.c.AddAsset, bad); code != connect.CodeInvalidArgument {
@@ -624,7 +646,7 @@ func TestAssets(t *testing.T) {
 	// A command whose answer is lost is completed by the recovery, once.
 	e.link.fault.Store(loseResponse)
 	if code := codeOf(e.c.AddAsset, &corev1.AddAssetRequest{
-		Meta: e.meta(), Code: "USD", Class: corev1.AssetClass_ASSET_CLASS_FIAT, Scale: 2, Rounding: corev1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: cal,
+		Meta: e.meta(), Code: "USD", Class: corev1.AssetClass_ASSET_CLASS_FIAT, Scale: 2, CalendarId: cal,
 	}); code != connect.CodeUnavailable {
 		t.Fatalf("with the fault: %v", code)
 	}

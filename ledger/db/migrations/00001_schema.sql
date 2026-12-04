@@ -32,8 +32,6 @@ CREATE TABLE assets (
     code        text NOT NULL,
     class       text NOT NULL CHECK (class IN ('fiat', 'crypto', 'security', 'points')),
     scale       integer NOT NULL CHECK (scale BETWEEN 0 AND 38),
-    rounding    text NOT NULL CHECK (rounding IN ('half_even', 'half_up', 'down', 'up')),
-    min_unit    numeric(38,0) NOT NULL CHECK (min_unit > 0),
     calendar_id uuid NOT NULL,
     status      text NOT NULL CHECK (status IN ('active', 'delisted')),
     PRIMARY KEY (tenant_id, asset_id),

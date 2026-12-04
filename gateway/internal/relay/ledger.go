@@ -87,6 +87,8 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 			if balances[account] == nil {
 				return nil, fmt.Errorf("a posting to account %s without its balances row", account)
 			}
+			// The balances row has no asset: an account has one, its postings name it.
+			balances[account].AssetId = p["asset_id"]
 			if !slices.Contains(accounts, account) {
 				accounts = append(accounts, account)
 				t.Balances = append(t.Balances, balances[account])
@@ -229,6 +231,9 @@ func holdEvent(h map[string]string, balances map[string]*eventsv1.Balance) (*eve
 	}
 	// The account's balance as the database transaction left it.
 	b := balances[hold.AccountId]
+	if b != nil {
+		b.AssetId = hold.AssetId
+	}
 	e := origin(h, at, "hold."+h["event"], hold.HoldId, h["event_seq"])
 	e.AggregateId, e.Sequence = hold.HoldId, seq
 	switch h["event"] {

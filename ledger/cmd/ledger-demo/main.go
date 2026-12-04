@@ -161,7 +161,7 @@ func run() (err error) {
 		return err
 	}
 	asset, err := call("CreateAsset", map[string]any{
-		"code": "EUR", "class": "ASSET_CLASS_FIAT", "scale": 2, "rounding": "ROUNDING_HALF_EVEN", "minUnit": "1",
+		"code": "EUR", "class": "ASSET_CLASS_FIAT", "scale": 2,
 		"calendarId": str(calendar, "calendarId"),
 	}, true)
 	if err != nil {

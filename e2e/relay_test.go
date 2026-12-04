@@ -520,14 +520,14 @@ func TestRelay(t *testing.T) {
 					}
 					at := [2]string{account, tx.TransactionId}
 					if key != account || ev.AggregateId != account || !slices.Equal(texts, postingsOf[tx.TransactionId]) || len(tx.Postings) == 0 ||
-						mine == nil || ev.Sequence != lastSeq[at] || mine.LastSeq != lastSeq[at] || mine.Booked != bookedAfter[at] ||
+						mine == nil || mine.AssetId != asset || ev.Sequence != lastSeq[at] || mine.LastSeq != lastSeq[at] || mine.Booked != bookedAfter[at] ||
 						tx.ReversesTransactionId != reverses[tx.TransactionId] || !ev.OccurredAt.AsTime().Equal(tx.BookedAt.AsTime()) {
 						t.Errorf("%s: transaction.posted of %s for account %s differs from the Ledger's rows: %v", topic, tx.TransactionId, account, ev)
 					}
 				case *eventsv1.Event_BalanceChanged:
 					b := payload.BalanceChanged
 					at := [2]string{b.AccountId, b.TransactionId}
-					if key != b.AccountId || ev.AggregateId != key || ev.Sequence != lastSeq[at] || b.Balance.LastSeq != lastSeq[at] || b.Balance.Booked != bookedAfter[at] {
+					if key != b.AccountId || ev.AggregateId != key || ev.Sequence != lastSeq[at] || b.Balance.LastSeq != lastSeq[at] || b.Balance.Booked != bookedAfter[at] || b.Balance.AssetId != asset {
 						t.Errorf("%s: balance.changed %v", topic, ev)
 					}
 				case *eventsv1.Event_TransactionReversed:
@@ -545,7 +545,7 @@ func TestRelay(t *testing.T) {
 					hold, balance, transaction := holdOf(ev)
 					if !ok || key != h.Account || hold.GetAccountId() != h.Account || hold.GetAmount() != h.Amount || hold.GetAssetId() != asset ||
 						hold.GetEntityId() != entity || hold.GetKind() != "authorisation" || hold.GetExternalRef() != "auth-1" ||
-						balance.GetAccountId() != h.Account || (h.Event == "captured" && transaction != h.Transaction) {
+						balance.GetAccountId() != h.Account || balance.GetAssetId() != asset || (h.Event == "captured" && transaction != h.Transaction) {
 						t.Errorf("%s: %s differs from its hold_events row %v: %v", topic, n, h, ev)
 					}
 				}

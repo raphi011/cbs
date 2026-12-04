@@ -325,7 +325,7 @@ func (e *env) seed(t testing.TB) *fixture {
 	f.entity = f.newEntity("E1")
 	f.asset = call(t, f.c.CreateAsset, &ledgerv1.CreateAssetRequest{
 		Meta: f.meta(), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
-		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: f.calendar,
+		CalendarId: f.calendar,
 	}).AssetId
 	return f
 }

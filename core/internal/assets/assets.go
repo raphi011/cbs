@@ -23,8 +23,8 @@ type Asset = store.LockRow
 
 // Begin takes the code for an asset that is being added, and reports
 // whether it was free.
-func Begin(ctx context.Context, db store.DBTX, tenantID id.ID, code string) (bool, error) {
-	n, err := store.New(db).Begin(ctx, store.BeginParams{TenantID: tenantID, Code: code})
+func Begin(ctx context.Context, db store.DBTX, tenantID id.ID, code string, scale int32) (bool, error) {
+	n, err := store.New(db).Begin(ctx, store.BeginParams{TenantID: tenantID, Code: code, Scale: scale})
 	return n == 1, err
 }
 
@@ -34,8 +34,13 @@ func Added(ctx context.Context, db store.DBTX, code string, assetID id.ID) error
 }
 
 // Create records an asset the Ledger has already.
-func Create(ctx context.Context, db store.DBTX, tenantID id.ID, code string, assetID id.ID) error {
-	return store.New(db).Create(ctx, store.CreateParams{TenantID: tenantID, Code: code, AssetID: &assetID})
+func Create(ctx context.Context, db store.DBTX, tenantID id.ID, code string, assetID id.ID, scale int32) error {
+	return store.New(db).Create(ctx, store.CreateParams{TenantID: tenantID, Code: code, AssetID: &assetID, Scale: scale})
+}
+
+// List returns the assets the Ledger has, by code.
+func List(ctx context.Context, db store.DBTX) ([]store.ListRow, error) {
+	return store.New(db).List(ctx)
 }
 
 // Lock returns the asset and locks its row until the transaction ends.

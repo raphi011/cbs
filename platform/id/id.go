@@ -3,9 +3,9 @@ package id
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -13,13 +13,14 @@ import (
 )
 
 // ID is a UUID. The zero value is the nil UUID and is never generated.
-type ID [16]byte
+type ID uuid.UUID
 
 // New returns a UUIDv7 (RFC 9562): 48 bits of the clock's Unix milliseconds,
 // then random bits. Ids of different milliseconds sort by time.
 func New(c clock.Clock) ID { return NewAt(c.Now()) }
 
-// NewAt returns a UUIDv7 for the given time. Time returns t truncated to
+// NewAt returns a UUIDv7 for the given time. Not uuid.NewV7, which reads the
+// wall clock: the id's time must equal the injected time (S2). Time returns t truncated to
 // milliseconds.
 func NewAt(t time.Time) ID {
 	var id ID
@@ -40,35 +41,21 @@ func (id ID) Time() time.Time {
 
 func (id ID) IsZero() bool { return id == ID{} }
 
-// String returns the canonical lower-case form, 8-4-4-4-12.
-func (id ID) String() string {
-	var b [36]byte
-	hex.Encode(b[0:8], id[0:4])
-	hex.Encode(b[9:13], id[4:6])
-	hex.Encode(b[14:18], id[6:8])
-	hex.Encode(b[19:23], id[8:10])
-	hex.Encode(b[24:36], id[10:16])
-	b[8], b[13], b[18], b[23] = '-', '-', '-', '-'
-	return string(b[:])
-}
+func (id ID) String() string { return uuid.UUID(id).String() }
 
 var errFormat = errors.New("id: not a UUID in the form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
 
-// Parse accepts only the 36-character hyphenated form. Any UUID version parses.
+// Parse accepts only the 36-character hyphenated form, not the braced, URN or
+// unhyphenated forms uuid.Parse also takes. Any UUID version parses.
 func Parse(s string) (ID, error) {
-	var id ID
-	if len(s) != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-' {
+	u, err := uuid.Parse(s)
+	if err != nil || len(s) != 36 {
 		return ID{}, errFormat
 	}
-	for _, p := range [...]struct{ from, to, at int }{{0, 8, 0}, {9, 13, 4}, {14, 18, 6}, {19, 23, 8}, {24, 36, 10}} {
-		if _, err := hex.Decode(id[p.at:], []byte(s[p.from:p.to])); err != nil {
-			return ID{}, errFormat
-		}
-	}
-	return id, nil
+	return ID(u), nil
 }
 
-func (id ID) MarshalText() ([]byte, error) { return []byte(id.String()), nil }
+func (id ID) MarshalText() ([]byte, error) { return uuid.UUID(id).MarshalText() }
 
 func (id *ID) UnmarshalText(b []byte) (err error) {
 	*id, err = Parse(string(b))

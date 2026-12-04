@@ -132,7 +132,7 @@ func (m *machine) createAsset(t *rapid.T) {
 	calendarID := draw(t, m.calendars, "calendar")
 	resp := send(m, t, m.c.CreateAsset, &ledgerv1.CreateAssetRequest{
 		Meta: m.meta(), Code: fmt.Sprintf("A%d", len(m.assets)), Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT,
-		Scale: rapid.Int32Range(0, 18).Draw(t, "scale"), Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1",
+		Scale:      rapid.Int32Range(0, 18).Draw(t, "scale"),
 		CalendarId: calendarID.String(),
 	})
 	assetID := mustID(t, resp.AssetId)

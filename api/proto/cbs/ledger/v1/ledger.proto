@@ -64,14 +64,6 @@ enum AssetClass {
   ASSET_CLASS_POINTS = 4;
 }
 
-enum Rounding {
-  ROUNDING_UNSPECIFIED = 0;
-  ROUNDING_HALF_EVEN = 1;
-  ROUNDING_HALF_UP = 2;
-  ROUNDING_DOWN = 3;
-  ROUNDING_UP = 4;
-}
-
 enum AssetStatus {
   ASSET_STATUS_UNSPECIFIED = 0;
   ASSET_STATUS_ACTIVE = 1;
@@ -142,9 +134,7 @@ message CreateAssetRequest {
   string code = 2; // unique per tenant
   AssetClass class = 3;
   int32 scale = 4; // decimal places of the smallest unit, 0 to 38
-  Rounding rounding = 5;
-  string min_unit = 6; // smallest tradable amount, greater than 0
-  string calendar_id = 7;
+  string calendar_id = 5;
 }
 
 message CreateAssetResponse {

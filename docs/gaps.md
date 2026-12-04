@@ -95,7 +95,11 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G146 Two `SetAssetStatus` at once may apply in different orders at the Ledger and in Core.
 - G147 One number range per entity, no command to change it. Every dev tenant's `MAIN` has bank code `99999`. National formats and partner-issued numbers are not modelled.
 - G148 Identifiers are stored in clear in `identifiers`, their history, `approvals.request`, `command_log.response` and the outbox.
-- G150 `AddAsset` and `SetAssetStatus` take effect at once by a maker alone, with no `config.change_approved`. No asset list.
+- G150 `AddAsset` and `SetAssetStatus` take effect at once by a maker alone, with no `config.change_approved`.
+- G180 The pro rata fee rounds half even, fixed in `currentaccount.Fee`; no block parameter before step 6. `platform/money` has no function that rounds.
+- G181 The edge serves no asset list: a tenant learns the scale from `asset.added` only.
+- G182 The console asks Core for the account and the assets before each command with an amount, and per amount on the approvals page: no cache. Untested there: an asset of scale 0 or 8 end to end.
+- G183 `AddAsset` takes any scale for any code: `EUR` with scale 3 is accepted (C162). No ISO 4217 table.
 - G151 `ResolveIdentifier` takes the value as stored: spaces or small letters are `not_found`.
 - G152 Untested: commands racing for one identifier, move events on a webhook, two asset commands at once. Retiring the last identifier of an open account is allowed.
 - G153 `MAIN`'s name is its code and its functional currency `EUR`; no command changes an entity (M3).

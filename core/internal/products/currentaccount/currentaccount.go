@@ -42,6 +42,8 @@ func Days(period, activeFrom, through time.Time) (days, of int) {
 
 // Fee is the monthly fee for days of a month of of days: pro rata by days,
 // rounded half even to the asset's smallest unit.
+// shortcut: the mode is fixed here; it becomes a parameter of the fee block
+// with step 6 (C160).
 func Fee(monthly money.Amount, days, of int) money.Amount {
 	n, d := new(big.Int).Mul(monthly.BigInt(), big.NewInt(int64(days))), big.NewInt(int64(of))
 	q, r := new(big.Int).QuoRem(n, d, new(big.Int))

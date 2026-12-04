@@ -53,6 +53,7 @@ const RailTypeCodes = "SIMRAIL_"
 
 // The template a tenant starts from. The tenant owns the data afterwards.
 const (
+	eurScale              = 2 // given to the Ledger and kept by Core
 	ProductCurrentAccount = "current_account"
 	EntityMain            = entities.Main // the entity a tenant starts with
 	TypeDeposit           = "DEPOSIT"     // cash in: debit cash clearing, credit the customer
@@ -176,8 +177,7 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		return fmt.Errorf("ledger: calendar: %w", err)
 	}
 	asset, err := ledger.CreateAsset(ctx, connect.NewRequest(&ledgerv1.CreateAssetRequest{
-		Meta: meta("asset"), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
-		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: ledgerCalendar.Msg.GetCalendarId(),
+		Meta: meta("asset"), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: eurScale, CalendarId: ledgerCalendar.Msg.GetCalendarId(),
 	}))
 	if err != nil {
 		return fmt.Errorf("ledger: asset: %w", err)
@@ -228,7 +228,7 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 			return err
 		}
 		terms.CalendarID = calendarID
-		if err := assets.Create(ctx, tx, b.TenantID, "EUR", assetID); err != nil {
+		if err := assets.Create(ctx, tx, b.TenantID, "EUR", assetID, eurScale); err != nil {
 			return err
 		}
 		err := entities.Create(ctx, tx, entities.Created{

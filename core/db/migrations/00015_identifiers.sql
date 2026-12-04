@@ -46,12 +46,13 @@ CREATE TABLE identifier_history (
 );
 
 -- The assets of the tenant as Core knows them from its own commands. The
--- registry is the Ledger's; this says whether a code is taken and what
--- status the Ledger last accepted.
+-- registry is the Ledger's; this says whether a code is taken, what status
+-- the Ledger last accepted, and the scale, which never changes (C159).
 CREATE TABLE assets (
     tenant_id uuid NOT NULL,
     code      text NOT NULL,
     asset_id  uuid, -- the Ledger's; absent until it answered
+    scale     integer NOT NULL CHECK (scale BETWEEN 0 AND 38),
     status    text NOT NULL CHECK (status IN ('adding', 'active', 'delisted')),
     PRIMARY KEY (tenant_id, code),
     UNIQUE (tenant_id, asset_id),
@@ -73,5 +74,6 @@ END
 $$;
 -- +goose StatementEnd
 
-GRANT SELECT, INSERT, UPDATE ON number_ranges, identifiers, assets TO core_app;
+GRANT SELECT, INSERT, UPDATE ON number_ranges, identifiers TO core_app;
+GRANT SELECT, INSERT, UPDATE (asset_id, status) ON assets TO core_app;
 GRANT SELECT, INSERT ON identifier_history TO core_app;

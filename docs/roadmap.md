@@ -8,6 +8,7 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 
 - Next chunk: M2, then M3. Then the rest of step 4, cut provisionally below.
 - Before M2: the legal questions L1, L2, L5 and L7 (`decisions.md`), answered or an assumption recorded as the user's.
+- The amount review is decided (C50, C57, C159 to C164) and S5 is done; what it leaves for later steps is written into steps 4.2 and 5 to 8. Not confirmed by the user: refusing excess decimal places in the console (C57), and the accrual rules listed as open under step 5.
 - Chunk 8 has not been through CI: `compose/initdb` with the stack's databases and the image build on Linux ran nowhere yet.
 - Not reviewed by the user: the canonical hash form (R1) and the decisions not marked "(user)". Of step 3, only chunks 1 and 5 had a second agent's review.
 
@@ -59,6 +60,8 @@ The scenarios of step 3 clicked in a browser instead of run in a terminal. The c
 
 - [x] S1 `make run` starts the hook host (Core with `-hook-url`) and `gateway webhooks`. The sandbox page: payments in and out on the simulated rail with the scheme's answers, settle, a payment's status; the hook host and the Ledger stopped and started; a synthetic round.
 - [x] S2 The tenant's side in the sandbox: a receiver at the tenant's endpoint that shows each delivery with its signature checked, the receiver down to force retries and parking (`gateway webhooks -schedule`), parked streams and replay through `gateway admin`. The edge is not used (G179).
+- [x] S4 Amounts as decimals in the console: Core keeps each asset's scale and serves `ListAssets`; the console shows `331.23 EUR` and reads decimals. An asset has no `rounding` and no `min_unit` any more (C50, C57, C159, C160; G180 to G182).
+- [x] S5 Amounts, the rest that needs no later step: `asset_id` on the events' `Balance` (C161); the sandbox page shows and takes decimals like the console (C164); a golden file for `Format` and `ParseDecimal` over scales 0, 2, 3, 8 and 18, and property tests (`TestProp`): `ParseDecimal(Format(a, s), s)` is `a` for every amount and scale, a decimal with more places than the scale is always refused, `Parse(String(a))` is `a`. Done when: a consumer of `balance.changed` alone can show the balance, and G181's first and last sentence and G184 are gone.
 - [x] S3 `ListHookPolicies`, `ListHookDecisions`; the console's hooks page: the policies, a policy asked for and approved, the newest decisions.
 
 ## Step 4. Warehouse feed and daily control snapshot (next)
@@ -68,7 +71,7 @@ The entity chunks come first, so the feed, the period lock and the control total
 - [ ] M2 Staff and parties per entity (E1, E2). `staff_entities (subject, entity_id)`: a subject without the account's entity is refused, lists are filtered. `approvals.entity_id`, so the checker needs the entity too. Tenant-wide commands (`CreateEntity`, `AddAsset`, `SetCalendarDay`, queues without an account) need every entity. `parties` keyed by party and entity. Console: the entity on every account and approval, a filter.
 - [ ] M3 Entity on events, branches (E6, E7). `Event.entity_id`: the account's, the product's, or empty for a tenant-wide event. `credentials.entities` and `webhook_endpoints.entities` (NULL for all); the Gateway drops what an endpoint may not see, and a transaction over two entities goes to both. `branches (entity_id, code)`, `accounts.branch_code` with history, `account.branch_changed`. Closes G153, G156.
 - [ ] 4.1 Ledger: day snapshots of accounts with activity, booking-date closing balance, control totals per asset and entity, signed control snapshot export. Core: `business_day.closed` with the totals. Tables `account_day_snapshots`, `control_snapshots`.
-- [ ] 4.2 Core: the daily GL feed per GL code, asset, entity, branch and business date, naming the entity's functional currency (amounts stay in the asset); complete when every calendar of an asset the entity has accounts in has closed. Period lock per entity with `accounting_period.closed` and `.reopened`. Subledger trial balance from snapshots. Tables `gl_feed`, `period_locks`.
+- [ ] 4.2 Core: the daily GL feed per GL code, asset, entity, branch and business date, naming the entity's functional currency (amounts stay in the asset); complete when every calendar of an asset the entity has accounts in has closed. Period lock per entity with `accounting_period.closed` and `.reopened`. Subledger trial balance from snapshots. Tables `gl_feed`, `period_locks`. Each line carries the asset's scale (C161).
 - [ ] 4.3 Reference warehouse (`cbs_warehouse`): raw event table, balance views, the daily comparison, break events. Table `reconciliation_breaks` in Core. `SuspenseControl` gets its schedule here (G160).
 - [ ] 4.4 Break repair queue in the console; the console in the Compose stack (G176); the step's demo.
 
@@ -84,17 +87,17 @@ Second hand-written product. Value-date snapshots, re-versioned on back-valued p
 
 Packages `core/internal/interest`, `products/savings`, `tax` (provider port, flat-rate default), `sim/`. Tables `accrual_records` (append-only, own topic), `accrual_corrections`, `capitalisations`, `reference_rates`; value-date columns and versions on `account_day_snapshots`.
 
-Tests: accrual golden files reviewed by finance; a second implementation with `math/big.Rat` in a test-only package; the clock across month ends, leap days, holidays, daylight-saving changes; postings in order and out of order end in the same balances and accruals; the simulator replays any failure from its seed.
+Tests: accrual golden files reviewed by finance; a second implementation with `math/big.Rat` in a test-only package; the clock across month ends, leap days, holidays, daylight-saving changes; postings in order and out of order end in the same balances and accruals; the simulator replays any failure from its seed. A rounding function in `platform/money` (multiply, divide, round by a mode), taken out of `currentaccount.Fee`: a golden file per mode with ties and negative amounts, and a property test against `big.Rat` that the result is within half a unit.
 
 Done when: twelve months of accrual run in seconds, and open accruals equal the interest payable balance on every simulated day.
 
-Open: Q7 the simulator runs on a real Postgres, so `testing/synctest` cannot make it fully deterministic. How much determinism is enough, or an in-memory store?
+Open: Q7 the simulator runs on a real Postgres, so `testing/synctest` cannot make it fully deterministic. How much determinism is enough, or an in-memory store? Proposed in the amount review, not confirmed by the user: accruals stored at the asset's scale plus 6 digits, each day rounded half even to that; the aggregated posting of a day is `round(total so far)` minus what was posted, so no residual account, and the control compares against the rounded sum; at closure a remainder below one unit goes to interest expense; parts that must sum to a whole are allocated by largest remainder.
 
 ## Step 6. Feature blocks and the product definition format
 
 Extract the block interface (on open, before posting, after posting, on schedule, on close) from the two products. Blocks: interest, fees, limits with velocity counters, overdraft, dormancy with the unclaimed-funds transfer, statement cycle, seizure with the protected-account reserve (`seizure.*`, console, maker-checker). Product retirement and bulk migration as a resumable job with a dry run. Definitions as versioned, effective-dated documents, block parameters as Protobuf messages. Account overrides within bounds. Maker-checker and history on configuration. Block versions pinned per account. A product names its entity (E5); limits across a party's accounts stop at the entity unless the definition says group.
 
-Tests: both products, as definitions, pass their golden files unchanged. A new block version does not change a past or in-flight period.
+Tests: both products, as definitions, pass their golden files unchanged. A new block version does not change a past or in-flight period. The rounding mode of the fee and of interest is a block parameter (C160): another mode is another version and changes no past period. A statement shows decimals in the party's locale (C164).
 
 Done when: a third product variant is created through the admin API without a deploy, simulated, approved and opened. Book D3 is then decided.
 
@@ -107,13 +110,13 @@ Multi-currency container. Asset delisting. Conversion as one transaction of four
 - M4 Transfers and intercompany legs (E3, E8). `Transfer` between two customer accounts; across entities Core adds the legs: debit the payer, credit `ic_payable` to B in A, debit `ic_receivable` from A in B, credit the payee. `internal_accounts.counterparty_entity_id`; `CreateEntity` opens the pairs with every entity and asset, with a type-code allow-list at the Ledger. The maker needs the debited account's entity only. `INTERCOMPANY_SETTLEMENT` reduces both sides. No conversion across entities. Needs L3, L4.
 - M5 Intercompany reconciliation after the day close, per pair and asset, from step 4's snapshots; a difference is a break and `intercompany.break_detected`.
 
-Tests: a cross-entity transfer asserts all four postings and that each entity and asset nets to zero; without the legs the Ledger answers `unbalanced`; its reversal restores both pairs. A direct posting to one side of a pair is refused; one forced in by adjustment is a break the next day.
+Tests: a cross-entity transfer asserts all four postings and that each entity and asset nets to zero; without the legs the Ledger answers `unbalanced`; its reversal restores both pairs. A direct posting to one side of a pair is refused; one forced in by adjustment is a break the next day. Conversion (C163): golden files for EUR to USD, JPY and KWD and back, with either amount fixed; a property test that the computed amount equals a `big.Rat` reference rounded once, and that both assets balance. Revaluation posts the difference to the last revalued amount, rounded half even in the functional currency.
 
 Done when: a conversion posts atomically with rate and source recorded, both assets balance, and a second rate provider passes the kit and replaces the first by configuration. A cross-entity transfer posts atomically and the intercompany reconciliation passes and detects an injected difference.
 
 ## Step 8. First crypto asset through a custody port
 
-`pending_credit`. Asset-network configuration. Deposit detected, booked after N confirmations. Withdrawal as hold, broadcast, capture or release. Network fee in another asset. Custody-mirror accounts per asset, network and wallet. Custody reconciliation with breaks. Deposit addresses in the identifier registry. Reorganisation as reversal. Custody port with a conformance kit and a misbehaving simulator.
+`pending_credit`. Asset-network configuration, with the minimum amount (C160). Deposit detected, booked after N confirmations. Withdrawal as hold, broadcast, capture or release. Network fee in another asset. Custody-mirror accounts per asset, network and wallet. Custody reconciliation with breaks. Deposit addresses in the identifier registry. Reorganisation as reversal. Custody port with a conformance kit and a misbehaving simulator.
 
 Done when: a deposit and a withdrawal run on a test network, and the custody reconciliation passes and detects an injected mismatch.
 

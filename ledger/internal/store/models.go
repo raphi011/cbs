@@ -30,8 +30,6 @@ type Asset struct {
 	Code       string
 	Class      string
 	Scale      int32
-	Rounding   string
-	MinUnit    money.Amount
 	CalendarID id.ID
 	Status     string
 }

@@ -70,6 +70,7 @@ var may = map[string][]Role{
 	"ResolveIdentifier":     {Maker, Checker},
 	"ListIdentifierHistory": {Maker, Checker},
 	"ListEntities":          {Maker, Checker},
+	"ListAssets":            {Maker, Checker},
 	"ListSuspenseItems":     {Maker, Checker},
 	"ListHookPolicies":      {Maker, Checker},
 	"ListHookDecisions":     {Maker, Checker},

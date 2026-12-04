@@ -86,7 +86,7 @@ func TestSandbox(t *testing.T) {
 	var admin [][]string
 	parkedOut := ""
 	handler, receiver, err := New(Config{
-		TenantID: "tenant-1", SimRailURL: railServer.URL, ConsoleURL: "http://console.test", Services: []Service{stoppable}, Deny: []string{"Evil Corp"},
+		TenantID: "tenant-1", SimRailURL: railServer.URL, Asset: "EUR", Scale: 2, ConsoleURL: "http://console.test", Services: []Service{stoppable}, Deny: []string{"Evil Corp"},
 		Synthetic: func(account string) (string, error) {
 			if account != "acc-1" {
 				return "no such account", errors.New("exit status 1")
@@ -131,27 +131,37 @@ func TestSandbox(t *testing.T) {
 		}
 	}
 
-	got := send("/payments/in", url.Values{"ref": {" in-1 "}, "identifier": {"AT61"}, "amount": {"1000"}, "counterparty_name": {"Evil Corp"}, "reference_text": {"inv 1"}})
+	got := send("/payments/in", url.Values{"ref": {" in-1 "}, "identifier": {"AT61"}, "amount": {"10.5"}, "counterparty_name": {"Evil Corp"}, "reference_text": {"inv 1"}})
 	wantMessage("a payment in", &gatewayv1.DeliverRequest{Messages: []*gatewayv1.RailMessage{{Kind: &gatewayv1.RailMessage_PaymentIn{PaymentIn: &gatewayv1.PaymentIn{
-		Ref: "in-1", Identifier: "AT61", Amount: "1000", CounterpartyName: "Evil Corp", ReferenceText: "inv 1",
+		Ref: "in-1", Identifier: "AT61", Amount: "1050", CounterpartyName: "Evil Corp", ReferenceText: "inv 1",
 	}}}}})
 	if !strings.Contains(got, "The scheme delivered payment in-1.") || !strings.Contains(got, "rail says") {
 		t.Errorf("the page after a payment in:\n%s", got)
 	}
-	send("/payments/out", url.Values{"ref": {"out-1"}, "identifier": {"AT61"}, "amount": {"300"}, "counterparty_name": {"Bob"}})
+	send("/payments/out", url.Values{"ref": {"out-1"}, "identifier": {"AT61"}, "amount": {"3"}, "counterparty_name": {"Bob"}})
 	wantMessage("a payment out", &gatewayv1.SendPaymentRequest{Ref: "out-1", Identifier: "AT61", Amount: "300", CounterpartyName: "Bob"})
 	if got := send("/payments/out", url.Values{"ref": {"out-2"}, "amount": {"0"}}); !strings.Contains(got, `class="failed"`) || !strings.Contains(got, "amount: must be greater than 0") {
 		t.Errorf("a payment out the rail refuses:\n%s", got)
 	}
 
+	// More decimal places than the asset has are refused, not rounded, and
+	// nothing reaches the rail.
+	for _, path := range []string{"/payments/in", "/payments/out"} {
+		sentBefore := len(r.got)
+		if got := send(path, url.Values{"ref": {"fine-1"}, "identifier": {"AT61"}, "amount": {"1.005"}}); len(r.got) != sentBefore ||
+			!strings.Contains(got, `class="failed"`) || !strings.Contains(got, "amount: must be a number with at most 2 decimal places") || strings.Contains(got, ">fine-1<") {
+			t.Errorf("%s with three decimal places sent %v:\n%s", path, r.got[sentBefore:], got)
+		}
+	}
+
 	r.mu.Lock()
-	r.status["in-1"] = &gatewayv1.GetPaymentResponse{Direction: "in", Status: "rejected", Reason: "screening_vetoed", Amount: "1000"}
+	r.status["in-1"] = &gatewayv1.GetPaymentResponse{Direction: "in", Status: "rejected", Reason: "screening_vetoed", Amount: "1050"}
 	r.status["out-1"] = &gatewayv1.GetPaymentResponse{Direction: "out", Status: "held", Amount: "300", AccountId: "acc-1"}
 	r.mu.Unlock()
 	got = send("/settle", url.Values{"cycle": {"c-1"}})
 	wantMessage("a settlement", &gatewayv1.DeliverRequest{Messages: []*gatewayv1.RailMessage{{Kind: &gatewayv1.RailMessage_Settle{Settle: &gatewayv1.Settle{Cycle: "c-1"}}}}})
 	for _, want := range []string{
-		"<td>rejected</td><td>screening_vetoed</td>", `href="http://console.test/accounts/acc-1"`, `action="/payments/out-1/accept"`, `action="/payments/out-1/reject"`,
+		"<td class=\"num\">10.50 EUR</td><td>rejected</td><td>screening_vetoed</td>", "<td class=\"num\">3.00 EUR</td>", `value="10.00"`, "Amount, in EUR", "deposits 0.01 EUR on an account", `href="http://console.test/accounts/acc-1"`, `action="/payments/out-1/accept"`, `action="/payments/out-1/reject"`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the payments lack %q:\n%s", want, got)

@@ -125,7 +125,7 @@ func TestRun(t *testing.T) {
 	entity := call(t, c.CreateEntity, tenantID, &ledgerv1.CreateEntityRequest{Meta: meta(), Code: "E1"}).EntityId
 	asset := call(t, c.CreateAsset, tenantID, &ledgerv1.CreateAssetRequest{
 		Meta: meta(), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
-		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar,
+		CalendarId: calendar,
 	}).AssetId
 	open := func(checked bool) string {
 		return call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: entity, AssetId: asset, Checked: checked}).AccountId
@@ -383,7 +383,7 @@ func TestMonitorDatabase(t *testing.T) {
 	entity := call(t, c.CreateEntity, tenantID, &ledgerv1.CreateEntityRequest{Meta: meta("e"), Code: "E1"}).EntityId
 	asset := call(t, c.CreateAsset, tenantID, &ledgerv1.CreateAssetRequest{
 		Meta: meta("a"), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
-		Rounding: ledgerv1.Rounding_ROUNDING_HALF_EVEN, MinUnit: "1", CalendarId: calendar,
+		CalendarId: calendar,
 	}).AssetId
 	account := call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta("o"), EntityId: entity, AssetId: asset}).AccountId
 	if rows, err := ledgertest.Exec(replica.Owner, tenantID, "UPDATE balances SET booked = booked + 1 WHERE account_id = $1", account); err != nil || rows != 1 {

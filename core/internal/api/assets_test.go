@@ -12,7 +12,6 @@ import (
 func TestAssetEnums(t *testing.T) {
 	for name, same := range map[string]bool{
 		"AssetClass":  maps.Equal(corev1.AssetClass_name, ledgerv1.AssetClass_name),
-		"Rounding":    maps.Equal(corev1.Rounding_name, ledgerv1.Rounding_name),
 		"AssetStatus": maps.Equal(corev1.AssetStatus_name, ledgerv1.AssetStatus_name),
 	} {
 		if !same {

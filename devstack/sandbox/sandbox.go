@@ -10,6 +10,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	gatewayv1 "github.com/raphi011/cbs/api/gen/cbs/gateway/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
 	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
@@ -38,6 +40,9 @@ type Link struct{ Name, URL string }
 type Config struct {
 	TenantID   string
 	SimRailURL string // base URL of gateway simrail
+	// The rail's asset: its code, and the scale Core serves (C159).
+	Asset      string
+	Scale      int
 	ConsoleURL string // base URL of the console, for links to its pages
 	Links      []Link
 	Services   []Service
@@ -83,9 +88,9 @@ type outcome struct {
 // New returns the page's handler and the receiver's, which is the tenant's
 // webhook endpoint.
 func New(cfg Config) (page, receiver http.Handler, err error) {
-	if cfg.TenantID == "" || cfg.SimRailURL == "" || cfg.ConsoleURL == "" || cfg.Synthetic == nil ||
+	if cfg.TenantID == "" || cfg.SimRailURL == "" || cfg.Asset == "" || cfg.Scale < 0 || cfg.ConsoleURL == "" || cfg.Synthetic == nil ||
 		cfg.EndpointID == "" || cfg.KeyID == "" || len(cfg.PublicKey) != ed25519.PublicKeySize || cfg.Admin == nil || cfg.Clock == nil {
-		return nil, nil, errors.New("sandbox: tenant, rail URL, console URL, synthetic round, endpoint, signing key, admin and clock must all be configured")
+		return nil, nil, errors.New("sandbox: tenant, rail URL, asset, console URL, synthetic round, endpoint, signing key, admin and clock must all be configured")
 	}
 	withTenant := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -143,10 +148,34 @@ func (s *sandbox) deliver(ctx context.Context, m *gatewayv1.RailMessage) error {
 	return err
 }
 
+// amount is how the page shows an amount of the rail (C164): a plain decimal
+// and the asset's code.
+func (c Config) amount(units string) string {
+	a, err := money.Parse(units)
+	if err != nil {
+		return units
+	}
+	return a.Format(c.Scale) + " " + c.Asset
+}
+
+// units is the amount for the rail of a decimal typed into a form. More
+// decimal places than the asset has are refused, not rounded.
+func (c Config) units(typed string) (string, error) {
+	a, err := money.ParseDecimal(typed, c.Scale)
+	if err != nil {
+		return "", fmt.Errorf("amount: must be a number with at most %d decimal places", c.Scale)
+	}
+	return a.String(), nil
+}
+
 func (s *sandbox) paymentIn(r *http.Request) (outcome, error) {
 	ref := field(r, "ref")
-	err := s.deliver(r.Context(), &gatewayv1.RailMessage{Kind: &gatewayv1.RailMessage_PaymentIn{PaymentIn: &gatewayv1.PaymentIn{
-		Ref: ref, Identifier: field(r, "identifier"), Amount: field(r, "amount"),
+	amount, err := s.cfg.units(field(r, "amount"))
+	if err != nil {
+		return outcome{}, err
+	}
+	err = s.deliver(r.Context(), &gatewayv1.RailMessage{Kind: &gatewayv1.RailMessage_PaymentIn{PaymentIn: &gatewayv1.PaymentIn{
+		Ref: ref, Identifier: field(r, "identifier"), Amount: amount,
 		CounterpartyName: field(r, "counterparty_name"), ReferenceText: field(r, "reference_text"),
 	}}})
 	if err != nil {
@@ -158,8 +187,12 @@ func (s *sandbox) paymentIn(r *http.Request) (outcome, error) {
 
 func (s *sandbox) paymentOut(r *http.Request) (outcome, error) {
 	ref := field(r, "ref")
+	amount, err := s.cfg.units(field(r, "amount"))
+	if err != nil {
+		return outcome{}, err
+	}
 	resp, err := s.rail.SendPayment(r.Context(), connect.NewRequest(&gatewayv1.SendPaymentRequest{
-		Ref: ref, Identifier: field(r, "identifier"), Amount: field(r, "amount"),
+		Ref: ref, Identifier: field(r, "identifier"), Amount: amount,
 		CounterpartyName: field(r, "counterparty_name"), ReferenceText: field(r, "reference_text"),
 	}))
 	if err != nil {

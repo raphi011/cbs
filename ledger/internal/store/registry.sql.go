@@ -10,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/raphi011/cbs/platform/id"
-	"github.com/raphi011/cbs/platform/money"
 )
 
 const getAssetStatusForShare = `-- name: GetAssetStatusForShare :one
@@ -81,8 +80,8 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) er
 }
 
 const insertAsset = `-- name: InsertAsset :exec
-INSERT INTO assets (tenant_id, asset_id, code, class, scale, rounding, min_unit, calendar_id, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
+INSERT INTO assets (tenant_id, asset_id, code, class, scale, calendar_id, status)
+VALUES ($1, $2, $3, $4, $5, $6, 'active')
 `
 
 type InsertAssetParams struct {
@@ -91,8 +90,6 @@ type InsertAssetParams struct {
 	Code       string
 	Class      string
 	Scale      int32
-	Rounding   string
-	MinUnit    money.Amount
 	CalendarID id.ID
 }
 
@@ -103,8 +100,6 @@ func (q *Queries) InsertAsset(ctx context.Context, arg InsertAssetParams) error 
 		arg.Code,
 		arg.Class,
 		arg.Scale,
-		arg.Rounding,
-		arg.MinUnit,
 		arg.CalendarID,
 	)
 	return err

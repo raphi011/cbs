@@ -180,8 +180,7 @@ func TestEntities(t *testing.T) {
 
 	// An asset added later gets its internal accounts in both entities.
 	btc := call(t, e.c.AddAsset, &corev1.AddAssetRequest{
-		Meta: e.meta(), Code: "BTC", Class: corev1.AssetClass_ASSET_CLASS_CRYPTO, Scale: 8,
-		Rounding: corev1.Rounding_ROUNDING_DOWN, MinUnit: "546", CalendarId: e.calendar().CalendarId,
+		Meta: e.meta(), Code: "BTC", Class: corev1.AssetClass_ASSET_CLASS_CRYPTO, Scale: 8, CalendarId: e.calendar().CalendarId,
 	})
 	if err := dispatch(); err != nil {
 		t.Fatal(err)

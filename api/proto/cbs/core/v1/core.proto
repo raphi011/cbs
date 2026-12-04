@@ -96,6 +96,9 @@ service CoreService {
   rpc ListEntities(ListEntitiesRequest) returns (ListEntitiesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  rpc ListAssets(ListAssetsRequest) returns (ListAssetsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
   rpc ListIdentifierHistory(ListIdentifierHistoryRequest) returns (ListIdentifierHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -527,14 +530,6 @@ enum AssetClass {
   ASSET_CLASS_POINTS = 4;
 }
 
-enum Rounding {
-  ROUNDING_UNSPECIFIED = 0;
-  ROUNDING_HALF_EVEN = 1;
-  ROUNDING_HALF_UP = 2;
-  ROUNDING_DOWN = 3;
-  ROUNDING_UP = 4;
-}
-
 enum AssetStatus {
   ASSET_STATUS_UNSPECIFIED = 0;
   ASSET_STATUS_ACTIVE = 1;
@@ -547,14 +542,28 @@ message AddAssetRequest {
   string code = 2; // unique in the tenant, 1 to 255 bytes
   AssetClass class = 3;
   int32 scale = 4; // decimal places of the smallest unit, 0 to 38
-  Rounding rounding = 5;
-  string min_unit = 6; // smallest transferable amount, greater than 0
-  string calendar_id = 7;
+  string calendar_id = 5;
 }
 
 message AddAssetResponse {
   string rejection_reason = 1; // asset_code_exists, calendar_not_found
   string asset_id = 2;
+}
+
+// An asset the Ledger has. Every amount of the asset is an integer count of
+// its smallest unit; scale says how many of that integer's digits are
+// decimal places, and never changes.
+message Asset {
+  string asset_id = 1;
+  string code = 2;
+  int32 scale = 3;
+  string status = 4; // active, delisted
+}
+
+message ListAssetsRequest {}
+
+message ListAssetsResponse {
+  repeated Asset assets = 1; // by code
 }
 
 // Delists an asset, or makes it active again. No account is opened in a
