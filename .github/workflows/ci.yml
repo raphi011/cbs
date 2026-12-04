@@ -19,9 +19,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Generated code is up to date
+      - name: Generated code is up to date and nothing is left to fix
         run: |
-          make gen
+          make gen fix
           git diff --exit-code
       # go vet, golangci-lint with depguard, sqlc diff, buf lint
       - run: make lint

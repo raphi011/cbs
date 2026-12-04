@@ -10,3 +10,6 @@ book/manuscript/figures/
 
 # rapid failure files: a seed is stale once the code it broke on has changed
 testdata/rapid/
+
+# Run log of the Stop hook
+.claude/hooks/stop.log

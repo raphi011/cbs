@@ -1,9 +1,17 @@
-.PHONY: gen lint test test-prop bench demo-ledger demo-core run up down
+.PHONY: gen fix lint test test-prop bench demo-ledger demo-core run up down
 
 gen:
 	go tool sqlc generate
 	go tool buf generate
 	go tool templ generate
+
+# Everything a tool can repair by itself. CI fails when it leaves a diff.
+fix:
+	go fix ./...
+	go tool golangci-lint run --fix
+	go tool buf format -w
+	go tool templ fmt .
+	go mod tidy
 
 lint:
 	go vet ./...

@@ -38,7 +38,8 @@ Import rules are enforced by the compiler (`internal/`) and by `depguard` in `.g
 
 `make up` starts Postgres, Dex, Redpanda and two viewers in Docker; `make test`, the demos and `make run` need it. Then:
 
-- `make gen` after a change to SQL, `.proto` or `.templ` files. CI fails on a diff.
+- `make gen` regenerates from SQL, `.proto` and `.templ` files; `make fix` applies what tools repair by themselves (`go fix`, `golangci-lint --fix`, the formatters, `go mod tidy`). CI fails when either leaves a diff.
+- A Stop hook (`.claude/hooks/stop.sh`) runs `make gen fix lint` when a Claude turn ends with code changed, and hands back what it could not repair. Do not run the three by hand before stopping; do not hand-fix what `make fix` fixes.
 - `make lint`, `make test`, `make test-prop`, `make demo-ledger`, `make demo-core`: all pass before a chunk is done. CI runs the same, with `buf breaking` and `govulncheck`.
 - `make run`: the whole stack with a new tenant and the console; it prints where to sign in.
 
