@@ -7,3 +7,6 @@ book/manuscript/figures/
 /bin/
 *.test
 *.out
+
+# rapid failure files: a seed is stale once the code it broke on has changed
+testdata/rapid/

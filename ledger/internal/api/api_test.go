@@ -573,7 +573,7 @@ func TestRegistry(t *testing.T) {
 }
 
 // An error the handler does not know is answered as internal, without the
-// database's text (G10).
+// database's text (C65).
 func TestUnknownErrorHasNoText(t *testing.T) {
 	db := ledgertest.New(t)
 	pool, err := pgxpool.New(ctx, ledgertest.DSN(db.Name, "ledger_app"))

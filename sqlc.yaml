@@ -497,7 +497,6 @@ sql:
               import: github.com/raphi011/cbs/platform/money
               type: Amount
               pointer: true
-  # The Gateway: one package per module, as Core.
   - engine: postgresql
     schema: core/db/migrations
     queries: core/db/queries/entities
