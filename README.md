@@ -3,9 +3,10 @@
 A multi-asset double-entry ledger plus account and product lifecycle, with everything else plugged in through a small set of contracts. Go and PostgreSQL.
 
 - **Design:** `book/manuscript/`, chapters `01-overview.md` to `11-roadmap.md`. Diagram sources are in `book/manuscript/diagrams/*.dot` (Graphviz).
-- **Implementation plan:** `docs/implementation-plan.md`.
+- **Implementation plan:** `docs/implementation-plan.md`, the work still to do. **Status:** `docs/status.md`, what is built.
+- **Working in the repository:** `AGENTS.md`.
 
-No code exists yet.
+A learning project: built as a real core banking system, deployed nowhere. `make up && make run` starts it.
 
 ## About the design text
 

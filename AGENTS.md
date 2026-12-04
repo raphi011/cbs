@@ -1,0 +1,61 @@
+# CBS
+
+A core banking system in Go and PostgreSQL: a multi-asset double-entry ledger, account and product lifecycle on top of it, and everything else plugged in through contracts.
+
+## What this project is
+
+A learning project: its purpose is to learn how a real core banking system is built. Two rules follow.
+
+- **Build it as the real thing.** Design and code to the standard of a production CBS: the invariants, the audit trail, tenant isolation, idempotency, failure handling and the tests that prove them. When the proper solution and a shortcut differ, build the proper one. A shortcut that stays gets a `shortcut:` comment with its limit.
+- **Nothing is deployed, so nothing is frozen.** There is no production, no customer data and no external consumer. Change any API, event, schema, stored form or hash form in place, and refactor freely when a better design shows. Write the code for the current design only: one shape per contract, no compatibility branches, no backfills for older data, no deprecation steps. `make down && make up` gives every database a fresh start.
+
+The second rule is about this repository's own history. The system's design still covers what a real bank needs at runtime (expand, migrate, contract; event versions; legacy migration), because that is part of what is being learned.
+
+## Where things are written down
+
+- `book/manuscript/01-overview.md` to `11-roadmap.md`: the design, and the source of truth for it. Cited as (ch. N).
+- `docs/implementation-plan.md`: the decisions, the rules for the repository and the databases, and the work still to build, step by step.
+- `docs/status.md`: what is built and what is next at the top; below that the reference lists. Read "Built" and "Next" before starting work. Search the rest by id or keyword when you touch the area: decisions (`C`, `D`, `S`, `R`) say why the code is as it is, known gaps (`G`, `S`) say what is missing or untested, tool facts are behaviours of Postgres, sqlc, River, Dex and the other tools that were checked by hand. The plan has ids of its own (`T`, `D`, `E`, `Q`, `L`); its `D` ids are the book's decisions, not those of `status.md`.
+
+Finishing a chunk includes updating both files in the same change: tick it in `status.md`, add its decisions and gaps, rewrite "Next", and delete from the plan what is now built. Delete an entry that stops being true instead of marking it closed, and never renumber: code comments cite the ids.
+
+## Layout
+
+One Go module, three services, each with a database of its own and no access to another's, except that the relay reads the publications of the Ledger and Core.
+
+- `ledger/`: postings, holds, balances, the hash chain, the business date. Takes internal ids only; knows nothing of products, parties or identifiers. Core is its only caller.
+- `core/`: accounts, products, parties, approvals, identifiers, entities, fees, the scheduler, the outbox. One module per group of tables under `core/internal/`, each with its own sqlc `store` that only that module imports. `core/internal/api` runs every command: intent, Ledger call, outcome.
+- `gateway/`: the relay (write-ahead log to the broker), webhooks, the public edge.
+- `console/`: back-office UI (templ, htmx). A client of Core's API with no database.
+- `platform/`: shared code without business logic. `api/proto`: the contracts; `api/gen` is generated and committed.
+- `e2e/`: tests over real services. `devstack/`: starts the services as processes for `make run` and the demos.
+
+Import rules are enforced by the compiler (`internal/`) and by `depguard` in `.golangci.yml`; a new module or `store` package needs its rule there.
+
+## Commands
+
+`make up` starts Postgres, Dex, Redpanda and two viewers in Docker; `make test`, the demos and `make run` need it. Then:
+
+- `make gen` after a change to SQL, `.proto` or `.templ` files. CI fails on a diff.
+- `make lint`, `make test`, `make test-prop`, `make demo-ledger`, `make demo-core`: all pass before a chunk is done. CI runs the same, with `buf breaking` and `govulncheck`.
+- `make run`: the whole stack with a new tenant and the console; it prints where to sign in.
+
+Tools are pinned in `go.mod` and run as `go tool <name>`. Install nothing besides Go and Docker.
+
+## Rules of the code
+
+- **Tenant.** Every table starts with `tenant_id` and has forced row-level security; every transaction goes through `platform/tenant`, which sets the tenant. The tenant comes from the caller's credential, never from the payload. The tables that are exceptions are listed in `docs/status.md` (D74).
+- **Append-only.** History tables take `INSERT` and `SELECT` only, by grant. A correction is a new row: a reversal, a new event, a new version.
+- **Idempotency.** Every command of the Ledger and Core carries a key. The same key with the same payload returns the stored response; with another payload it is an error. The Gateway's edge has none yet (G139).
+- **Money.** An amount in a contract or a posting is a positive integer in the asset's smallest unit, with a direction; `money.Amount` holds it. Floats never hold money.
+- **Time and ids.** Read time from the injected `clock.Clock`, and make ids with `platform/id`.
+- **Locks.** A fixed order, written down in the plan (section 3), R2 and C146. A new lock states its place in that order.
+- **SQL.** Hand-written, in `db/queries`, generated by sqlc. Migrations are goose SQL files in `db/migrations`, forward only.
+- **Core changes the Ledger through an intent**, so a crash between the two converges by recovery under the same key. The day close (D49) and the bootstrap (D82) call the Ledger under fixed keys instead.
+
+## Tests
+
+- Tests run against the real Postgres, broker and Dex, as the service's app role; the superuser only creates the test databases. A test database per test comes from `ledgertest`, `coretest` or `gatewaytest`.
+- A test that moves money asserts the full posting set. The `e2e` harness ends every test with the Ledger's invariant check.
+- New behaviour gets a test that fails without it. Check that by breaking the code once (a mutation) and watching the test go red.
+- Money arithmetic has golden files (`-update` rewrites them; the diff is the review).
