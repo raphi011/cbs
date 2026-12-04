@@ -202,6 +202,8 @@ type Stack struct {
 
 	startLedger func() (stop func(), err error)
 	stopLedger  func()
+	startHooks  func() (stop func(), err error)
+	stopHooks   func()
 
 	gatewayBinary string // set by gateway
 }
@@ -401,21 +403,55 @@ func (s *Stack) Webhooks() error {
 	return s.Serve("", gateway, "webhooks", "-allow-private-endpoints", "-metadata-interval", "1s")
 }
 
+// HooksAddr is where Hooks serves the pre-commit hooks; `make run` gives it
+// to Core as -hook-url.
+const HooksAddr = "127.0.0.1:8088"
+
+// ScreeningDeny are the counterparty names the simulated screening of Hooks
+// vetoes.
+var ScreeningDeny = []string{"Mallory Sanctioned", "Evil Corp"}
+
+// Hooks starts the hook host with the simulated screening, for callers with
+// a certificate of the run's CA. StopHooks and StartHooks take it away and
+// back: what Core does under fail-open and fail-closed.
+func (s *Stack) Hooks() error {
+	gateway, err := s.gateway()
+	if err != nil {
+		return err
+	}
+	files := mtls.DevFiles(s.dir, "gateway")
+	s.startHooks = func() (func(), error) {
+		return s.serve(HooksAddr, gateway, "hooks", "-addr", HooksAddr, "-tls-ca", files.CA, "-tls-cert", files.Cert, "-tls-key", files.Key,
+			"-deny", strings.Join(ScreeningDeny, ","))
+	}
+	return s.StartHooks()
+}
+
+func (s *Stack) StopHooks() { s.stopHooks() }
+
+func (s *Stack) StartHooks() (err error) {
+	s.stopHooks, err = s.startHooks()
+	return err
+}
+
 // SyntheticAddr is where Synthetic receives its webhooks.
 const SyntheticAddr = "127.0.0.1:8087"
 
 // Synthetic runs rounds of the synthetic-tenant check on an account of the
 // stack's tenant, as a service with a certificate of its own, and returns
-// an error if one failed. The tenant needs an endpoint at SyntheticAddr.
-func (s *Stack) Synthetic(accountID, webhookKey string, rounds int) error {
+// what it printed, and an error if a round failed. The tenant needs an
+// endpoint at SyntheticAddr.
+func (s *Stack) Synthetic(accountID, webhookKey string, rounds int) (string, error) {
 	gateway, err := s.gateway()
 	if err != nil {
-		return err
+		return "", err
 	}
 	files := mtls.DevFiles(s.dir, "synthetic")
 	c := s.command(gateway, "synthetic", "-addr", SyntheticAddr, "-tenant", s.TenantID, "-account", accountID, "-webhook-key", webhookKey,
 		"-core-tls-cert", files.Cert, "-core-tls-key", files.Key, "-rounds", fmt.Sprint(rounds), "-interval", "1s")
-	return c.Run()
+	c.Stderr = nil
+	out, err := c.CombinedOutput()
+	return string(out), err
 }
 
 // deleteTopics deletes the two topics the relay made for the stack's tenant
@@ -515,6 +551,9 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 		"CORE_LEDGER_TLS_CA="+coreTLS.CA, "CORE_LEDGER_TLS_CERT="+coreTLS.Cert, "CORE_LEDGER_TLS_KEY="+coreTLS.Key,
 		"CORE_SERVICE_ADDR="+s.ServiceAddr,
 		"CORE_SERVICE_TLS_CA="+coreTLS.CA, "CORE_SERVICE_TLS_CERT="+coreTLS.Cert, "CORE_SERVICE_TLS_KEY="+coreTLS.Key,
+		// Hooks serves it; until then a type code with a hook fails by its policy.
+		"CORE_HOOK_URL=https://"+HooksAddr,
+		"CORE_HOOK_TLS_CA="+coreTLS.CA, "CORE_HOOK_TLS_CERT="+coreTLS.Cert, "CORE_HOOK_TLS_KEY="+coreTLS.Key,
 		"CORE_SERVICE_ALLOW="+ServiceAllow, "CORE_SERVICE_TYPE_CODES="+ServiceTypeCodes,
 		"GATEWAY_SIGNING_KEY_FILE="+filepath.Join(dir, "signing.key"), // written by Webhooks
 		"GATEWAY_CORE_URL=https://"+s.ServiceAddr,

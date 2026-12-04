@@ -181,5 +181,7 @@ func run() error {
 	}
 
 	devstack.Step("gateway synthetic: one round of the synthetic-tenant check on the account")
-	return stack.Synthetic(accountID, encodedKey, 1)
+	out, err := stack.Synthetic(accountID, encodedKey, 1)
+	fmt.Print(out)
+	return err
 }

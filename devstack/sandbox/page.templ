@@ -1,0 +1,200 @@
+package sandbox
+
+import (
+	"net/url"
+	"strings"
+)
+
+templ page(cfg Config, running map[string]bool, o outcome, payments []payment) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Sandbox · CBS</title>
+			<style>
+				body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 80rem; padding: 0 1rem 3rem; }
+				header { padding: 1rem 0; border-bottom: 1px solid #ccc; }
+				section form { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; margin: 0; }
+				label { display: grid; font-size: .85rem; }
+				input, button { font: inherit; padding: .3rem .5rem; }
+				table { border-collapse: collapse; width: 100%; }
+				th, td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid #ddd; }
+				td form { display: inline; }
+				.num { text-align: right; font-variant-numeric: tabular-nums; }
+				.id { font-family: ui-monospace, monospace; font-size: .85rem; }
+				[role=status] { padding: .5rem .75rem; border-left: 4px solid #2a7; background: #f2faf6; }
+				[role=status].failed { border-color: #c33; background: #fdf3f3; }
+				pre { background: #f6f6f6; padding: .5rem; overflow-x: auto; }
+			</style>
+		</head>
+		<body>
+			<header>
+				<strong>Sandbox</strong>: the world outside the bank, for `make run` only. Tenant <span class="id">{ cfg.TenantID }</span>.
+				See what the bank made of it in <a href={ templ.SafeURL(cfg.ConsoleURL) }>the console</a>
+				for _, l := range cfg.Links {
+					· <a href={ templ.SafeURL(l.URL) }>{ l.Name }</a>
+				}
+			</header>
+			if o.Text != "" {
+				<p role="status" class={ templ.KV("failed", o.Failed) }>{ o.Text }</p>
+			}
+			if o.Output != "" {
+				<pre>{ o.Output }</pre>
+			}
+			<section>
+				<h2>A payment in</h2>
+				<p>The scheme delivers a payment for an IBAN of an account page, or for one that is none: it goes to suspense. The simulated screening vetoes the counterparties { strings.Join(cfg.Deny, " and ") } once a type code has a hook (the console's hooks page; payments in book SIMRAIL_CREDIT).</p>
+				<form method="post" action="/payments/in">
+					@paymentFields("Counterparty")
+					<button>Deliver</button>
+				</form>
+			</section>
+			<section>
+				<h2>A payment out</h2>
+				<p>A customer pays from their account: the rail holds the amount until the scheme answers. Payments out book SIMRAIL_DEBIT.</p>
+				<form method="post" action="/payments/out">
+					@paymentFields("Receiver")
+					<button>Send</button>
+				</form>
+			</section>
+			<section>
+				<h2>Payments</h2>
+				if len(payments) == 0 {
+					<p>None sent from this page yet.</p>
+				} else {
+					<p>What the rail says of each, the newest first. <a href="/">Refresh</a>: the rail works a message after it took it.</p>
+					<table>
+						<tr>
+							<th>Reference</th>
+							<th>Direction</th>
+							<th class="num">Amount</th>
+							<th>Status</th>
+							<th>Reason</th>
+							<th>Account</th>
+							<th>Suspense item</th>
+							<th>The scheme answers</th>
+						</tr>
+						for _, p := range payments {
+							<tr>
+								<td class="id">{ p.Ref }</td>
+								if p.Err != "" {
+									<td colspan="7">{ p.Err }</td>
+								} else {
+									<td>{ p.Direction }</td>
+									<td class="num">{ p.Amount }</td>
+									<td>{ p.Status }</td>
+									<td>{ p.Reason }</td>
+									<td class="id">
+										if p.AccountId != "" {
+											<a href={ templ.SafeURL(cfg.ConsoleURL + "/accounts/" + url.PathEscape(p.AccountId)) }>{ p.AccountId }</a>
+										}
+									</td>
+									<td class="id">
+										if p.SuspenseItemId != "" {
+											<a href={ templ.SafeURL(cfg.ConsoleURL + "/suspense") }>{ p.SuspenseItemId }</a>
+										}
+									</td>
+									<td>
+										for _, a := range answers(p) {
+											<form method="post" action={ templ.SafeURL("/payments/" + url.PathEscape(p.Ref) + "/" + a) }>
+												<button>{ a }</button>
+											</form>
+										}
+									</td>
+								}
+							</tr>
+						}
+					</table>
+				}
+			</section>
+			<section>
+				<h2>Settlement</h2>
+				<p>The scheme settles a cycle: what the rail booked since the last one moves between its settlement account and the nostro mirror.</p>
+				<form method="post" action="/settle">
+					<label>
+						Cycle
+						<input name="cycle" value={ newRef() } required/>
+					</label>
+					<button>Settle</button>
+				</form>
+			</section>
+			<section>
+				<h2>Services</h2>
+				<table>
+					<tr>
+						<th>Service</th>
+						<th>State</th>
+						<th>With it stopped</th>
+						<th></th>
+					</tr>
+					for _, v := range cfg.Services {
+						<tr>
+							<td>{ v.Name }</td>
+							if running[v.Name] {
+								<td>running</td>
+							} else {
+								<td><strong>stopped</strong></td>
+							}
+							<td>{ v.About }</td>
+							<td>
+								if running[v.Name] {
+									<form method="post" action={ templ.SafeURL("/services/" + url.PathEscape(v.Name) + "/stop") }><button>stop</button></form>
+								} else {
+									<form method="post" action={ templ.SafeURL("/services/" + url.PathEscape(v.Name) + "/start") }><button>start</button></form>
+								}
+							</td>
+						</tr>
+					}
+				</table>
+			</section>
+			<section>
+				<h2>A synthetic round</h2>
+				<p>The synthetic-tenant check deposits 1 on an account and withdraws it again, and waits for both events at its webhook endpoint.</p>
+				<form method="post" action="/synthetic">
+					<label>
+						Account
+						<input name="account_id" class="id" size="36" required/>
+					</label>
+					<button>Run a round</button>
+				</form>
+			</section>
+		</body>
+	</html>
+}
+
+templ paymentFields(counterparty string) {
+	<label>
+		Reference
+		<input name="ref" class="id" value={ newRef() } maxlength="100" required/>
+	</label>
+	<label>
+		IBAN
+		<input name="identifier" class="id" size="24" required/>
+	</label>
+	<label>
+		Amount, in cents
+		<input name="amount" class="num" size="8" value="1000" required/>
+	</label>
+	<label>
+		{ counterparty }
+		<input name="counterparty_name" value="Ada Payer"/>
+	</label>
+	<label>
+		Reference text
+		<input name="reference_text"/>
+	</label>
+}
+
+// answers are the scheme's answers to a payment in its status.
+func answers(p payment) []string {
+	switch {
+	case p.Direction != "out":
+		return nil
+	case p.Status == "held":
+		return []string{"accept", "reject"}
+	case p.Status == "captured":
+		return []string{"return"}
+	}
+	return nil
+}

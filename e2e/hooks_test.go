@@ -2,15 +2,15 @@ package e2e
 
 import (
 	"bytes"
-	"maps"
-	"slices"
 	"context"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"

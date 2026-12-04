@@ -146,6 +146,7 @@ Legal questions, to answer before M2 and M4:
 - C155 The hook's decision is stored in its own transaction under the command's key before the command goes on, and the first stored stands. The intent carries the hook request and the policy version of when the command came in. A vetoed command is recorded as one the Ledger refused.
 - C156 A round of the synthetic check is a deposit and a withdrawal against cash clearing, not a transfer (none before step 7). It calls Core's listener for services with its own certificate, from the Gateway's binary.
 - C157 (user) The services go into Compose in step 3. The build's part: they share Dex's network namespace, so the stack is one loopback interface: Dex's issuer is `127.0.0.1` and Core's staff listener takes loopback only (D35). Separate hosts: G176.
+- C158 (user) Scenarios are clicked in `make run`: what staff do is the console's, what the outside world does (the scheme, a hook host that is down, a synthetic round) is the sandbox page (`devstack/sandbox`), served by `console-dev` with the running stack in hand. The console never links to it and Compose never runs it.
 - D78 Core has `assets`: without it a taken code or a missing asset would be a Ledger call that fails for good and a stuck intent.
 - D79 `identifiers.account_id` may be NULL: an IBAN is reserved before its account exists.
 - D82 `BootstrapTenant` does not call `CreateEntity` (no service, no checker): it opens `MAIN`'s accounts under its own keys and writes the row.

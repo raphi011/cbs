@@ -117,7 +117,7 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G169 Untested on the rail: a lost answer after the first step, two steps at once, cache TTL, a dropped message, `asset_mismatch` and `entity_mismatch`, `reject` of a captured payment, bad flags.
 - G170 One hook per type code and one in the host; no provider registry or conformance kit.
 - G171 A vetoed payment in is `rejected` at the rail, not held in suspense, and not retried.
-- G172 Hooks have no metric; `make run` starts no hook host.
+- G172 Hooks have no metric.
 - G173 The hook request with personal fields is stored in clear in `intents.hook_request`.
 - G174 Two policy approvals for one type code at once: the second fails with an internal error. Untested: concurrent completions asking the hook, a crash between veto and command log.
 - G175 `SetHookPolicy` accepts a type code without a posting rule. A hooked command completed by recovery is asked then, however late.

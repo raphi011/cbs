@@ -125,7 +125,7 @@ const usage = `usage: gateway <command>
              one hook is the simulated screening, for dev and tests: it
              vetoes a payment whose counterparty has a denied name. Flags,
              each with an environment variable as its default:
-               -addr      GATEWAY_HOOKS_ADDR      listen address (127.0.0.1:8085)
+               -addr      GATEWAY_HOOKS_ADDR      listen address (127.0.0.1:8088)
                -tls-ca    GATEWAY_HOOKS_TLS_CA    PEM file with the CA of the callers' certificates
                -tls-cert  GATEWAY_HOOKS_TLS_CERT  PEM file with the Gateway's certificate
                -tls-key   GATEWAY_HOOKS_TLS_KEY   PEM file with its key
@@ -560,7 +560,7 @@ func runSynthetic(ctx context.Context, args []string) error {
 
 func runHooks(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("gateway hooks", flag.ContinueOnError)
-	addr := flags.String("addr", cmp.Or(os.Getenv("GATEWAY_HOOKS_ADDR"), "127.0.0.1:8085"), "listen address")
+	addr := flags.String("addr", cmp.Or(os.Getenv("GATEWAY_HOOKS_ADDR"), "127.0.0.1:8088"), "listen address")
 	tlsCA := flags.String("tls-ca", os.Getenv("GATEWAY_HOOKS_TLS_CA"), "PEM file with the CA of the callers' certificates")
 	tlsCert := flags.String("tls-cert", os.Getenv("GATEWAY_HOOKS_TLS_CERT"), "PEM file with the Gateway's certificate")
 	tlsKey := flags.String("tls-key", os.Getenv("GATEWAY_HOOKS_TLS_KEY"), "PEM file with its key")
