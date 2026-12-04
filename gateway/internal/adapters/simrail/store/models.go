@@ -21,6 +21,7 @@ type SimrailPayment struct {
 	CounterpartyName *string
 	ReferenceText    *string
 	AccountID        *id.ID
+	SuspenseReason   *string
 	HoldID           *id.ID
 	SuspenseItemID   *id.ID
 	Reason           string

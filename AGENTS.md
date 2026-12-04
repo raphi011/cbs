@@ -19,6 +19,8 @@ The second rule is about this repository's own history. The system's design stil
 
 Finishing a chunk includes updating both files in the same change: tick it in `status.md`, add its gaps and those decisions whose reason the code does not show (what the code does is not a decision to list), rewrite "Next", and delete from the plan what is now built. Delete an entry that stops being true instead of marking it closed, and never renumber: the two files and some code comments cite the ids.
 
+Reading any of these documents for work includes trimming the part you read: delete what is stale, repeated or already said by the code, and shorten what stays. Text that nobody checks against the code goes stale, so keep there only what is still true and still needed.
+
 ## Layout
 
 One Go module, three services, each with a database of its own and no access to another's, except that the relay reads the publications of the Ledger and Core.

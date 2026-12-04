@@ -269,7 +269,7 @@ What is missing, untested or undecided. Delete an entry when it is closed.
 - G166 A return that Core refuses for another reason than a closed account, such as blocked credits, is in suspense under `closed_account`: there is no reason for it.
 - G167 A cached identifier that was moved books on the account it left, while that account is active, until the event arrives or the entry is 5 minutes old.
 - G168 One `gateway simrail` per Gateway database: a second one, for another asset or entity, would work the first one's jobs and rows.
-- G169 Not tested on the simulated rail: Core away or the process killed between Core's answer and the row (the keys and `Advance` are by reasoning), two steps of one payment at once, the TTL of the cache in a running rail, a message that is dropped after its waits, `asset_mismatch` and `entity_mismatch`, a `reject` of a captured payment (the same step as `return`), the binary's refusals of bad flags.
+- G169 Not tested on the simulated rail: an answer of Core that is lost in a step after the first (capture, release, return, settle: the keys and `Advance` are by reasoning), two steps of one payment at once, the TTL of the cache in a running rail, a message that is dropped after its waits, `asset_mismatch` and `entity_mismatch`, a `reject` of a captured payment (the same step as `return`), the binary's refusals of bad flags.
 
 ## Tool facts
 

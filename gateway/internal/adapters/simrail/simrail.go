@@ -506,8 +506,9 @@ func (s *service) advance(ctx context.Context, p store.SimrailPayment, to store.
 // bank's to hold. Any other verdict: the payment goes back.
 //
 // Only credit reads the cache, and only what a credit can be booked on is
-// kept there: Core checks the account again with the booking, so a stale
-// entry costs one refused call. A debit asks Core every time.
+// kept there. Core checks the account's status again with the booking, not
+// what the identifier names: an entry of a moved identifier books on the
+// account it left (G167). A debit asks Core every time.
 func (s *service) resolve(ctx context.Context, key identcache.Key, credit, fresh bool) (e identcache.Entry, cached bool, verdict string, err error) {
 	if credit && !fresh {
 		if e, ok := s.cache.Get(key); ok {
@@ -552,6 +553,30 @@ func key(p store.SimrailPayment) identcache.Key {
 	return identcache.Key{TenantID: p.TenantID, Type: text(p.IdentifierType), Value: text(p.Identifier)}
 }
 
+// decide records what a payment's first step decided, in place of the
+// decision it read, before Core is asked. A retry after an answer that was
+// lost finds the decision and repeats the call under its key: deciding
+// again could book the payment a second time somewhere else.
+func (s *service) decide(ctx context.Context, p *store.SimrailPayment, accountID *id.ID, suspenseReason string) error {
+	var reason *string
+	if suspenseReason != "" {
+		reason = &suspenseReason
+	}
+	err := s.router.InTx(ctx, func(tx pgx.Tx) error {
+		n, err := store.New(tx).Decide(ctx, store.DecideParams{
+			TenantID: p.TenantID, Ref: p.Ref, Status: p.Status, AccountID: accountID, SuspenseReason: reason, FromAccountID: p.AccountID,
+		})
+		if err == nil && n == 0 {
+			return errMoved
+		}
+		return err
+	})
+	if err == nil {
+		p.AccountID, p.SuspenseReason = accountID, reason
+	}
+	return err
+}
+
 // in books a payment in: on the account its identifier names, in suspense,
 // or not at all.
 func (s *service) in(ctx context.Context, p store.SimrailPayment) error {
@@ -559,34 +584,44 @@ func (s *service) in(ctx context.Context, p store.SimrailPayment) error {
 		return nil
 	}
 	details := &corev1.PaymentDetails{EndToEndRef: p.Ref, CounterpartyName: text(p.CounterpartyName), ReferenceText: text(p.ReferenceText), Identifier: text(p.Identifier)}
-	for fresh := false; ; fresh = true {
-		e, cached, verdict, err := s.resolve(ctx, key(p), true, fresh)
-		if err != nil {
-			return err
-		}
-		if _, ok := suspenseReasons[verdict]; ok {
-			return s.suspend(ctx, p, verdict, details)
-		}
-		if verdict != "" {
-			return s.advance(ctx, p, store.AdvanceParams{Status: "rejected", Reason: verdict}, "")
-		}
-		// The account is part of the key: after a move of the identifier
-		// the payment is a command of its own on the other account.
-		resp, err := s.cfg.Core.PostTransaction(ctx, connect.NewRequest(&corev1.PostTransactionRequest{
-			Meta: meta("credit:"+e.AccountID.String(), p.Ref), TypeCode: TypeCredit, AccountId: e.AccountID.String(), Amount: p.Amount.String(), Details: details,
-		}))
-		if err != nil {
-			return err
-		}
-		if reason := resp.Msg.RejectionReason; reason != "" {
-			if cached {
-				// The cache was behind Core: decide again from what Core says now.
-				s.cache.Drop(key(p))
-				continue
+	refused := "" // why Core refused the credit on the account decided before
+	for {
+		switch {
+		case p.SuspenseReason != nil:
+			return s.suspend(ctx, p, *p.SuspenseReason, details)
+		case p.AccountID != nil && refused == "":
+			resp, err := s.cfg.Core.PostTransaction(ctx, connect.NewRequest(&corev1.PostTransactionRequest{
+				Meta: meta("credit:"+p.AccountID.String(), p.Ref), TypeCode: TypeCredit, AccountId: p.AccountID.String(), Amount: p.Amount.String(), Details: details,
+			}))
+			if err != nil {
+				return err
 			}
-			return s.advance(ctx, p, store.AdvanceParams{Status: "rejected", Reason: reason}, "")
+			if refused = resp.Msg.RejectionReason; refused == "" {
+				return s.advance(ctx, p, store.AdvanceParams{Status: "posted"}, in)
+			}
+			// Core keeps that answer under the key, so nothing is booked on
+			// this account: decide again from what Core says now.
+			s.cache.Drop(key(p))
+			continue
 		}
-		return s.advance(ctx, p, store.AdvanceParams{Status: "posted", AccountID: &e.AccountID}, in)
+		e, _, verdict, err := s.resolve(ctx, key(p), true, refused != "")
+		_, held := suspenseReasons[verdict]
+		switch {
+		case err != nil:
+			return err
+		case held:
+			err = s.decide(ctx, &p, nil, verdict)
+		case verdict != "":
+			return s.advance(ctx, p, store.AdvanceParams{Status: "rejected", Reason: verdict}, "")
+		case refused != "" && e.AccountID == *p.AccountID:
+			return s.advance(ctx, p, store.AdvanceParams{Status: "rejected", Reason: refused}, "")
+		default:
+			err = s.decide(ctx, &p, &e.AccountID, "")
+		}
+		if err != nil {
+			return err
+		}
+		refused = ""
 	}
 }
 
@@ -619,15 +654,20 @@ func (s *service) hold(ctx context.Context, p store.SimrailPayment) error {
 	if p.Status != "requested" {
 		return nil
 	}
-	e, _, verdict, err := s.resolve(ctx, key(p), false, true)
-	if err != nil {
-		return err
-	}
-	if verdict != "" {
-		return s.advance(ctx, p, store.AdvanceParams{Status: "refused", Reason: verdict}, "")
+	if p.AccountID == nil {
+		e, _, verdict, err := s.resolve(ctx, key(p), false, true)
+		if err != nil {
+			return err
+		}
+		if verdict != "" {
+			return s.advance(ctx, p, store.AdvanceParams{Status: "refused", Reason: verdict}, "")
+		}
+		if err := s.decide(ctx, &p, &e.AccountID, ""); err != nil {
+			return err
+		}
 	}
 	resp, err := s.cfg.Core.CreateHold(ctx, connect.NewRequest(&corev1.CreateHoldRequest{
-		Meta: meta("hold", p.Ref), AccountId: e.AccountID.String(), Amount: p.Amount.String(), ExternalRef: p.Ref,
+		Meta: meta("hold", p.Ref), AccountId: p.AccountID.String(), Amount: p.Amount.String(), ExternalRef: p.Ref,
 	}))
 	if err != nil {
 		return err
@@ -639,7 +679,7 @@ func (s *service) hold(ctx context.Context, p store.SimrailPayment) error {
 	if err != nil {
 		return fmt.Errorf("simrail: Core's hold: %w", err)
 	}
-	return s.advance(ctx, p, store.AdvanceParams{Status: "held", AccountID: &e.AccountID, HoldID: &holdID}, "")
+	return s.advance(ctx, p, store.AdvanceParams{Status: "held", HoldID: &holdID}, "")
 }
 
 // accept captures the hold of a payment out that the scheme took.

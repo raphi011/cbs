@@ -1,7 +1,8 @@
 // Package identcache keeps the accounts that identifiers name, so that a
-// rail adapter does not ask Core for every payment. An entry is a hint:
-// Core checks the account again when the payment is booked, and the adapter
-// drops an entry Core contradicts.
+// rail adapter does not ask Core for every payment. Core checks the
+// account's status again when the payment is booked, and the adapter drops
+// an entry Core contradicts; that the identifier still names the account
+// nobody checks until the event of its move or the TTL (G167).
 //
 // Only an answer that lets a payment be booked is worth keeping: an active
 // account that takes credits. An entry goes when Core says the account's

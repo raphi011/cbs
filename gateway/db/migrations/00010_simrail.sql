@@ -16,7 +16,12 @@ CREATE TABLE simrail_payments (
     identifier        text,
     counterparty_name text,
     reference_text    text,
-    account_id        uuid, -- Core's: the payer of a payment out, the account a payment in was booked on
+    -- What the first step decided, written before it asks Core, so that a
+    -- retry repeats that call and decides nothing anew: the account to book
+    -- on or to hold (Core's id), or the reason to hold a payment in in
+    -- suspense. Later account_id is the account the payment was booked on.
+    account_id        uuid,
+    suspense_reason   text,
     hold_id           uuid,
     suspense_item_id  uuid,
     reason            text NOT NULL DEFAULT '', -- why it is rejected, refused or failed

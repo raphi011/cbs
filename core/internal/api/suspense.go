@@ -18,6 +18,7 @@ import (
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
+	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/suspense"
@@ -150,7 +151,11 @@ func (s *Service) ClearSuspenseItem(ctx context.Context, req *connect.Request[co
 		return nil, invalid("resolution: apply_to_account_id or return_to_sender must be set")
 	}
 	resp := &corev1.ClearSuspenseItemResponse{}
-	hash := hashWith(nil, "ClearSuspenseItem", itemID.String(), m.GetApplyToAccountId(), fmt.Sprint(m.GetReturnToSender()))
+	applyTo := "" // a return
+	if accountID != nil {
+		applyTo = accountID.String()
+	}
+	hash := commandlog.Hash("ClearSuspenseItem", itemID.String(), applyTo)
 	err = s.request(ctx, req, m.GetMeta(), hash, resp, accountID,
 		&corev1.PendingCommand{Command: &corev1.PendingCommand_ClearSuspenseItem{ClearSuspenseItem: m}},
 		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })

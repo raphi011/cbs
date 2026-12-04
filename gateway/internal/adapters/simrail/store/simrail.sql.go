@@ -16,7 +16,8 @@ const advance = `-- name: Advance :execrows
 UPDATE simrail_payments SET
     status = $1,
     reason = $2,
-    account_id = coalesce($3, account_id),
+    account_id = CASE WHEN $1 IN ('rejected', 'refused') THEN NULL
+                      ELSE coalesce($3, account_id) END,
     hold_id = coalesce($4, hold_id),
     suspense_item_id = coalesce($5, suspense_item_id),
     identifier = CASE WHEN $1 = 'held' THEN identifier END,
@@ -90,8 +91,43 @@ func (q *Queries) CycleTotals(ctx context.Context, arg CycleTotalsParams) ([]Cyc
 	return items, nil
 }
 
+const decide = `-- name: Decide :execrows
+UPDATE simrail_payments SET
+    account_id = $1,
+    suspense_reason = $2,
+    updated_at = now()
+WHERE tenant_id = $3 AND ref = $4 AND status = $5
+  AND account_id IS NOT DISTINCT FROM $6::uuid AND suspense_reason IS NULL
+`
+
+type DecideParams struct {
+	AccountID      *id.ID
+	SuspenseReason *string
+	TenantID       id.ID
+	Ref            string
+	Status         string
+	FromAccountID  *id.ID
+}
+
+// Records what the first step decided before it asks Core, in place of the
+// decision the step read: none, or an account whose booking Core refused.
+func (q *Queries) Decide(ctx context.Context, arg DecideParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decide,
+		arg.AccountID,
+		arg.SuspenseReason,
+		arg.TenantID,
+		arg.Ref,
+		arg.Status,
+		arg.FromAccountID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getPayment = `-- name: GetPayment :one
-SELECT tenant_id, ref, direction, status, amount, identifier_type, identifier, counterparty_name, reference_text, account_id, hold_id, suspense_item_id, reason, created_at, updated_at FROM simrail_payments WHERE tenant_id = $1 AND ref = $2
+SELECT tenant_id, ref, direction, status, amount, identifier_type, identifier, counterparty_name, reference_text, account_id, suspense_reason, hold_id, suspense_item_id, reason, created_at, updated_at FROM simrail_payments WHERE tenant_id = $1 AND ref = $2
 `
 
 type GetPaymentParams struct {
@@ -113,6 +149,7 @@ func (q *Queries) GetPayment(ctx context.Context, arg GetPaymentParams) (Simrail
 		&i.CounterpartyName,
 		&i.ReferenceText,
 		&i.AccountID,
+		&i.SuspenseReason,
 		&i.HoldID,
 		&i.SuspenseItemID,
 		&i.Reason,

@@ -31,7 +31,7 @@ CREATE TABLE suspense_items (
     PRIMARY KEY (tenant_id, item_id),
     CHECK ((status IN ('open', 'clearing', 'cleared')) = (opened_tx IS NOT NULL)),
     CHECK ((status IN ('clearing', 'cleared')) = (resolution IS NOT NULL)),
-    CHECK ((resolution = 'applied') = (applied_account_id IS NOT NULL)),
+    CHECK ((resolution IS NOT DISTINCT FROM 'applied') = (applied_account_id IS NOT NULL)),
     CHECK ((status = 'cleared') = (cleared_tx IS NOT NULL AND cleared_by IS NOT NULL AND cleared_at IS NOT NULL))
 );
 CREATE INDEX suspense_items_status ON suspense_items (tenant_id, status, opened_at);
