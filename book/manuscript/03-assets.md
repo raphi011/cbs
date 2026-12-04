@@ -4,7 +4,7 @@ There is no "currency" field anywhere. There is an asset id, and fiat is one ass
 
 **Asset registry.** One row per asset in the ledger: id, code, class (fiat, crypto, security, points), scale, calendar, status. The scale never changes once the asset exists. Core keeps a copy of the scale. An asset has no rounding rule and no minimum amount. Rounding belongs to the calculation that produces an amount: a product block for interest and fees, the tax provider for withholding, the operation for a conversion or a revaluation. The ledger takes integers and never rounds. A minimum belongs to a network (a dust limit) or a product (a limit). Adding an asset is a data change, not a deploy.
 
-**Amount representation.** An integer count of the smallest unit, plus the asset id. Scale comes from the registry: EUR 2, JPY 0, BTC 8, ETH 18. A signed 64-bit integer holds only about 9.2 ETH at 18 decimals, so amounts are 128-bit integers or arbitrary-precision decimals in storage and strings in APIs. No floats anywhere.
+**Amount representation.** An integer count of the smallest unit, plus the asset id. Scale comes from the registry: EUR 2, JPY 0, BTC 8, ETH 18. A signed 64-bit integer holds only about 9.2 ETH at 18 decimals, so amounts are `numeric(38,0)` in storage, arbitrary-precision integers in code and strings in APIs. No floats anywhere.
 
 **One asset per ledger account.** A customer-facing "multi-currency account" is a Core-level container holding one ledger account per asset. The ledger stays simple and invariant 1 holds per asset.
 

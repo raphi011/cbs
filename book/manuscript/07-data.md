@@ -57,9 +57,9 @@ Both read the ledger's own data through its query API, addressed by per-account 
 **Transaction list for an app.**
 
 - The app talks to its backend, the backend calls Core's query API, Core reads from Ledger replicas. The core is never exposed to the internet directly.
-- `GET /accounts/{id}/transactions?before={sequence}&limit=50` pages by sequence number. Paging is stable while new postings arrive, and there is no offset scan.
-- `GET /accounts/{id}/balances` returns booked, pending, reserved and available in one consistent read.
-- `GET /accounts/{id}/holds` returns pending items. When a hold is captured, the booked transaction references the hold id, so the app replaces the pending line with the booked one.
+- `ListTransactions` pages an account's entries by sequence number: the page before a given sequence, newest first. Paging is stable while new postings arrive, and there is no offset scan.
+- `GetBalance` returns booked, pending, reserved and available in one consistent read.
+- A holds query returns pending items. When a hold is captured, the booked transaction references the hold id, so the app replaces the pending line with the booked one.
 - Display data (counterparty name, reference text, merchant, network and chain transaction id) is written into the transaction's metadata by the rail adapter at posting time. The list needs no join. Fields holding personal data are typed, classified and encrypted at field level.
 - Read-your-writes: every command response includes the new balances and the sequence number. A query may pass that sequence as a minimum, and the API serves it from the primary if the replica is behind.
 - No polling. The app backend consumes `transaction.posted` and hold events and pushes to the device.

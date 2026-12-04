@@ -14,7 +14,7 @@ An account is closed only when its ledger account is at zero with no holds, no o
 
 - Credits arriving after closure go to suspense and are returned to sender. A closed account never reopens; the customer gets a new one.
 - An account under an active seizure order or a freeze cannot complete closure. The request stays pending.
-- Amounts below the asset's minimum transferable unit, common with crypto, cannot be paid out. The product states whether they are waived to income or donated, and the customer agrees to that at opening.
+- Amounts below what can be paid out (a network's minimum withdrawal, common with crypto, or a scheme's minimum) stay behind. The product states whether they are waived to income or donated, and the customer agrees to that at opening.
 
 **Other cases.**
 
@@ -41,7 +41,7 @@ Bulk operations are the common thread. Rate changes, product migrations, fee run
 
 Both are products built on the term and schedule block. Accrual, fees and day close work as for any account. What is new is a schedule that changes over the life of the contract, and rules that decide how one incoming payment is split.
 
-**A loan is one contract and several ledger accounts.** Principal, interest due, fees due and penalty interest due are separate ledger accounts under one loan. The alternative, one balance with the split kept in Core, lets the split drift from the balance. With separate accounts the allocation of a repayment is a set of postings, and the ledger invariants cover it. The cost is three or four ledger accounts per loan, which the capacity targets must include. This is open decision D14.
+**A loan is one contract and several ledger accounts.** Principal, interest due, fees due and penalty interest due are separate ledger accounts under one loan. The alternative, one balance with the split kept in Core, lets the split drift from the balance. With separate accounts the allocation of a repayment is a set of postings, and the ledger invariants cover it. The cost is three or four ledger accounts per loan, which the capacity targets must include. This is decision D14.
 
 **Schedule.** Core generates the schedule at disbursement from the terms: annuity, linear, bullet, or an interest-only period first. The schedule is a plan, stored as versioned rows; it posts nothing. On each due date the interest accrued for the period moves from interest receivable to interest due, the principal portion is marked due, and `instalment.due` is emitted. Core then collects by a product-defined sweep from the nominated repayment account, or waits for an incoming payment. A loan paid out in tranches carries the undrawn amount as a limit on the loan account, not as a balance.
 
@@ -50,7 +50,7 @@ Both are products built on the term and schedule block. Accrual, fees and day cl
 - The rule is an ordered list in the product definition. The default: oldest instalment first, and within an instalment fees, then penalty interest, then interest, then principal.
 - Consumer credit law may fix the order, and it differs by jurisdiction. That is why it is a parameter, and why it needs legal review per market.
 - An amount above what is due is handled as the product states: reduce principal, keep as an advance against the next instalment, or refund.
-- A back-valued repayment reruns allocation from its value date and posts the differences today, with references to the original postings. This is the lending form of risk R3, and it is designed with the first loan product, not added later.
+- A back-valued repayment reruns allocation from its value date and posts the differences today, with references to the original postings. This is the lending form of the recalculation problem in the ledger chapter, and it is part of the allocation design, not an addition.
 
 **Early repayment.** Core answers a settlement quote: principal outstanding, interest accrued to the quoted date, fees due and the early repayment charge, valid until a stated date. A payment that matches an open quote settles the loan and emits `loan.settled`. A partial early repayment produces a new schedule version; the product states whether the instalment falls or the term shortens. The charge comes from the fee block. Legal caps on it are parameters and need review.
 
@@ -103,7 +103,7 @@ Proxy lookups, such as a phone number or an email address that stands for an acc
 - The registry holds no names. Checking that a payee name matches an account is a rail plugin that asks the customer master.
 - An account number is personal data. It is classified as an account identifier and follows the rules for payment data in the audit chapter.
 
-Whether the tenant issues its own numbers or takes them from a partner follows from the licence, open decision D4, and is recorded as D15.
+Whether the tenant issues its own numbers or takes them from a partner follows from the licence (D4) and is open decision D15.
 
 ## Payment mechanics the core must support
 
@@ -175,12 +175,19 @@ Back-valued postings are the point where this meets the interest design. The boo
 
 **Legal entities and branches.**
 
-- A tenant may run several legal entities. Every ledger account belongs to exactly one, and the entity is on every posting and event.
-- A transaction that touches two entities must balance per entity and asset. Core adds the intercompany legs from the posting rules: each entity books a receivable or payable against the other. The ledger enforces the per-entity balance as a sixth invariant when more than one entity exists.
-- Intercompany accounts are reconciled daily as mirror pairs. A difference is a break.
-- A branch is a reporting dimension on the account, not a balancing unit, unless local law treats the branch as its own book. In that case it is modelled as an entity.
-- Each entity has a functional currency for the GL feed. The ledger still stores native asset amounts only.
+A banking group with several licences may run as one tenant, one legal entity per licence. The Ledger needs no more than the entity on each account; the work is in Core and the Gateway.
 
-Adding the entity dimension after go-live means rewriting posting rules and touching the ledger's balancing check. It should be in the first schema, even if the first tenant has one entity. That is open decision D11.
+- Every ledger account belongs to exactly one entity, and the entity is on every posting and event. Topics stay per tenant: a credential or webhook endpoint may be limited to some entities, and the Gateway drops what it may not see. Both sides see a transaction across entities in full.
+- A transfer between customers of two entities is one ledger transaction of four postings: debit the payer, credit A's intercompany payable to B, debit B's intercompany receivable from A, credit the payee. Each entity balances on its own. Settling the intercompany balance is a separate treasury transaction.
+- Intercompany accounts are a pair per ordered pair of entities and asset, each naming its counterparty, and accept only the intercompany type codes. They are reconciled daily as mirror pairs; a difference is a break.
+- Staff access per entity is checked by Core: a staff member has a set of entities, checked on every command, query and approval. The database separates tenants only. A command that is not about one account (adding an asset, closing a business day) needs every entity.
+- A party is one id per tenant; its verification status is per entity, so verifying a party with one bank activates only that bank's accounts.
+- An asset has one calendar and one business date, shared by every entity. Country holidays go on a product's calendar and move value dates and fees only.
+- A product belongs to one entity. Posting rules and type codes are per tenant; internal accounts, number ranges, period locks, the GL feed and its functional currency are per entity. The ledger still stores native asset amounts only.
+- A branch is an attribute of the account in Core, with a registry per entity and a history, carried on account events and the GL feed. It is a reporting dimension, not a balancing unit, and the Ledger does not know it. A branch that local law treats as its own book is an entity.
+
+Two tenants instead of one, sharing nothing, when: one bank's staff must be unable to read the other's data and a check in Core is not accepted; the banks need different business dates for one asset; one bank's data must stay in a country, database or key of its own; one bank must be separable for resolution, sale or exit; or retention, erasure rules or software versions differ. Splitting one tenant later is a migration through the command API. Whether a check in Core, shared KYC, book transfers between two licensed banks and one shared business date are acceptable is a legal question per group.
+
+Adding the entity dimension after go-live would mean rewriting posting rules and the ledger's balancing check, so it is in the first schema, even for a tenant with one entity (D11).
 
 **Crypto in the books.** Customer crypto held in custody may sit on or off the institution's balance sheet depending on the accounting framework and the legal structure of custody. The ledger records the customer claim either way; whether those accounts map to GL codes or to memorandum accounts is GL mapping configuration, and needs an accounting opinion per tenant.

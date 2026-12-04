@@ -6,7 +6,7 @@ Five entities: asset, ledger account, transaction, posting, hold. A transaction 
 
 Invariants the ledger enforces and nothing can configure away:
 
-1. Per transaction and per asset, debits equal credits.
+1. Per transaction, legal entity and asset, debits equal credits.
 2. Postings are immutable. A correction is a reversing transaction that references the original.
 3. Each transaction carries a caller-supplied idempotency key, unique per tenant. A replay returns the original result.
 4. Balance constraints are checked in the same database transaction as the posting.
@@ -17,9 +17,9 @@ Other decisions:
 - **One account type.** Customer accounts and internal accounts (nostro, suspense, fee income, FX position, custody mirror) are the same thing with different flags. No special path for internal money.
 - **Several balances per account.** Booked, pending debit, reserved, pending credit. Available = booked - pending debit - reserved + limit. All updated atomically with postings and also derivable from them.
 - **Two-phase movement.** Hold, then capture or release. Authorisation holds expire; seizure and earmark holds do not. Cards, outgoing payments and crypto withdrawals all use it.
-- **Two times on every posting.** Booking time (system clock) and value date (business). Back-valued postings are allowed and emit an event so Core can recompute interest.
+- **Three times on every posting.** Booking time (the system clock, for audit and order), business date (the accounting day of the asset's calendar, which moves at day close, not at midnight) and value date (the day the money counts from for interest). Back-valued postings are allowed and emit an event so Core can recompute interest.
 - **Opaque metadata.** Transaction type code, external references, correlation id. The ledger stores it and does not interpret it, but every field has a declared type and data classification.
-- **Storage.** PostgreSQL to start: one transaction inserts postings and updates balance rows. A purpose-built ledger database is an option if sustained throughput needs exceed what one primary handles.
+- **Storage.** PostgreSQL (D1): one transaction inserts postings and updates balance rows.
 
 ## Balances, day close and interest accrual
 

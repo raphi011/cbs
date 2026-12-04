@@ -2,7 +2,7 @@
 
 Why the code is as it is, where the code does not say, and the rules it follows. What the code does (flags, limits, status codes, the shape of an API) is not listed: the code, the `.proto` comments and the tests say it. "(user)" marks the user's decisions; the rest were made during the build and are open to change. Ids are never renumbered; an entry that stops being true is deleted.
 
-Id families: T tools, E entities, L legal questions, C and D build decisions, S schema, R hash form and locks. The book's own decisions (D1 to D15 in ch. 11) are cited as "book D2".
+Id families: T tools, E entities, L legal questions, C and D build decisions, S schema, R hash form and locks. The book's own decisions (D1 to D16, ch. 11) are cited as "book D2".
 
 ## Tools
 
@@ -12,7 +12,7 @@ Id families: T tools, E entities, L legal questions, C and D build decisions, S 
 | T2 | SQL access | `pgx` v5 + `sqlc` | pgx for numeric, COPY, logical replication; sqlc keeps statement shape and locking visible |
 | T3 | Migrations | `goose`, plain SQL, embedded | Per-file no-transaction flag for online index builds; fits expand, migrate, contract (ch. 9) |
 | T4 | API and transport | Protobuf + `buf` + ConnectRPC | One IDL for commands, queries, events; gRPC and HTTP/JSON from one handler |
-| T5 | Event schema registry | `api/proto` in the repo, `buf breaking` in CI | Git is the registry (book R4). A server when third-party producers exist |
+| T5 | Event schema registry | `api/proto` in the repo, `buf breaking` in CI | Git is the registry (ch. 5). A server when third-party producers exist |
 | T6 | Broker | Kafka protocol; Redpanda in dev and CI, `franz-go`. Production vendor open | Partition by account, long retention, ACLs per topic |
 | T7 | WAL relay | Own relay on `pglogrepl`, `pgoutput` | The mapping from rows to events is custom logic. No JVM |
 | T8 | Property tests | `pgregory.net/rapid` | State machines with shrinking |
@@ -28,42 +28,20 @@ Id families: T tools, E entities, L legal questions, C and D build decisions, S 
 
 Standard library or Postgres instead of a dependency: amounts as `numeric(38,0)` and `math/big.Int`; UUIDv7 in `platform/id`; `crypto/sha256` and `ed25519` behind `Signer`; AES-GCM behind `KeyProvider`; tenant isolation by row-level security and append-only by grants; declarative partitions created by `maintain`; authorisation in Go; config by `flag` and environment; hold expiry by `FOR UPDATE SKIP LOCKED` in a goroutine (River in Core and Gateway only).
 
-## The book's decisions, as the build takes them
-
-- Book D1: PostgreSQL.
-- Book D2: shared tables, `tenant_id` first in every key, row-level security, a routing table from tenant to database (one entry today). A tenant moves to a database of its own without a code change.
-- Book D11: the entity from step 1: `entity_id` on ledger accounts, postings, events; balancing per transaction, entity and asset.
-- Book D14: one ledger account per loan component; the same model serves multi-currency containers.
-- Book D5, D13: a multi-tenant product run as a service: one module, three service binaries, one version.
-- Open: D3, D4, D8, D9, D10, D12, D15.
-
 ## Several legal entities in one tenant
 
-A banking group with several licences may run as one tenant. The Ledger needs no change; the work is in Core, the Gateway and the console (M1 to M6, `roadmap.md`). Decided with the user:
-
-- E1 Staff access per entity is checked by Core, not by row-level security: a subject has a set of entities, checked on every command, query and approval. The database separates tenants only.
-- E2 A party is one id per tenant; its verification status is per entity. `SetPartyStatus` names the entity and activates that entity's pending accounts only.
-- E3 A transfer across entities is one Ledger transaction of four postings, each entity balancing through its intercompany account. Settling the intercompany balance is a treasury transaction.
-- E4 One calendar and business date per asset, shared by the entities. Country holidays go on the product's calendar and move value dates and fees only.
-- E5 A product belongs to one entity; its code is unique per tenant and entity. Posting rules are per tenant, internal accounts per entity.
-- E6 `entity_id` on the event envelope; topics stay per tenant. Credentials and endpoints may be limited to entities and the Gateway filters. Both sides see a cross-entity transaction in full.
-- E7 A branch is an attribute of Core's account, with a registry per entity and history; on account events and the GL feed, unknown to the Ledger. A branch that is its own book is an entity.
-- E8 Intercompany accounts are a pair (`ic_receivable`, `ic_payable`) per ordered entity pair and asset, each naming its counterparty.
-
-Per tenant: assets, calendars, posting rules and type codes, party ids, topics, the idempotency window. Per entity: internal accounts, number range, products with their fees and limits, party status, period lock, GL feed and functional currency, staff scope, branches.
-
-Two tenants instead of one when: one bank's staff must be unable to read the other's data and a check in Core is not accepted; the banks need different business dates for one asset; one bank's data must stay in a country, database or key of its own; one bank must be separable (resolution, sale, exit); retention, erasure or software versions differ. Two tenants share nothing; splitting one later is a migration through the command API.
+The design is in ch. 8 (legal entities and branches), decided with the user. The build is M1 to M6 in `roadmap.md`.
 
 Legal questions, to answer before M2 and M4:
 
-- L1 May staff and systems of one group bank see the other's customer data, and is a check in Core (E1) an accepted control?
-- L2 May one bank rely on the other's KYC, and what must the relying bank hold (E2)?
-- L3 Is a book transfer between two licensed banks without a payment system allowed, and how is it reported (E3)?
+- L1 May staff and systems of one group bank see the other's customer data, and is a check in Core an accepted control?
+- L2 May one bank rely on the other's KYC, and what must the relying bank hold?
+- L3 Is a book transfer between two licensed banks without a payment system allowed, and how is it reported?
 - L4 Intercompany balances: large-exposure limits, open overnight, settlement.
-- L5 One business date and cut-off for two banks (E4): accepted by both supervisors and customer terms?
+- L5 One business date and cut-off for two banks: accepted by both supervisors and customer terms?
 - L6 Must each bank be separable on its own, with its own export, keys and audit trail?
-- L7 Data location and retention per bank and country; one database and topic for both (E6)?
-- L8 When is a branch its own book (E7), and does a foreign branch's number range come from the host country?
+- L7 Data location and retention per bank and country; one database and topic for both?
+- L8 When is a branch its own book, and does a foreign branch's number range come from the host country?
 
 ## Repository and database rules
 
@@ -177,6 +155,6 @@ Legal questions, to answer before M2 and M4:
 
 - S2 The month is derived from the UUIDv7: `transactions` has a CHECK that the id's time is `booked_at`, and a lookup by id adds a 1 ms range on `booked_at`. 12 of 13 partitions are pruned.
 - S5 Creating a partition takes `ACCESS EXCLUSIVE` on the parent for an instant; matters for `maintain` under load (step 10).
-- R1 Hash chain, canonical form version 1: `ledger/internal/chain/chain.go` is its specification, `TestGolden` freezes it. For the reviewer: `balance_after` and `traceparent` are not hashed; the header hash has no version field of its own (the posting hash starts with the version and covers it).
+- R1 Hash chain, canonical form version 1 (ch. 6): `ledger/internal/chain/chain.go` is its specification, `TestGolden` freezes it. For the reviewer: the header hash has no version field of its own; the posting hash starts with the version and covers it.
 - R2 Ledger lock order: advisory lock per idempotency key, then one per original of a reversal, then the calendars (D13), then balances `FOR UPDATE` by account id; `accounts` and `open_holds` read only after (D11). Removing any of them fails the race tests.
 - R3 Holds: `authorisation` counts in `pending_debit`, other kinds in `reserved`; only an authorisation may expire; `block_debits` rejects new holds, raises and captures (Q11 open); release is always allowed; `CloseAccount` needs zero booked, pending and reserved.

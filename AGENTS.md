@@ -13,7 +13,7 @@ The second rule is about this repository's own history. The system's design stil
 
 ## Where things are written down
 
-- `book/manuscript/01-overview.md` to `11-roadmap.md`: the current design, cited as (ch. N). It is not fixed: when a better design shows, ask the user before changing it and say why it is better. Once they agree, change the book in the same change as the code, so the two never disagree.
+- `book/manuscript/01-overview.md` to `11-decisions.md`: the current design, cited as (ch. N). It is not fixed: when a better design shows, ask the user before changing it and say why it is better. Once they agree, change the book in the same change as the code, so the two never disagree.
 The book holds no build order or step numbers: everything about building it is under `docs/`.
 
 - `docs/roadmap.md`: the ten steps, their chunks, what each is done when, and "Now" at the top. Read "Now" and the current step before starting work.

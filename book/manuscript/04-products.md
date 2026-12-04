@@ -28,7 +28,9 @@
 
 **Not configurable:** the ledger invariants, the event envelope, idempotency.
 
-**On scripting.** Some modern cores let banks write each product as code in a sandbox. It is the most flexible option and moves most of the complexity to the bank. Start with blocks and parameters. Add sandboxed scripting only if three or more real products cannot be expressed with them.
+**Jurisdiction stays out of core code.** A rule that holds in one market (a protected allowance, an allocation order, a dormancy period) is a block parameter, configuration or a plugin. Each such rule coded into the core makes the next market harder.
+
+**On scripting.** Some modern cores let banks write each product as code in a sandbox. It is the most flexible option and moves most of the complexity to the bank. Products are blocks and parameters; sandboxed scripting is added only if three or more real products cannot be expressed with them (D3). A generic product engine designed before real products exist is the most common way core banking projects stall.
 
 ## Pluggability
 

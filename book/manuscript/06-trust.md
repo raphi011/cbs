@@ -17,6 +17,8 @@ The core's job is to make every balance provable and every action attributable. 
 
 Together these answer the standard audit question for any posting: who or what caused it, under which rule version, approved by whom, and has it been altered since.
 
+**What the hash chain covers.** Each posting's hash covers the previous posting's hash on the same account, its tenant, account, sequence number, entity, asset, direction, amount, its three times, and a hash of the transaction header. The header hash covers the transaction id, idempotency key, type code, the reversed transaction or captured hold, actor, correlation and causation ids, and a metadata hash. The metadata hash covers one salted hash per field, so a redacted field leaves the chain intact and a short value cannot be guessed from its hash. Derived values such as the balance after the posting and telemetry context are not hashed. The encoding is a canonical form with a version: fields are length-prefixed and each kind of hash starts with its own tag, so no two inputs share an encoding. A stored row records the version it was hashed with, and a change to the form is a new version that the verifier reads alongside the old.
+
 **Compliance: what the core provides and what plugins do.**
 
 | Requirement | Core provides | Plugin does |
@@ -47,9 +49,7 @@ Controls that follow from holding it:
 
 Open point: an erasure request from a counterparty who is not a customer. Retention law most likely overrides it for the retention period, which needs a data protection opinion per jurisdiction.
 
-**Resilience targets belong here too.** Ledger: no acknowledged posting is ever lost, which means synchronous replication. Core and gateway can tolerate short recovery windows because their commands are idempotent and replayable.
-
-The exact list depends on jurisdiction and licence type, which is open decision D4 below.
+The exact list of duties depends on jurisdiction and licence type, open decision D4.
 
 ## Security and trust boundaries
 

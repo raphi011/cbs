@@ -6,8 +6,8 @@
 - **No distributed transactions.** Core records an intent, calls Ledger with an idempotency key, then records the outcome. A recovery job retries intents with no outcome. The ledger decides; Core converges.
 - **Injectable clock.** Time comes from a per-tenant clock service, never from the system call. Tests and product simulations move time forward; production does not.
 - **No batch window.** There is no end-of-day stop. Accrual and schedules run as per-account jobs around the clock. "Business day close" is a marker per calendar, not a system state.
-- **Tenancy.** Tenant id on every row and every event from day one. Isolation level (shared tables with row-level security, schema per tenant, database per tenant) is open decision D2.
-- **Hot accounts.** Internal accounts such as fee income receive a posting from almost every transaction and become a lock bottleneck. They are flagged as unchecked: no balance constraint, and their balance and sequence numbers are assigned by an asynchronous aggregator. This is the one stated exception to balances updated atomically with postings; the postings themselves stay atomic.
+- **Tenancy.** Tenant id on every row and every event. Tenants share tables under forced row-level security, and a routing table maps each tenant to its database (D2).
+- **Hot accounts.** Internal accounts such as fee income receive a posting from almost every transaction and become a lock bottleneck. Whether they become unchecked accounts with an asynchronous aggregator, or are split while every balance stays atomic with its postings, is open decision D16.
 - **Reconciliation is a feature.** Ledger against custody and nostro, ledger against GL, ledger against warehouse. Each runs daily and produces break events with an owner.
 - **API style.** Commands and queries are separate. Commands are synchronous and return a final accepted or rejected result; nothing about money is "eventually accepted".
 
@@ -52,7 +52,7 @@ Stand-in processing, where a rail adapter approves card payments against a cache
 - Restore drill quarterly, region failover drill twice a year, both in production-sized environments. These frequencies are proposals.
 - Point-in-time recovery is never used to undo a business error. Bad postings are reversed by new postings. A restore to an earlier point would desynchronise the ledger from every rail and consumer.
 
-**Capacity.** D1 needs numbers before it can be settled. Proposed design targets, to be replaced by the first tenant's real profile:
+**Capacity.** PostgreSQL (D1) holds as long as these targets are met. Proposed design targets, to be replaced by the first tenant's real profile:
 
 | Measure | Proposed target |
 | --- | --- |
@@ -183,7 +183,7 @@ Correctness is tested as invariants over generated histories, not as a list of e
 
 | Layer | What it proves | How |
 | --- | --- | --- |
-| Ledger invariants | The five invariants hold for any command sequence | Property-based tests with generated transactions, concurrent clients and replays; a model ledger in memory as the oracle |
+| Ledger invariants | The ledger invariants hold for any command sequence | Property-based tests with generated transactions, concurrent clients and replays; a model ledger in memory as the oracle |
 | Deterministic simulation | Core and Ledger converge under crashes, timeouts, duplicate and reordered messages | Both services run in one process with the injectable clock, a simulated network and fault injection, replayable from a seed |
 | Concurrency and isolation | No double spend, no lost update, limits hold under races | Targeted race tests on the real database at the production isolation level; history checking for anomalies |
 | Product calculations | Interest, fees, tax and schedules match an independent calculation | Golden files reviewed by finance, plus a second implementation in a spreadsheet or script for each block; clock run across month ends, leap days, holidays and daylight-saving changes |
@@ -213,7 +213,7 @@ A tenant is an operational unit with its own keys, quotas, calendars, configurat
 
 **Tenant lifecycle.**
 
-1. Provision: tenant record, legal entities, encryption keys, region pin, database or schema per the isolation model (D2). Emits `tenant.onboarded`.
+1. Provision: tenant record, legal entities, encryption keys, region pin, an entry in the routing table to a database (D2). Emits `tenant.onboarded`.
 2. Bootstrap reference data from a template: assets, calendars, chart of internal accounts, transaction type codes, GL mapping. The template is a starting point the tenant then owns.
 3. Register credentials, plugins, hook policies and webhook endpoints.
 4. Load products through the promotion path and run the simulation suite.
@@ -226,7 +226,7 @@ A tenant is an operational unit with its own keys, quotas, calendars, configurat
 | Concern | Position |
 | --- | --- |
 | Noisy neighbour | Quotas per tenant on command rate, concurrent commands, query cost, scheduler slots and outbox throughput. Scheduled work is queued per tenant and served fairly, so one tenant's month-end accrual cannot delay another's postings |
-| Large tenants | A tenant above a size threshold gets a dedicated ledger database, whatever D2 decides for the rest. The code path is the same |
+| Large tenants | A tenant above a size threshold gets a dedicated ledger database through the routing table (D2). The code path is the same |
 | Releases | One code version for all tenants. Behaviour differs only by flags and configuration. Per-tenant code forks are refused |
 | Release timing | Tenants on a later release ring get changes after the early ring has run through a day close. A regulated tenant can require notice before a change to a regulated function |
 | Clocks and calendars | Per tenant. A business date for one tenant says nothing about another |
@@ -251,7 +251,7 @@ A tenant is an operational unit with its own keys, quotas, calendars, configurat
 
 For a regulated institution the core is a critical function, and if it is run by a vendor or on a public cloud it is a critical outsourcing. The platform must be able to hand each tenant the evidence its supervisor will ask for; the design work is making that evidence a by-product of normal operation.
 
-Regimes such as the EU's DORA, the European outsourcing guidelines and the UK operational resilience rules set expectations of this kind. They are named here from memory. The applicable list and its exact requirements depend on D4 and D5 and need legal review before any commitment is made to a tenant.
+Regimes such as the EU's DORA, the European outsourcing guidelines and the UK operational resilience rules set expectations of this kind. They are named here from memory. The applicable list and its exact requirements depend on D4 and need legal review before any commitment is made to a tenant.
 
 | Expectation, in general terms | What the platform provides |
 | --- | --- |
@@ -273,6 +273,4 @@ Positions.
 - Plugins are part of the tenant's outsourcing chain. A screening or custody provider behind a port is the tenant's third party if the tenant chose it, and the platform's subcontractor if the platform bundles it. The contract model must say which, per plugin.
 - Fail-open on a compliance hook is a regulatory decision by the tenant, recorded with an approver. The platform does not choose it.
 - A multi-cloud ledger is not proposed. It costs more in correctness risk than it buys in resilience. The answer to cloud failure is the recovery region, the tested restore, and the exit export.
-- If the system is sold as software the tenant runs itself, most of this section becomes the tenant's duty and the product's job shrinks to making it achievable: documented procedures, drill tooling, evidence output.
-
-Whether the platform is operated as a service or shipped as software is open decision D13, and it changes who owns every row in this table.
+- The platform is operated as a service (D13), so it owns the evidence in this table. Shipped as software, most of it would become the tenant's duty.

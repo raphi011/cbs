@@ -8,7 +8,9 @@ The core is a multi-asset double-entry ledger plus account and product lifecycle
 - **Configuration:** products are versioned, effective-dated data composed from feature blocks. New behaviour is a new block in code, not a scripting language.
 - **Events:** each service writes facts to a transactional outbox. A stable, versioned public event contract is the main integration surface.
 
-This is a position paper written from general knowledge of the domain. No vendor documentation or regulation was checked for it.
+This is the design of the system as it is built, written from general knowledge of the domain. No vendor documentation or regulation was checked for it; every legal statement needs review before code depends on it. The choices that shape it, decided and open, are listed in the last chapter.
+
+Not covered, by choice: staffing and on-call organisation, vendor selection for cloud, broker and key management, cost, and the detailed design of any single rail.
 
 ## Scope: what is core and what is not
 
@@ -81,9 +83,7 @@ Rules that keep the cut honest:
 - Core never stores balances. It reads them from Ledger and may cache them.
 - Inside Core, modules (accounts, products, interest, lending, scheduler) talk through in-process interfaces and own their tables. That makes a later split a deployment change, not a rewrite.
 
-Starting with two services (Ledger, plus everything else) is defensible. The gateway earns its own process as soon as the first real rail or custody provider arrives, because provider outages and retries then need isolation.
-
-Candidates for a fourth service later, only when load or team size forces it: lending, the scheduler, and a read-model service for balance and transaction queries.
+Candidates for a fourth service, only when load or team size forces it: lending, the scheduler, and a read-model service for balance and transaction queries.
 
 
 **The path of one command.** [](#fig-command-path) follows a debit from the channel to the published event. Core records an intent before it calls anything. Pre-commit hooks may veto; a veto is recorded and nothing reaches the Ledger. Otherwise the Ledger checks the balance constraints and posts in one database transaction, Core records the outcome, and the event follows asynchronously. If Core crashes between intent and outcome, a recovery job repeats the Ledger call with the same idempotency key.
