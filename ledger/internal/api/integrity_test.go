@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -47,8 +48,8 @@ func (f *fixture) defineField(name string, classification ledgerv1.Classificatio
 func (f *fixture) businessDates(account string) (out []string) {
 	f.t.Helper()
 	postings := call(f.t, f.c.ListPostings, &ledgerv1.ListPostingsRequest{AccountId: account, PageSize: 1000}).Postings
-	for i := len(postings) - 1; i >= 0; i-- { // oldest first
-		out = append(out, postings[i].BusinessDate)
+	for _, posting := range slices.Backward(postings) { // oldest first
+		out = append(out, posting.BusinessDate)
 	}
 	return out
 }

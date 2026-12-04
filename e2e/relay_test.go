@@ -131,7 +131,7 @@ func deleteTopics(t *testing.T, topics ...string) {
 		req.TopicNames, req.TimeoutMillis = topics, 10_000
 		for _, topic := range topics {
 			rt := kmsg.NewDeleteTopicsRequestTopic()
-			rt.Topic = kmsg.StringPtr(topic)
+			rt.Topic = new(topic)
 			req.Topics = append(req.Topics, rt)
 		}
 		if _, err := req.RequestWith(ctx, admin); err != nil {
@@ -670,7 +670,7 @@ func TestRelay(t *testing.T) {
 	req := kmsg.NewPtrMetadataRequest()
 	for _, topic := range topics {
 		rt := kmsg.NewMetadataRequestTopic()
-		rt.Topic = kmsg.StringPtr(topic)
+		rt.Topic = new(topic)
 		req.Topics = append(req.Topics, rt)
 	}
 	metadata, err := req.RequestWith(ctx, admin)

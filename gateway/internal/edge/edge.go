@@ -153,7 +153,7 @@ func Credentials(ctx context.Context, db store.DBTX, tenantID id.ID) ([]Stored, 
 	rows, err := store.New(db).List(ctx, tenantID)
 	out := make([]Stored, 0, len(rows))
 	for _, r := range rows {
-		s := Stored{Credential: Credential{Subject: r.Subject, TenantID: r.TenantID, Scopes: r.Scopes}, CreatedAt: r.CreatedAt.Time}
+		s := Stored{Subject: r.Subject, TenantID: r.TenantID, Scopes: r.Scopes, CreatedAt: r.CreatedAt.Time}
 		if r.RevokedAt.Valid {
 			s.RevokedAt = &r.RevokedAt.Time
 		}

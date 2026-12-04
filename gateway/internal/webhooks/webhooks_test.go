@@ -103,7 +103,7 @@ func newEnv(t *testing.T) *env {
 		req.TopicNames, req.TimeoutMillis = []string{e.public, e.restricted}, 10_000
 		for _, topic := range req.TopicNames {
 			rt := kmsg.NewDeleteTopicsRequestTopic()
-			rt.Topic = kmsg.StringPtr(topic)
+			rt.Topic = new(topic)
 			req.Topics = append(req.Topics, rt)
 		}
 		if _, err := req.RequestWith(context.Background(), e.producer); err != nil {

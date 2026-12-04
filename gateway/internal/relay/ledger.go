@@ -225,7 +225,7 @@ func holdEvent(h map[string]string, balances map[string]*eventsv1.Balance) (*eve
 		if err != nil {
 			return nil, fmt.Errorf("hold_events.rank: %w", err)
 		}
-		hold.Rank = proto.Int32(int32(n))
+		hold.Rank = new(int32(n))
 	}
 	// The account's balance as the database transaction left it.
 	b := balances[hold.AccountId]

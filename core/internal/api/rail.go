@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -103,10 +104,8 @@ func held(ctx context.Context, tx pgx.Tx, accountID id.ID, statuses ...string) (
 	case err != nil:
 		return a, "", err
 	}
-	for _, s := range statuses {
-		if a.Status == s {
-			return a, "", nil
-		}
+	if slices.Contains(statuses, a.Status) {
+		return a, "", nil
 	}
 	if a.Status == accounts.StatusClosed {
 		return a, "account_closed", nil

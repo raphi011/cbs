@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -132,7 +133,7 @@ type Stack struct {
 	// ServiceAddr is Core's listener for the platform's services: the
 	// Gateway's rail adapter, with a certificate of the run's CA.
 	ServiceAddr string
-	TenantID string // bootstrapped at both services
+	TenantID    string // bootstrapped at both services
 
 	dir   string // binaries, the root key and the roots; removed by Stop
 	env   []string
@@ -294,7 +295,7 @@ func (s *Stack) deleteTopics() error {
 	for _, topic := range []string{"cbs." + s.TenantID + ".events", "cbs." + s.TenantID + ".events.restricted"} {
 		// Redpanda deletes by Topics; TopicNames alone deletes nothing.
 		rt := kmsg.NewDeleteTopicsRequestTopic()
-		rt.Topic = kmsg.StringPtr(topic)
+		rt.Topic = new(topic)
 		req.TopicNames, req.Topics = append(req.TopicNames, topic), append(req.Topics, rt)
 	}
 	resp, err := req.RequestWith(ctx, admin)
@@ -312,8 +313,8 @@ func (s *Stack) deleteTopics() error {
 
 // Stop ends the services, the last one started first.
 func (s *Stack) Stop() {
-	for i := len(s.stops) - 1; i >= 0; i-- {
-		s.stops[i]()
+	for _, v := range slices.Backward(s.stops) {
+		v()
 	}
 	_ = os.RemoveAll(s.dir)
 }
