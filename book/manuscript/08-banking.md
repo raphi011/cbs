@@ -181,6 +181,6 @@ Back-valued postings are the point where this meets the interest design. The boo
 - A branch is a reporting dimension on the account, not a balancing unit, unless local law treats the branch as its own book. In that case it is modelled as an entity.
 - Each entity has a functional currency for the GL feed. The ledger still stores native asset amounts only.
 
-Adding the entity dimension after go-live means rewriting posting rules and touching the ledger's balancing check. It should be in the schema from step 1, even if the first tenant has one entity. That is open decision D11.
+Adding the entity dimension after go-live means rewriting posting rules and touching the ledger's balancing check. It should be in the first schema, even if the first tenant has one entity. That is open decision D11.
 
 **Crypto in the books.** Customer crypto held in custody may sit on or off the institution's balance sheet depending on the accounting framework and the legal structure of custody. The ledger records the customer claim either way; whether those accounts map to GL codes or to memorandum accounts is GL mapping configuration, and needs an accounting opinion per tenant.

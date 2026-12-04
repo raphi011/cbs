@@ -1,0 +1,130 @@
+# Roadmap
+
+The build in ten steps, each cut into chunks, and where it stands. Every step ends with something that runs end to end. A step is cut into chunks when it is next; a chunk is one change with its tests and its updates of these docs.
+
+The other docs: `decisions.md` says why the code is as it is and holds the rules, `gaps.md` what is missing or untested, `dev.md` the local setup, the tool facts and the benchmark. The design is the book (ch. 1 to 11).
+
+## Now
+
+- Next chunk: M2, then M3. Then the rest of step 4, cut provisionally below.
+- Before M2: the legal questions L1, L2, L5 and L7 (`decisions.md`), answered or an assumption recorded as the user's.
+- Chunk 8 has not been through CI: `compose/initdb` with the stack's databases and the image build on Linux ran nowhere yet.
+- Not reviewed by the user: the canonical hash form (R1) and the decisions not marked "(user)". Of step 3, only chunks 1 and 5 had a second agent's review.
+
+| Step | | State |
+| --- | --- | --- |
+| 1 | Ledger | done |
+| 2 | Core with a current account | done |
+| 3 | Events, identifiers, the Gateway | done |
+| 4 | Warehouse feed, daily control snapshot, entities per staff and event | next |
+| 5 | Savings with interest, clock, simulator | |
+| 6 | Feature blocks, product definitions | |
+| 7 | Second fiat asset, conversion, transfers across entities | |
+| 8 | First crypto asset through a custody port | |
+| 9 | Lending and term deposits | |
+| 10 | Production readiness for the first tenant | |
+
+## Step 1. Ledger (done)
+
+- Schema with forced row-level security, grants per role, monthly partitions, the publication `ledger_events`.
+- `LedgerService`: registry, `PostTransaction`, `ReverseTransaction`, holds, account constraints and closure, `CloseDay`, `VerifyChain`, queries.
+- Hash chain with signed roots, field encryption of personal metadata with redaction, the invariant monitor.
+- `ledger serve`, `maintain`, `admin create-tenant`; mutual TLS with an allow-list of caller and operation.
+- The state machine against an in-memory model (`make test-prop`), race tests, logical decoding, benchmark B1.
+
+## Step 2. Core with a current account (done)
+
+- Command path: command log, intent, Ledger call, outcome; recovery, stuck intents and their repair queue.
+- Staff identity through Dex, roles, read audit, maker-checker.
+- Account lifecycle: open, activate on a verified owner, block, limit, manual adjustment, party roles, closure.
+- Scheduler on River: day close per calendar, closure completion, failed-job queue.
+- Monthly fee, pro rata, four insufficient-funds options.
+- Console: accounts, approvals, operations, entities.
+
+## Step 3. Events, identifiers, the Gateway (done)
+
+- [x] 1 Event contract (`events/v1`) and Core's outbox.
+- [x] 2 Relay: both publications to the broker, two topics per tenant.
+- [x] 3 Webhooks: signed deliveries in order per key, retries, parking, replay.
+- [x] 4 Public edge: `WebhookService` for a machine credential with scopes.
+- [x] 5 Identifier registry (IBAN, legacy numbers) and asset commands.
+- [x] M1 Entity registry: `CreateEntity`, `CopyProduct`, internal accounts per entity and asset.
+- [x] 6 Suspense and the simulated rail: Core's listener for services, `gateway simrail`.
+- [x] 7 Pre-commit hooks: `SetHookPolicy`, `gateway hooks` with simulated screening.
+- [x] 8 `make demo-gateway`, the synthetic-tenant check, images per binary, the services in Compose (`make stack`).
+
+## Step 4. Warehouse feed and daily control snapshot (next)
+
+The entity chunks come first, so the feed, the period lock and the control totals are tested with two entities.
+
+- [ ] M2 Staff and parties per entity (E1, E2). `staff_entities (subject, entity_id)`: a subject without the account's entity is refused, lists are filtered. `approvals.entity_id`, so the checker needs the entity too. Tenant-wide commands (`CreateEntity`, `AddAsset`, `SetCalendarDay`, queues without an account) need every entity. `parties` keyed by party and entity. Console: the entity on every account and approval, a filter.
+- [ ] M3 Entity on events, branches (E6, E7). `Event.entity_id`: the account's, the product's, or empty for a tenant-wide event. `credentials.entities` and `webhook_endpoints.entities` (NULL for all); the Gateway drops what an endpoint may not see, and a transaction over two entities goes to both. `branches (entity_id, code)`, `accounts.branch_code` with history, `account.branch_changed`. Closes G153, G156.
+- [ ] 4.1 Ledger: day snapshots of accounts with activity, booking-date closing balance, control totals per asset and entity, signed control snapshot export. Core: `business_day.closed` with the totals. Tables `account_day_snapshots`, `control_snapshots`.
+- [ ] 4.2 Core: the daily GL feed per GL code, asset, entity, branch and business date, naming the entity's functional currency (amounts stay in the asset); complete when every calendar of an asset the entity has accounts in has closed. Period lock per entity with `accounting_period.closed` and `.reopened`. Subledger trial balance from snapshots. Tables `gl_feed`, `period_locks`.
+- [ ] 4.3 Reference warehouse (`cbs_warehouse`): raw event table, balance views, the daily comparison, break events. Table `reconciliation_breaks` in Core. `SuspenseControl` gets its schedule here (G160).
+- [ ] 4.4 Break repair queue in the console; the console in the Compose stack (G176); the step's demo.
+
+4.1 to 4.4 are provisional: cut them again when M3 is done.
+
+Tests: an event dropped or duplicated on purpose is a break the next day. Replay from the broker rebuilds the warehouse to the same totals. The authorisation matrix of step 2 runs per entity. An endpoint limited to one entity receives nothing of the other. Feed and control totals of two entities each balance.
+
+Done when: a day close in Compose produces a signed snapshot and a passing comparison; an injected fault produces a break that is closed through the console; the day's feed has both entities.
+
+## Step 5. Savings with interest, clock, simulator
+
+Second hand-written product. Value-date snapshots, re-versioned on back-valued postings, and `balance.value_dated_changed` with the earliest affected date. Daily accrual per account and date, unrounded; one aggregated posting per product, asset and day. Capitalisation with flat-rate withholding in the same transaction. Recalculation with correction records (book R3). The daily accrual control. A clock per tenant outside production. The simulator: Core and Ledger in one process, an in-process transport with injected faults, a seeded schedule.
+
+Packages `core/internal/interest`, `products/savings`, `tax` (provider port, flat-rate default), `sim/`. Tables `accrual_records` (append-only, own topic), `accrual_corrections`, `capitalisations`, `reference_rates`; value-date columns and versions on `account_day_snapshots`.
+
+Tests: accrual golden files reviewed by finance; a second implementation with `math/big.Rat` in a test-only package; the clock across month ends, leap days, holidays, daylight-saving changes; postings in order and out of order end in the same balances and accruals; the simulator replays any failure from its seed.
+
+Done when: twelve months of accrual run in seconds, and open accruals equal the interest payable balance on every simulated day.
+
+Open: Q7 the simulator runs on a real Postgres, so `testing/synctest` cannot make it fully deterministic. How much determinism is enough, or an in-memory store?
+
+## Step 6. Feature blocks and the product definition format
+
+Extract the block interface (on open, before posting, after posting, on schedule, on close) from the two products. Blocks: interest, fees, limits with velocity counters, overdraft, dormancy with the unclaimed-funds transfer, statement cycle, seizure with the protected-account reserve (`seizure.*`, console, maker-checker). Product retirement and bulk migration as a resumable job with a dry run. Definitions as versioned, effective-dated documents, block parameters as Protobuf messages. Account overrides within bounds. Maker-checker and history on configuration. Block versions pinned per account. A product names its entity (E5); limits across a party's accounts stop at the entity unless the definition says group.
+
+Tests: both products, as definitions, pass their golden files unchanged. A new block version does not change a past or in-flight period.
+
+Done when: a third product variant is created through the admin API without a deploy, simulated, approved and opened. Book D3 is then decided.
+
+Open: Q8 rule expressions: a library or an own evaluator. Q11 a capture on an account with `block_debits` (seizure payout, card settlement after a block). Party-level limits across accounts are not designed in the book.
+
+## Step 7. Second fiat asset, conversion, transfers across entities
+
+Multi-currency container. Asset delisting. Conversion as one transaction of four postings through position accounts. Rate provider port with a conformance kit. `conversion.executed`. Revaluation on command.
+
+- M4 Transfers and intercompany legs (E3, E8). `Transfer` between two customer accounts; across entities Core adds the legs: debit the payer, credit `ic_payable` to B in A, debit `ic_receivable` from A in B, credit the payee. `internal_accounts.counterparty_entity_id`; `CreateEntity` opens the pairs with every entity and asset, with a type-code allow-list at the Ledger. The maker needs the debited account's entity only. `INTERCOMPANY_SETTLEMENT` reduces both sides. No conversion across entities. Needs L3, L4.
+- M5 Intercompany reconciliation after the day close, per pair and asset, from step 4's snapshots; a difference is a break and `intercompany.break_detected`.
+
+Tests: a cross-entity transfer asserts all four postings and that each entity and asset nets to zero; without the legs the Ledger answers `unbalanced`; its reversal restores both pairs. A direct posting to one side of a pair is refused; one forced in by adjustment is a break the next day.
+
+Done when: a conversion posts atomically with rate and source recorded, both assets balance, and a second rate provider passes the kit and replaces the first by configuration. A cross-entity transfer posts atomically and the intercompany reconciliation passes and detects an injected difference.
+
+## Step 8. First crypto asset through a custody port
+
+`pending_credit`. Asset-network configuration. Deposit detected, booked after N confirmations. Withdrawal as hold, broadcast, capture or release. Network fee in another asset. Custody-mirror accounts per asset, network and wallet. Custody reconciliation with breaks. Deposit addresses in the identifier registry. Reorganisation as reversal. Custody port with a conformance kit and a misbehaving simulator.
+
+Done when: a deposit and a withdrawal run on a test network, and the custody reconciliation passes and detects an injected mismatch.
+
+Open: Q9 which test network and which custody simulator or sandbox.
+
+## Step 9. Lending and term deposits
+
+Component accounts per loan (book D14). Versioned schedules. Allocation order as a product parameter. A back-valued repayment reruns allocation. Settlement quote, early repayment, arrears, penalty interest, rescheduling, charge-off. Term deposits: debit restriction, maturity instruction, renewal, early withdrawal with penalty, notice accounts.
+
+Tests: schedule golden files per repayment type. On-time and back-valued repayments end in the same component balances. Components always sum to the contract's outstanding amount.
+
+Done when: a loan runs from disbursement to settlement, and a term deposit to renewal, in the simulator across a year end.
+
+## Step 10. Production readiness for the first tenant
+
+Load and soak test on year-three data with accrual and day close running. Partition lifecycle, archive tier, executed retention. Hot-account aggregation if B1 and the load test require it. Restore and failover drills with verification. Threat model and external penetration test. Two migration rehearsals through the command API. Runbooks exercised. Tenant operations: quotas, release rings, sandbox, offboarding export. Mixed-version upgrade tests. Break-glass access with `access.break_glass_used`.
+
+- M6 One migration rehearsal adds a second entity to a tenant with year-three data; the load test runs cross-entity transfers; the offboarding export can be cut per entity. One tenant or two is recorded per group at onboarding, after L1 to L8.
+
+Done when: the capacity targets in ch. 9 are measured, and each drill has a retained evidence pack.
+
+Open, each decided with the user: Q3 hot accounts against the gapless sequence (every account is synchronous today; B1 shows how soon an aggregator is needed). Q4 pruning `commands`: the idempotency window and how a late replay past it is rejected. Q10 orchestrator and deploy tooling, production broker, telemetry backend, KMS or HSM, write-once and archive storage, secrets manager, load-test tool. The book's legal statements (seizure, allocation order, unclaimed funds, outsourcing) need review before the code that depends on them: steps 6 and 9 for product rules, here for the rest.

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Stop hook: when Claude ends a turn, run every tool that repairs code by
 # itself, then lint. What no tool could repair goes back to Claude (exit 2).
-# docs/status.md (Local setup) says when and how to evaluate this.
+# docs/dev.md (Local setup) says when and how to evaluate this.
 cd "$CLAUDE_PROJECT_DIR" || exit 0
 
 # Claude is already continuing because of this hook: let it stop, so a failure

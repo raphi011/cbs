@@ -173,7 +173,7 @@ Suspense is one internal account per reason and asset, never a single catch-all.
 - A correction is a reversal of the original plus a new posting. Reversal of a transaction that funded later spending may overdraw the account; the command states whether to force, hold or reject.
 - Bulk corrections, for example after a mispriced fee run, are a file of adjustments approved as one batch with control totals, executed as individual idempotent transactions.
 
-**Back-office console.** A first-party client of the command and query APIs, built with the core and shipped at step 2 of the build order, not after go-live. It covers account search by id, blocks and restrictions, holds, seizure orders, the queues above, manual adjustments, approvals, product and reference data, and day-close status. Customer names come from the customer master at display time. Every screen read is in the read audit.
+**Back-office console.** A first-party client of the command and query APIs, built with the core and shipped with the first product, not after go-live. It covers account search by id, blocks and restrictions, holds, seizure orders, the queues above, manual adjustments, approvals, product and reference data, and day-close status. Customer names come from the customer master at display time. Every screen read is in the read audit.
 
 **Runbooks.** Each alert above links to a runbook that states the customer impact, the first safe action and who may decide. The ones to write and rehearse before go-live: ledger failover, region failover, invariant breach, stuck day close for one calendar, duplicate or missing rail file, mass fee or interest error, key compromise, and tenant offboarding.
 

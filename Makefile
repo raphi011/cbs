@@ -26,7 +26,7 @@ test:
 test-prop:
 	go test -race -run '^TestProp' ./...
 
-# B1: recorded in docs/status.md, not gated. Needs `make up`.
+# B1: recorded in docs/dev.md, not gated. Needs `make up`.
 bench:
 	go test -run '^$$' -bench . -benchtime 3s ./ledger/internal/api/
 

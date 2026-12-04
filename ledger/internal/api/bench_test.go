@@ -75,7 +75,7 @@ func transfers(b *testing.B, f *fixture, writers int, debit, credit, asset []str
 	b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "tx/s")
 }
 
-// B1. Recorded in docs/status.md, not gated. Run with `make bench`.
+// B1. Recorded in docs/dev.md, not gated. Run with `make bench`.
 //
 //   - one-writer: the baseline, one transaction after another.
 //   - own-accounts: 16 writers that share nothing but the calendar, whose
