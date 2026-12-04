@@ -69,3 +69,19 @@ services:
     depends_on:
       redpanda:
         condition: service_healthy
+
+  # A page to read the databases in dev: http://localhost:8086. It opens
+  # cbs_core; the menu at the top left switches to cbs_ledger, cbs_gateway
+  # and the databases of test runs. It connects as cbs_viewer
+  # (compose/initdb/04-viewer.sql), which reads every tenant's rows,
+  # personal data included, and can write nothing.
+  pgweb:
+    image: sosedoff/pgweb:0.17.0
+    command: ["pgweb", "--bind=0.0.0.0", "--readonly"]
+    environment:
+      PGWEB_DATABASE_URL: postgres://cbs_viewer:cbs_viewer@postgres:5432/cbs_core?sslmode=disable
+    ports:
+      - "127.0.0.1:8086:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
