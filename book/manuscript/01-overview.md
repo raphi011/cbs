@@ -24,7 +24,7 @@ The test for "core": it changes a balance, or it decides whether a balance may c
 | Interest accrual, fees, repayment schedules | Yes | Generates postings from terms |
 | Limits, overdraft, available-balance check | Yes | Must be atomic with the posting |
 | Business calendar, value dating, day close | Yes | Interest and cut-offs depend on it |
-| Subledger to GL mapping | Yes | Mapping rules only; the GL itself is outside |
+| Subledger to GL mapping | Yes | The mapping rules and the daily GL feed built from them; the GL itself is outside |
 | Party reference (id and role on account) | Id only | Customer master lives elsewhere |
 | Customer master, KYC, onboarding | No | Different lifecycle, heavy PII |
 | Payment rails (SEPA, SWIFT, instant, cards) | No | Each rail is an adapter that issues holds and postings |
@@ -36,6 +36,7 @@ The test for "core": it changes a balance, or it decides whether a balance may c
 | Regulatory and management reporting | No | Built in the warehouse from events |
 | Loan origination, credit decisioning, collections workflow | No | Core services the loan once it exists |
 | Channels, customer IAM | No | Clients of the command API |
+| Customer transaction feed, enrichment | No | A channel-side read model fed by events and the query API |
 
 : What belongs in the core {#tbl-scope}
 
@@ -52,7 +53,7 @@ The test for "core": it changes a balance, or it decides whether a balance may c
 | Card and merchant-level limits | Out | Card processor knows merchant category and channel; it asks the core for a hold |
 | Standing orders, scheduled payments | Out | They originate payments, so they belong to the payments plugin. Product-defined sweeps between a customer's own accounts are in |
 | Statements | Period cut in, rendering out | Core fixes which postings belong to a statement; a plugin produces the document |
-| Transaction list for apps | In, as a query API | It is the ledger's data. A separate read model is added later, not first |
+| Transaction feed for apps | Query API in, feed out | The core serves booked entries, open holds and balances. The feed merges them with the card processor's authorisations and enrichment, which the core never holds |
 | Seizures and protected balances | Mechanism in, order intake out | Reserving money is core; receiving and tracking court orders is case management |
 
 : Borderline capabilities, decided {#tbl-borderline .stack}
@@ -83,9 +84,9 @@ Rules that keep the cut honest:
 - Core never stores balances. It reads them from Ledger and may cache them.
 - Inside Core, modules (accounts, products, interest, lending, scheduler) talk through in-process interfaces and own their tables. That makes a later split a deployment change, not a rewrite.
 
-Candidates for a fourth service, only when load or team size forces it: lending, the scheduler, and a read-model service for balance and transaction queries.
+Candidates for a fourth service, only when load or team size forces it: lending and the scheduler.
 
 
-**The path of one command.** [](#fig-command-path) follows a debit from the channel to the published event. Core records an intent before it calls anything. Pre-commit hooks may veto; a veto is recorded and nothing reaches the Ledger. Otherwise the Ledger checks the balance constraints and posts in one database transaction, Core records the outcome, and the event follows asynchronously. If Core crashes between intent and outcome, a recovery job repeats the Ledger call with the same idempotency key.
+**The path of one command.** [](#fig-command-path) follows a debit from the channel to the published event. Core records an intent before it calls anything. Pre-commit hooks may veto; a veto is recorded and nothing reaches the Ledger. Money that has already arrived cannot be refused, so a veto on an inbound credit diverts it to suspense instead. Otherwise the Ledger checks the balance constraints and posts in one database transaction, Core records the outcome, and the event follows asynchronously. If Core crashes between intent and outcome, a recovery job repeats the Ledger call with the same idempotency key.
 
 ![One command from channel to event. The dashed step happens after the response.](figures/command-path.png){#fig-command-path width=60% alt="Flow chart. The channel sends a command with an idempotency key. Core records an intent and asks the hooks. On a veto the command is rejected and the decision recorded. Otherwise the Ledger checks and posts, Core records the outcome, and events are published."}

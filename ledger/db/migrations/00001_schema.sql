@@ -155,14 +155,15 @@ CREATE TABLE postings (
 
 CREATE INDEX postings_transaction ON postings (tenant_id, transaction_id);
 
--- Insert only for the service. The redaction role deletes rows; the field
--- hash on the transaction stays.
+-- The personal metadata fields of a transaction, in clear (book D7). Insert
+-- only for the service. The redaction role deletes rows; the field hash on
+-- the transaction stays.
 CREATE TABLE transaction_pii (
     tenant_id      uuid NOT NULL,
     transaction_id uuid NOT NULL,
     field          text NOT NULL,
-    ciphertext     bytea NOT NULL, -- value and salt together
-    key_id         text NOT NULL,
+    value          text NOT NULL,
+    salt           bytea NOT NULL CHECK (octet_length(salt) = 16),
     PRIMARY KEY (tenant_id, transaction_id, field)
 );
 

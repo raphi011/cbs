@@ -9,5 +9,5 @@ digraph payment {
   customer -> customer [label=" 1 hold"];
   customer -> settle   [label=" 2 capture when\n rail accepts"];
   settle -> nostro     [label=" 3 when scheme\n settles"];
-  settle -> customer   [style=dashed, label=" reject:\n reverse capture"];
+  settle -> customer   [style=dashed, label=" reject:\n pay back"];
 }

@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/raphi011/cbs/ledger/internal/store"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 )
@@ -28,23 +27,13 @@ type StoredField struct {
 	Salt  string `json:"salt"` // hex
 }
 
-// SealField encrypts a personal metadata value together with its salt.
-func SealField(ctx context.Context, keys fieldcrypt.KeyProvider, tenantID, transactionID id.ID, field string, salt [SaltSize]byte, value string) (ciphertext []byte, keyID string, err error) {
-	return fieldcrypt.SealField(ctx, keys, tenantID, transactionID, field, salt, value)
-}
-
-// OpenField decrypts what SealField stored.
-func OpenField(ctx context.Context, keys fieldcrypt.KeyProvider, row store.TransactionPii) (salt [SaltSize]byte, value string, err error) {
-	return fieldcrypt.OpenField(ctx, keys, row.KeyID, row.Ciphertext, row.TenantID, row.TransactionID, row.Field)
-}
-
 // headerOf recomputes the header hash of a transaction from its row: each
 // stored value against its field hash, the metadata hash over the field
 // hashes, and the header over the row's columns. pii are the personal
 // fields that have not been redacted; a redacted one leaves only its hash.
 // Only a personal field may be without a value in the row: personal says
 // whether a field is one.
-func headerOf(ctx context.Context, keys fieldcrypt.KeyProvider, t store.Transaction, pii []store.TransactionPii, personal func(field string) (bool, error)) (Hash, error) {
+func headerOf(t store.Transaction, pii []store.TransactionPii, personal func(field string) (bool, error)) (Hash, error) {
 	var stored map[string]StoredField
 	var hexHashes map[string]string
 	if json.Unmarshal(t.Metadata, &stored) != nil || json.Unmarshal(t.MetadataFieldHashes, &hexHashes) != nil {
@@ -84,17 +73,10 @@ func headerOf(ctx context.Context, keys fieldcrypt.KeyProvider, t store.Transact
 		}
 	}
 	for _, row := range pii {
-		if keys == nil {
-			break // without keys the values stay unchecked; the hashes still chain
+		if len(row.Salt) != SaltSize {
+			return Hash{}, broken("transaction %s: salt of %s is not %d bytes", t.TransactionID, row.Field, SaltSize)
 		}
-		salt, value, err := OpenField(ctx, keys, row)
-		if errors.Is(err, fieldcrypt.ErrUnknownKey) {
-			return Hash{}, err
-		}
-		if err != nil {
-			return Hash{}, broken("transaction %s: personal field %s does not decrypt", t.TransactionID, row.Field)
-		}
-		if err := check(row.Field, salt, value); err != nil {
+		if err := check(row.Field, [SaltSize]byte(row.Salt), row.Value); err != nil {
 			return Hash{}, err
 		}
 	}
@@ -126,7 +108,7 @@ const verifyPage = 1000
 //
 // lastSeq and lastHash come from the account's balances row, or from the
 // manifest of a root when a restore is checked.
-func VerifyAccount(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyProvider, accountID id.ID, lastSeq int64, lastHash []byte) (money.Amount, error) {
+func VerifyAccount(ctx context.Context, q *store.Queries, accountID id.ID, lastSeq int64, lastHash []byte) (money.Amount, error) {
 	var balance money.Amount
 	var prev Hash
 	seq := int64(0)
@@ -173,7 +155,7 @@ func VerifyAccount(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyPro
 			}
 			header, ok := headers[p.TransactionID]
 			if !ok {
-				if header, err = headerOf(ctx, keys, r.Transaction, pii[p.TransactionID], personal); err != nil {
+				if header, err = headerOf(r.Transaction, pii[p.TransactionID], personal); err != nil {
 					return balance, err
 				}
 				headers[p.TransactionID] = header

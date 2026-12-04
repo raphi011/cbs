@@ -19,7 +19,6 @@ import (
 	"github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/db"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
@@ -43,9 +42,6 @@ const usage = `usage: ledger <command>
                LEDGER_APP_DSN     connection string for ledger_app
                LEDGER_MONITOR_DSN connection string for ledger_app on the database
                                   the invariant monitor reads, a replica; optional
-               LEDGER_FIELD_KEYS  keys for personal metadata fields, as
-                                  id:hex,id:hex with 32-byte keys; the first
-                                  encrypts new values
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 
   maintain   apply migrations and create the monthly partitions for the
@@ -120,15 +116,11 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	keys, err := parseFieldKeys(os.Getenv("LEDGER_FIELD_KEYS"))
-	if err != nil {
-		return err
-	}
 	shutdown, err := telemetry.Setup(ctx, "ledger", os.Stderr)
 	if err != nil {
 		return err
 	}
-	cfg := app.Config{DSN: dsn, Addr: *addr, Keys: keys, RootKeyFile: *rootKeyFile, RootDir: *rootDir, MonitorDSN: os.Getenv("LEDGER_MONITOR_DSN")}
+	cfg := app.Config{DSN: dsn, Addr: *addr, RootKeyFile: *rootKeyFile, RootDir: *rootDir, MonitorDSN: os.Getenv("LEDGER_MONITOR_DSN")}
 	if cfg.TLS, err = mtls.Optional(*tlsCA, *tlsCert, *tlsKey); err != nil {
 		return err
 	}
@@ -146,11 +138,6 @@ func serve(ctx context.Context, args []string) error {
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return errors.Join(err, shutdown(flush))
-}
-
-// parseFieldKeys reads LEDGER_FIELD_KEYS, the dev form of a KeyProvider.
-func parseFieldKeys(s string) (fieldcrypt.Static, error) {
-	return fieldcrypt.ParseKeys("LEDGER_FIELD_KEYS", s)
 }
 
 func maintain(ctx context.Context, ownerDSN string, c clock.Clock) error {

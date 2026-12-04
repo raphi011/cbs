@@ -355,8 +355,19 @@ func TestConcurrentSpend(t *testing.T) {
 func TestListPostingsPages(t *testing.T) {
 	f := newEnv(t).seed(t)
 	world, a := f.account(false), f.account(false)
-	for range 5 {
+	for range 4 {
 		f.post(f.debit(world, "1"), f.credit(a, "1"))
+	}
+	f.defineField("purpose", ledgerv1.Classification_CLASSIFICATION_NON_PERSONAL)
+	f.defineField("payer", ledgerv1.Classification_CLASSIFICATION_PERSONAL)
+	req := f.request(f.debit(world, "1"), f.credit(a, "1"))
+	req.TypeCode, req.Metadata = "SALARY", map[string]string{"purpose": "salary", "payer": "Ada"}
+	newest := call(t, f.c.PostTransaction, req)
+	// Each posting comes with its transaction's header and the fields that
+	// are not personal data.
+	page := call(t, f.c.ListPostings, &ledgerv1.ListPostingsRequest{AccountId: a, PageSize: 1})
+	if h := page.Transactions[newest.TransactionId]; len(page.Transactions) != 1 || h.GetTypeCode() != "SALARY" || fmt.Sprint(h.GetMetadata()) != "map[purpose:salary]" {
+		t.Errorf("transactions of the page: %v", page.Transactions)
 	}
 	for _, c := range []struct {
 		beforeSeq int64
@@ -446,7 +457,7 @@ func TestTenantBoundary(t *testing.T) {
 }
 
 func TestValidation(t *testing.T) {
-	f := newEnvWith(t, nil).seed(t) // no key provider: a personal field is refused
+	f := newEnv(t).seed(t)
 	world, a := f.account(false), f.account(false)
 	for name, classification := range map[string]ledgerv1.Classification{
 		"count": ledgerv1.Classification_CLASSIFICATION_NON_PERSONAL, "name": ledgerv1.Classification_CLASSIFICATION_PERSONAL,
@@ -483,7 +494,7 @@ func TestValidation(t *testing.T) {
 		"metadata value of another type": {func(r *ledgerv1.PostTransactionRequest) { r.Metadata = map[string]string{"count": "01"} }, connect.CodeInvalidArgument},
 		"metadata value with U+0000":     {func(r *ledgerv1.PostTransactionRequest) { r.Metadata = map[string]string{"text": "a\x00b"} }, connect.CodeInvalidArgument},
 		"type code with U+0000":          {func(r *ledgerv1.PostTransactionRequest) { r.TypeCode = "a\x00b" }, connect.CodeInvalidArgument},
-		"personal metadata field":        {func(r *ledgerv1.PostTransactionRequest) { r.Metadata = map[string]string{"name": "1"} }, connect.CodeUnimplemented},
+		"personal value of another type": {func(r *ledgerv1.PostTransactionRequest) { r.Metadata = map[string]string{"name": "x"} }, connect.CodeInvalidArgument},
 		"valid":                          {func(r *ledgerv1.PostTransactionRequest) { r.Metadata = map[string]string{"count": "-12"} }, 0},
 	} {
 		req := f.request(f.debit(world, "5"), f.credit(a, "5"))
@@ -579,7 +590,7 @@ func TestUnknownErrorHasNoText(t *testing.T) {
 	}
 	pool.Close() // every transaction now fails with "closed pool"
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(&tenant.Router{Default: pool}, db.Clock, tenant.HeaderResolver{}, testKeys))
+	mux.Handle(api.NewHandler(&tenant.Router{Default: pool}, db.Clock, tenant.HeaderResolver{}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	e := &env{db: db, url: srv.URL}

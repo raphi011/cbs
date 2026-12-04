@@ -14,7 +14,6 @@ import (
 
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/signing"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -110,12 +109,12 @@ func (r Root) Verify(key ed25519.PublicKey) error {
 // VerifyRestore checks the database behind q against a root from the sink:
 // every account of the manifest must recompute to its hash at the
 // manifest's seq. Postings booked after the cut are not looked at.
-func VerifyRestore(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyProvider, root Root, key ed25519.PublicKey) error {
+func VerifyRestore(ctx context.Context, q *store.Queries, root Root, key ed25519.PublicKey) error {
 	if err := root.Verify(key); err != nil {
 		return err
 	}
 	for _, h := range root.Manifest {
-		if _, err := VerifyAccount(ctx, q, keys, h.AccountID, h.LastSeq, h.LastHash); err != nil {
+		if _, err := VerifyAccount(ctx, q, h.AccountID, h.LastSeq, h.LastHash); err != nil {
 			return err
 		}
 	}

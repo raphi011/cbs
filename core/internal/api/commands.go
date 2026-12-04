@@ -163,7 +163,7 @@ func applyPostTransaction(ctx context.Context, _ *Service, tx pgx.Tx, in intents
 func toBalance(b *ledgerv1.Balance) *corev1.Balance {
 	return &corev1.Balance{
 		Booked: b.GetBooked(), PendingDebit: b.GetPendingDebit(), Reserved: b.GetReserved(),
-		CreditLimit: b.GetCreditLimit(), Available: b.GetAvailable(),
+		CreditLimit: b.GetCreditLimit(), Available: b.GetAvailable(), LastSeq: b.GetLastSeq(),
 	}
 }
 
@@ -310,10 +310,12 @@ func (s *Service) ListTransactions(ctx context.Context, req *connect.Request[cor
 	}
 	out := &corev1.ListTransactionsResponse{}
 	for _, p := range resp.Msg.GetPostings() {
+		t := resp.Msg.GetTransactions()[p.GetTransactionId()]
 		out.Entries = append(out.Entries, &corev1.Entry{
 			Seq: p.GetSeq(), TransactionId: p.GetTransactionId(), Direction: corev1.Direction(p.GetDirection()),
 			Amount: p.GetAmount(), BookedAt: p.GetBookedAt(), BusinessDate: p.GetBusinessDate(),
 			ValueDate: p.GetValueDate(), BalanceAfter: p.GetBalanceAfter(),
+			TypeCode: t.GetTypeCode(), ReversesTransactionId: t.GetReversesTransactionId(), HoldId: t.GetHoldId(), Metadata: t.GetMetadata(),
 		})
 	}
 	return connect.NewResponse(out), nil

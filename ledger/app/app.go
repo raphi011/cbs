@@ -28,7 +28,6 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/monitor"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
@@ -50,9 +49,8 @@ type Config struct {
 	// a replica. Empty: the database of DSN.
 	MonitorDSN string
 
-	Keys        fieldcrypt.KeyProvider // encrypts personal metadata fields
-	RootKeyFile string                 // hex seed of the Ed25519 key that signs roots
-	RootDir     string                 // directory the roots and manifests are written to
+	RootKeyFile string // hex seed of the Ed25519 key that signs roots
+	RootDir     string // directory the roots and manifests are written to
 
 	Clock clock.Clock // nil: the system clock
 
@@ -88,8 +86,8 @@ type App struct {
 // New checks the configuration, connects to the database and opens the
 // listener. Run serves; Close gives up an App that never ran.
 func New(ctx context.Context, cfg Config) (*App, error) {
-	if cfg.DSN == "" || cfg.Keys == nil || cfg.RootKeyFile == "" || cfg.RootDir == "" {
-		return nil, errors.New("ledger: database, field keys, root key file and root directory must all be configured")
+	if cfg.DSN == "" || cfg.RootKeyFile == "" || cfg.RootDir == "" {
+		return nil, errors.New("ledger: database, root key file and root directory must all be configured")
 	}
 	host, _, err := net.SplitHostPort(cfg.Addr)
 	if err != nil {
@@ -153,7 +151,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, cfg.Clock, tenant.HeaderResolver{}, cfg.Keys, connect.WithInterceptors(telemetry.Interceptor())))
+	mux.Handle(api.NewHandler(router, cfg.Clock, tenant.HeaderResolver{}, connect.WithInterceptors(telemetry.Interceptor())))
 	// gRPC needs HTTP/2, and without TLS that is h2c.
 	var handler http.Handler = mux
 	protocols := new(http.Protocols)
@@ -263,7 +261,7 @@ func (a *App) monitor(ctx context.Context) {
 // nothing of the database is a broken invariant. End-to-end tests of other
 // services end with it.
 func (a *App) CheckInvariants(ctx context.Context) error {
-	return monitor.Run(ctx, a.monitors, a.cfg.Clock, a.cfg.Keys, monitor.Options{Sample: a.cfg.MonitorSample, Window: a.cfg.MonitorWindow})
+	return monitor.Run(ctx, a.monitors, a.cfg.Clock, monitor.Options{Sample: a.cfg.MonitorSample, Window: a.cfg.MonitorWindow})
 }
 
 // CreateTenant registers a new active tenant and returns its id. It needs

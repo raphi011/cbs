@@ -30,7 +30,6 @@ import (
 	ledgerapp "github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -165,7 +164,6 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	}
 	ledger, err := ledgerapp.New(ctx, ledgerapp.Config{
 		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", Clock: d.Clock,
-		Keys:        fieldcrypt.Static{CurrentID: "k1", Keys: map[string][]byte{"k1": make([]byte, fieldcrypt.KeySize)}},
 		RootKeyFile: keyFile, RootDir: filepath.Join(dir, "roots"),
 		TLS: &ledgerTLS, Allow: mtls.Allow{"core": coreapp.LedgerOperations, "test": {"*"}},
 	})

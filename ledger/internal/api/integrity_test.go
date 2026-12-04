@@ -282,9 +282,13 @@ func TestVerifyChain(t *testing.T) {
 			`UPDATE transactions SET metadata = jsonb_set(metadata, '{purpose,value}', '"bonus"') WHERE transaction_id = $2`,
 			`UPDATE transactions SET metadata = jsonb_set(metadata, '{purpose,value}', '"salary"') WHERE transaction_id = $2`,
 		},
-		"header hash":         {"UPDATE transactions SET " + flip("header_hash") + " WHERE transaction_id = $2", ""},
-		"metadata hash":       {"UPDATE transactions SET " + flip("metadata_hash") + " WHERE transaction_id = $2", ""},
-		"personal ciphertext": {"UPDATE transaction_pii SET " + flip("ciphertext") + " WHERE transaction_id = $2", ""},
+		"header hash":   {"UPDATE transactions SET " + flip("header_hash") + " WHERE transaction_id = $2", ""},
+		"metadata hash": {"UPDATE transactions SET " + flip("metadata_hash") + " WHERE transaction_id = $2", ""},
+		"personal value": {
+			"UPDATE transaction_pii SET value = 'Eve' WHERE transaction_id = $2",
+			"UPDATE transaction_pii SET value = 'Ada Lovelace' WHERE transaction_id = $2",
+		},
+		"personal salt": {"UPDATE transaction_pii SET " + flip("salt") + " WHERE transaction_id = $2", ""},
 		"transaction deleted": {
 			"UPDATE transactions SET booked_at = booked_at + interval '1 microsecond' WHERE transaction_id = $2",
 			"UPDATE transactions SET booked_at = booked_at - interval '1 microsecond' WHERE transaction_id = $2",
@@ -341,17 +345,8 @@ func TestRedaction(t *testing.T) {
 	}
 	f.inTx(t, f.tenantID, func(tx pgx.Tx) {
 		rows := query[store.TransactionPii](t, tx, "SELECT * FROM transaction_pii")
-		if len(rows) != 1 || rows[0].TransactionID.String() != first || rows[0].Field != "payer" || rows[0].KeyID != "k1" ||
-			bytes.Contains(rows[0].Ciphertext, []byte("Ada")) {
+		if len(rows) != 1 || rows[0].TransactionID.String() != first || rows[0].Field != "payer" || rows[0].Value != "Ada Lovelace" {
 			t.Fatalf("transaction_pii: %+v", rows)
-		}
-		if _, value, err := chain.OpenField(ctx, testKeys, rows[0]); err != nil || value != "Ada Lovelace" {
-			t.Errorf("decrypted personal field: %q, %v", value, err)
-		}
-		// The ciphertext belongs to its row: it does not open as another field's.
-		rows[0].Field = "purpose"
-		if _, _, err := chain.OpenField(ctx, testKeys, rows[0]); err == nil {
-			t.Error("the ciphertext opened under another field name")
 		}
 		txn := query[store.Transaction](t, tx, "SELECT * FROM transactions WHERE transaction_id = $1", first)[0]
 		var hashes map[string]string
@@ -371,17 +366,6 @@ func TestRedaction(t *testing.T) {
 	}
 	verify("after redaction")
 	f.wantCounts(4, 8)
-
-	// A service without a key provider refuses the field and books the rest.
-	g := newEnvWith(t, nil).seed(t)
-	g.defineField("payer", ledgerv1.Classification_CLASSIFICATION_PERSONAL)
-	world, a = g.account(false), g.account(false)
-	req := g.request(g.debit(world, "1"), g.credit(a, "1"))
-	req.Metadata = map[string]string{"payer": "Ada Lovelace"}
-	if code := codeOf(g.c.PostTransaction, req); code != connect.CodeUnimplemented {
-		t.Errorf("personal field without a key provider: code %v, want unimplemented", code)
-	}
-	g.wantCounts(0, 0)
 }
 
 func TestRoots(t *testing.T) {
@@ -432,7 +416,7 @@ func TestRoots(t *testing.T) {
 	f.post(f.debit(a, "1"), f.credit(b, "1"))
 	restore := func(root chain.Root) (err error) {
 		f.inTx(t, f.tenantID, func(tx pgx.Tx) {
-			err = chain.VerifyRestore(ctx, store.New(tx), testKeys, root, signer.Public())
+			err = chain.VerifyRestore(ctx, store.New(tx), root, signer.Public())
 		})
 		return err
 	}
@@ -498,7 +482,7 @@ func TestMonitor(t *testing.T) {
 	f.hold(a, authorisation, "3")
 	g.post(g.debit(g.account(false), "5"), g.credit(g.account(false), "5"))
 	run := func() error {
-		return monitor.Run(ctx, e.router, e.db.Clock, testKeys, monitor.Options{Sample: 100, Window: 30 * 24 * time.Hour})
+		return monitor.Run(ctx, e.router, e.db.Clock, monitor.Options{Sample: 100, Window: 30 * 24 * time.Hour})
 	}
 	if err := run(); err != nil {
 		t.Fatalf("monitor on a sound ledger: %v", err)
@@ -536,7 +520,7 @@ func TestMonitor(t *testing.T) {
 	// A transaction older than the window is not looked at for balance.
 	f.asOwner("UPDATE postings SET amount = amount + 1, balance_after = balance_after + 1 WHERE transaction_id = $1 AND account_id = $2", first, world)
 	narrow := monitor.Options{Sample: 0, Window: time.Hour} // the clock is in February, the posting in January
-	if err := monitor.Run(ctx, e.router, e.db.Clock, testKeys, narrow); err != nil {
+	if err := monitor.Run(ctx, e.router, e.db.Clock, narrow); err != nil {
 		t.Errorf("monitor with a window after the damage and no sample: %v", err)
 	}
 	if err := run(); !errors.Is(err, monitor.ErrViolation) {

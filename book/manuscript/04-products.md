@@ -47,7 +47,9 @@ A plugin is an out-of-process component that talks to the core through one of fo
 
 **Payment rails are plugins that combine these.** A SEPA or card adapter owns its message formats and its own state machine, and drives the core with hold, capture, release and post commands. The core has no knowledge of any rail.
 
-**Pre-commit hooks are the dangerous contract.** Each one adds latency and an availability dependency to the posting path. Keep them few. Every hook declares a timeout and a fail-open or fail-closed policy per transaction type, and every decision is stored with the transaction.
+**A plugin's own facts go out through the Gateway.** `payment.received`, `chargeback.received` and `statement.issued` are facts only a plugin knows. A first-party adapter writes them to the Gateway's outbox in the transaction that changes its state. A third-party plugin reports them with an idempotent command at the Gateway's edge, which writes the same outbox. No plugin writes to the broker.
+
+**Pre-commit hooks are the dangerous contract.** Each one adds latency and an availability dependency to the posting path. Keep them few. Every hook declares a timeout, a fail-open or fail-closed policy and a veto action per transaction type, and every decision is stored with the command. The veto action is reject, or divert for inbound credits: the money is already at the bank, so it is booked to the screening suspense account and a case decides whether it is applied, returned or frozen.
 
 **Each port ships with a conformance test kit.** A provider implementation passes the kit before it is enabled. That is what makes a second custody provider or rate source a replacement and not a project.
 

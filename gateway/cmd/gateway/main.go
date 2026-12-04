@@ -28,7 +28,6 @@ import (
 	"github.com/raphi011/cbs/gateway/internal/synthetic"
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/signing"
@@ -54,8 +53,6 @@ const usage = `usage: gateway <command>
              Secrets come from the environment only:
                GATEWAY_LEDGER_RELAY_DSN  connection string for ledger_relay
                GATEWAY_CORE_RELAY_DSN    connection string for core_relay
-               GATEWAY_FIELD_KEYS        the Ledger's keys for personal metadata
-                                         fields, as id:hex,id:hex
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
              gateway.relay.lag, in seconds per source, is the alert signal:
              alert above a threshold, and when there is no value.
@@ -631,11 +628,6 @@ func runRelay(ctx context.Context, args []string) error {
 			return fmt.Errorf("%s is not set", name)
 		}
 	}
-	keys, err := fieldcrypt.ParseKeys("GATEWAY_FIELD_KEYS", os.Getenv("GATEWAY_FIELD_KEYS"))
-	if err != nil {
-		return err
-	}
-	cfg.Keys = keys
 	shutdown, err := telemetry.Setup(ctx, "gateway", os.Stderr)
 	if err != nil {
 		return err

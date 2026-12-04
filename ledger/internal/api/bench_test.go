@@ -35,7 +35,7 @@ func benchFixture(b *testing.B) *fixture {
 	b.Cleanup(pool.Close)
 	router := &tenant.Router{Default: pool}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}, testKeys))
+	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}))
 	srv := httptest.NewServer(mux)
 	b.Cleanup(srv.Close)
 	// The default keeps 2 idle connections per host; the writers would

@@ -6,13 +6,14 @@ digraph events {
   ledger  [label="Ledger tables\nappend-only", shape=cylinder];
   accrual [label="Accrual\ntable", shape=cylinder];
   outbox  [label="Core\noutbox", shape=cylinder];
-  wal     [label="Write-ahead log"];
+  gwbox   [label="Gateway\noutbox", shape=cylinder];
+  wal     [label="Write-ahead logs"];
   relay   [label="Relay", fillcolor="#d9d9d9", penwidth=2.2];
   broker  [label="Broker"];
   cons    [label="Consumers"];
   hooks   [label="Webhooks"];
   archive [label="Archive", shape=cylinder];
-  ledger -> wal; accrual -> wal; outbox -> wal;
+  ledger -> wal; accrual -> wal; outbox -> wal; gwbox -> wal;
   wal -> relay [label=" tail"];
   relay -> broker [label=" publish"];
   broker -> cons; broker -> hooks; broker -> archive [label=" replay source"];

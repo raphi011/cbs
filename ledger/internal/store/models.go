@@ -179,6 +179,6 @@ type TransactionPii struct {
 	TenantID      id.ID
 	TransactionID id.ID
 	Field         string
-	Ciphertext    []byte
-	KeyID         string
+	Value         string
+	Salt          []byte
 }

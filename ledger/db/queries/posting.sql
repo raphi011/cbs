@@ -47,4 +47,4 @@ SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(tenant_id)::uuid::text ||
 SELECT transaction_id FROM transactions WHERE reverses_transaction_id = sqlc.arg(transaction_id)::uuid LIMIT 1;
 
 -- name: InsertTransactionPII :exec
-INSERT INTO transaction_pii (tenant_id, transaction_id, field, ciphertext, key_id) VALUES ($1, $2, $3, $4, $5);
+INSERT INTO transaction_pii (tenant_id, transaction_id, field, value, salt) VALUES ($1, $2, $3, $4, $5);

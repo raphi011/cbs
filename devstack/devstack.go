@@ -574,8 +574,7 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 		return nil, err
 	}
 	ledgerTLS, coreTLS, gatewayTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core"), mtls.DevFiles(dir, "gateway")
-	keys := "demo:" + randomHex()
-	s.env = append(s.env, "LEDGER_FIELD_KEYS="+keys, "GATEWAY_FIELD_KEYS="+keys,
+	s.env = append(s.env,
 		"LEDGER_TLS_CA="+ledgerTLS.CA, "LEDGER_TLS_CERT="+ledgerTLS.Cert, "LEDGER_TLS_KEY="+ledgerTLS.Key,
 		// What Core calls, and nothing else.
 		"LEDGER_ALLOW=core=CreateCalendar,CreateAsset,SetAssetStatus,CreateEntity,OpenAccount,SetAccountConstraints,CloseAccount,PostTransaction,GetBalances,ListPostings,CloseDay,ListHolds,GetCommand,DefineMetadataField,CreateHold,CaptureHold,ReleaseHold",

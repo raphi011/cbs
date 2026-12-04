@@ -39,7 +39,7 @@ GRANT SELECT, INSERT ON entities, metadata_fields, day_closes, commands, transac
     hold_events, chain_roots TO ledger_app;
 
 -- ledger_redaction deletes personal data and nothing else. The column grant
--- lets it name the row to delete without reading the ciphertext.
+-- lets it name the row to delete without reading the value.
 GRANT DELETE ON transaction_pii TO ledger_redaction;
 GRANT SELECT (tenant_id, transaction_id, field) ON transaction_pii TO ledger_redaction;
 

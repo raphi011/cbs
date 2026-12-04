@@ -404,6 +404,7 @@ message Balance {
   string reserved = 3;
   string credit_limit = 4;
   string available = 5;
+  int64 last_seq = 6; // of the account's newest entry
 }
 
 message Account {
@@ -622,6 +623,10 @@ message Entry {
   string business_date = 6;
   string value_date = 7;
   string balance_after = 8;
+  string type_code = 9;
+  string reverses_transaction_id = 10; // set on a reversal
+  string hold_id = 11; // set on a capture: the hold this entry replaces
+  map<string, string> metadata = 12; // the fields that are not personal data
 }
 
 message ListTransactionsResponse {

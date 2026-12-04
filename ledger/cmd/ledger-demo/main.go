@@ -59,11 +59,9 @@ func run() (err error) {
 	addr := l.Addr().String()
 	_ = l.Close()
 
-	// Dev keys, made for this run: the demo stores no personal field.
 	env := append(os.Environ(),
 		"LEDGER_OWNER_DSN="+cmp.Or(os.Getenv("LEDGER_OWNER_DSN"), devDSN("ledger_owner")),
 		"LEDGER_APP_DSN="+cmp.Or(os.Getenv("LEDGER_APP_DSN"), devDSN("ledger_app")),
-		"LEDGER_FIELD_KEYS=demo:"+randomHex(),
 	)
 	command := func(name string, args ...string) *exec.Cmd {
 		c := exec.Command(name, args...)

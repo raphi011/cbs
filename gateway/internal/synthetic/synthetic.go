@@ -1,4 +1,4 @@
-// Package synthetic is the synthetic-tenant check (ch. 9): a test tenant
+// Package synthetic is the synthetic-tenant check (ch. 10): a test tenant
 // posts to one of its own accounts and waits for the event on a webhook,
 // round after round. It catches the case where every signal is green and
 // nothing posts: a round passes only if Core, the Ledger, the relay, the

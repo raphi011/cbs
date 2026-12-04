@@ -2,13 +2,14 @@
 
 ## Reporting and data warehouse
 
-The core serves no reports. Data leaves through the public event stream into a warehouse, and the warehouse proves daily that it matches the ledger.
+The core serves no reports. It hands out two control exports per business date, the control snapshot and the GL feed, and everything else is built outside. Data leaves through the public event stream into a warehouse, and the warehouse proves daily that it matches the ledger.
 
 **Three kinds of read, three places.**
 
 | Need | Example | Served from | Freshness |
 | --- | --- | --- | --- |
-| Operational read | Balance, last 50 transactions, account state | Ledger and Core APIs, backed by read replicas or a read model | Real time |
+| Operational read | Balance, account state, an account's entries for staff, statements and open banking | Core's query API on Ledger replicas | Real time |
+| Customer feed | The app's list of pending and booked lines with merchant and category | The transaction feed, a read model outside the core | Seconds |
 | Operational control | Today's postings by type, open reconciliation breaks, day-close totals | Read model fed by events | Minutes |
 | Analytical and regulatory | Balances by product, liquidity, arrears ageing, tax and regulator filings | Warehouse | Hours to daily |
 
@@ -38,7 +39,7 @@ Change-data-capture on the core's tables is the common shortcut and the wrong pr
 
 **What is built on top.**
 
-- **Finance:** the GL feed (postings aggregated per GL code, asset and day), trial balance, subledger-to-GL reconciliation.
+- **Finance:** subledger-to-GL reconciliation, and the check of Core's GL feed (movements per GL code, asset, entity and day) against the same figures recomputed from events. The feed itself and the subledger trial balance come from Core, as the accounting section describes, because the general ledger needs them complete and with a control total.
 - **Regulatory:** liquidity, large exposures, deposit guarantee single-customer view, statistical returns, tax reporting. Which ones depends on jurisdiction.
 - **Management:** balances and margin by product, arrears, cohort behaviour.
 
@@ -52,21 +53,17 @@ Change-data-capture on the core's tables is the common shortcut and the wrong pr
 
 ## Statements and transaction access
 
-Both read the ledger's own data through its query API, addressed by per-account sequence number. Neither needs a second copy of the transactions to start with.
+Both read the ledger's own data through Core's query API, addressed by per-account sequence number.
 
-**Transaction list for an app.**
+**The query API.**
 
-- The app talks to its backend, the backend calls Core's query API, Core reads from Ledger replicas. The core is never exposed to the internet directly.
-- `ListTransactions` pages an account's entries by sequence number: the page before a given sequence, newest first. Paging is stable while new postings arrive, and there is no offset scan.
-- `GetBalance` returns booked, pending, reserved and available in one consistent read.
-- A holds query returns pending items. When a hold is captured, the booked transaction references the hold id, so the app replaces the pending line with the booked one.
-- Display data (counterparty name, reference text, merchant, network and chain transaction id) is written into the transaction's metadata by the rail adapter at posting time. The list needs no join. Fields holding personal data are typed, classified and encrypted at field level.
+- `ListTransactions` pages an account's entries by sequence number: the page before a given sequence, newest first. Paging is stable while new postings arrive, and there is no offset scan. Each entry carries its type code, its metadata, the hold it captured and the transaction it reverses.
+- `ListHolds` returns an account's open holds; `GetBalance` returns booked, pending, reserved and available in one consistent read.
+- Display data (counterparty name and identifier, reference text, end-to-end reference, merchant at clearing, network and chain transaction id) is written into the transaction's metadata by the rail adapter at posting time. It is the bank's record of the payment and is served with the entry; personal fields are masked for staff without a need-to-know role.
 - Read-your-writes: every command response includes the new balances and the sequence number. A query may pass that sequence as a minimum, and the API serves it from the primary if the replica is behind.
-- No polling. The app backend consumes `transaction.posted` and hold events and pushes to the device.
-- Authorisation is by party role on the account, checked in the backend and again in Core.
-- Open-banking account access is another client of the same API through the gateway.
+- Callers are the statement service, the transaction feed, the console and open-banking account access through the gateway. The end customer never calls it; a channel passes the party id as on-behalf-of and Core checks the party's role on the account.
 
-A dedicated read model fed by events becomes worthwhile when the app needs full-text search, categorisation or cross-account views. It is then an addition; the API contract above does not change.
+The customer's transaction list in an app is not served from here. It needs the card processor's authorisation details and enrichment, which the core does not hold, so it is a read model of its own, described in the transaction feed chapter.
 
 **Periodic statements.**
 
@@ -79,6 +76,6 @@ Rules:
 
 - A statement is never reissued or changed. A back-valued correction appears in the next statement with its own value date.
 - One statement per ledger account, so one per asset. A combined document for a multi-currency container has one part per asset and no cross-asset total, unless a stated rate and date are printed with it.
-- Accrued interest, reserved amounts and seizure payouts appear because they are postings or holds like any other.
+- Capitalised interest, reserved amounts and seizure payouts appear because they are postings or holds like any other. Interest accrued but not yet capitalised is a Core record, not a posting; a statement shows it only if the statement service asks Core for the figure.
 
 **Balance confirmations.** A year-end balance certificate or an auditor's confirmation is a ledger query for the closing snapshot of a given business date, signed and stored the same way. Tax certificates are built by the tax plugin from `interest.capitalised` and `tax.withheld` events.

@@ -77,9 +77,24 @@ func (s *service) ListPostings(ctx context.Context, req *connect.Request[ledgerv
 	}
 	resp := &ledgerv1.ListPostingsResponse{}
 	err = s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
-		postings, err := q.ListPostings(ctx, store.ListPostingsParams{AccountID: accountID, BeforeSeq: beforeSeq, Limit: pageSize})
+		rows, err := q.ListPostings(ctx, store.ListPostingsParams{AccountID: accountID, BeforeSeq: beforeSeq, Limit: pageSize})
+		if err != nil {
+			return err
+		}
+		postings := make([]store.Posting, len(rows))
+		resp.Transactions = map[string]*ledgerv1.TransactionHeader{}
+		for i, r := range rows {
+			postings[i] = r.Posting
+			metadata, err := metadataValues(r.Metadata)
+			if err != nil {
+				return err
+			}
+			resp.Transactions[r.Posting.TransactionID.String()] = &ledgerv1.TransactionHeader{
+				TypeCode: r.TypeCode, ReversesTransactionId: idString(r.ReversesTransactionID), HoldId: idString(r.HoldID), Metadata: metadata,
+			}
+		}
 		resp.Postings = toPostings(postings)
-		return err
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -107,33 +122,25 @@ func (s *service) GetTransaction(ctx context.Context, req *connect.Request[ledge
 		if err != nil {
 			return err
 		}
-		var stored map[string]posting.StoredField
-		if err := json.Unmarshal(t.Metadata, &stored); err != nil {
+		metadata, err := metadataValues(t.Metadata)
+		if err != nil {
 			return err
 		}
-		metadata := map[string]string{}
-		for field, v := range stored {
-			metadata[field] = v.Value
-		}
 		resp = &ledgerv1.GetTransactionResponse{
-			TransactionId:  t.TransactionID.String(),
-			IdempotencyKey: t.IdempotencyKey,
-			TypeCode:       t.TypeCode,
-			BookedAt:       timestamppb.New(t.BookedAt.Time),
-			Metadata:       metadata,
-			Actor:          t.Actor,
-			CorrelationId:  deref(t.CorrelationID),
-			CausationId:    deref(t.CausationID),
-			HashVersion:    int32(t.HashVersion),
-			MetadataHash:   t.MetadataHash,
-			HeaderHash:     t.HeaderHash,
-			Postings:       toPostings(postings),
-		}
-		if t.ReversesTransactionID != nil {
-			resp.ReversesTransactionId = t.ReversesTransactionID.String()
-		}
-		if t.HoldID != nil {
-			resp.HoldId = t.HoldID.String()
+			TransactionId:         t.TransactionID.String(),
+			IdempotencyKey:        t.IdempotencyKey,
+			TypeCode:              t.TypeCode,
+			BookedAt:              timestamppb.New(t.BookedAt.Time),
+			Metadata:              metadata,
+			Actor:                 t.Actor,
+			CorrelationId:         deref(t.CorrelationID),
+			CausationId:           deref(t.CausationID),
+			HashVersion:           int32(t.HashVersion),
+			MetadataHash:          t.MetadataHash,
+			HeaderHash:            t.HeaderHash,
+			Postings:              toPostings(postings),
+			ReversesTransactionId: idString(t.ReversesTransactionID),
+			HoldId:                idString(t.HoldID),
 		}
 		return nil
 	})
@@ -215,7 +222,7 @@ func (s *service) VerifyChain(ctx context.Context, req *connect.Request[ledgerv1
 			return notFound("account")
 		}
 		head := balances[0]
-		sum, err := chain.VerifyAccount(ctx, q, s.keys, accountID, head.LastSeq, head.LastHash)
+		sum, err := chain.VerifyAccount(ctx, q, accountID, head.LastSeq, head.LastHash)
 		if err == nil && !sum.Equal(head.Booked) {
 			err = fmt.Errorf("%w: account %s: booked %s, postings sum to %s", chain.ErrBroken, accountID, head.Booked, sum)
 		}
@@ -230,4 +237,26 @@ func (s *service) VerifyChain(ctx context.Context, req *connect.Request[ledgerv1
 		return nil, err
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// metadataValues returns the values of a transaction's stored metadata, the
+// fields that are not personal data.
+func metadataValues(stored []byte) (map[string]string, error) {
+	var fields map[string]posting.StoredField
+	if err := json.Unmarshal(stored, &fields); err != nil {
+		return nil, err
+	}
+	values := make(map[string]string, len(fields))
+	for field, f := range fields {
+		values[field] = f.Value
+	}
+	return values, nil
+}
+
+// idString is the text of an optional id, empty if there is none.
+func idString(i *id.ID) string {
+	if i == nil {
+		return ""
+	}
+	return i.String()
 }

@@ -41,9 +41,9 @@ Bulk operations are the common thread. Rate changes, product migrations, fee run
 
 Both are products built on the term and schedule block. Accrual, fees and day close work as for any account. What is new is a schedule that changes over the life of the contract, and rules that decide how one incoming payment is split.
 
-**A loan is one contract and several ledger accounts.** Principal, interest due, fees due and penalty interest due are separate ledger accounts under one loan. The alternative, one balance with the split kept in Core, lets the split drift from the balance. With separate accounts the allocation of a repayment is a set of postings, and the ledger invariants cover it. The cost is three or four ledger accounts per loan, which the capacity targets must include. This is decision D14.
+**A loan is one contract and several ledger accounts.** Principal, principal due, interest due, fees due and penalty interest due are separate ledger accounts under one loan, all debit-normal and checked, so none can be overpaid into credit. The alternative, one balance with the split kept in Core, lets the split drift from the balance. With separate accounts the allocation of a repayment is a set of postings, and the ledger invariants cover it. The cost is five ledger accounts per loan, which the capacity targets must include. This is decision D14.
 
-**Schedule.** Core generates the schedule at disbursement from the terms: annuity, linear, bullet, or an interest-only period first. The schedule is a plan, stored as versioned rows; it posts nothing. On each due date the interest accrued for the period moves from interest receivable to interest due, the principal portion is marked due, and `instalment.due` is emitted. Core then collects by a product-defined sweep from the nominated repayment account, or waits for an incoming payment. A loan paid out in tranches carries the undrawn amount as a limit on the loan account, not as a balance.
+**Schedule.** Core generates the schedule at disbursement from the terms: annuity, linear, bullet, or an interest-only period first. The schedule is a plan, stored as versioned rows; it posts nothing. On each due date the interest accrued for the period moves from interest receivable to interest due, the principal portion moves from principal to principal due in the same transaction, and `instalment.due` is emitted. Core then collects by a product-defined sweep from the nominated repayment account, or waits for an incoming payment. A loan paid out in tranches carries the undrawn amount as a limit on the loan account, not as a balance.
 
 **Allocation.** A repayment is a credit to the loan. The allocation rule splits it across the component accounts inside the same transaction, so the customer never sees an unallocated amount.
 
@@ -54,7 +54,7 @@ Both are products built on the term and schedule block. Accrual, fees and day cl
 
 **Early repayment.** Core answers a settlement quote: principal outstanding, interest accrued to the quoted date, fees due and the early repayment charge, valid until a stated date. A payment that matches an open quote settles the loan and emits `loan.settled`. A partial early repayment produces a new schedule version; the product states whether the instalment falls or the term shortens. The charge comes from the fee block. Legal caps on it are parameters and need review.
 
-**Arrears.** Days past due count from the oldest unpaid instalment, on the business calendar. Penalty interest accrues on the overdue amount through the daily accrual, at its own rate, into its own account. `instalment.overdue` carries the days and the amount. Dunning, collections and loss staging read these events and stay outside.
+**Arrears.** Days past due count from the oldest unpaid instalment, on the business calendar. The overdue amount is what is left in the due accounts after the due date's close, so it is a ledger balance; Core's schedule only says which instalment it belongs to. Penalty interest accrues on it through the daily accrual, at its own rate, into its own account. `instalment.overdue` carries the days and the amount. Dunning, collections and loss staging read these events and stay outside.
 
 **Changing the terms.** A rate reset, a payment holiday, a term extension and a forbearance measure are the same operation: a new schedule version with an effective date and a reason code, emitted as `loan.rescheduled`. Old versions are kept. Adding arrears to the principal is a posting between component accounts. For a variable rate, `reference_rate.changed` triggers the recomputation from the next reset date. Whether to grant a change is a credit decision and stays outside; the forbearance flag travels on the event for reporting.
 
@@ -125,13 +125,13 @@ An outgoing payment is: hold on the customer, capture to the settlement account 
 
 [](#fig-payment) shows those three steps for an outgoing payment, and the way back when the rail rejects it before settlement.
 
-![An outgoing payment through the settlement account. The dashed line is a reject before settlement.](figures/payment.png){#fig-payment width=55% alt="Flow diagram. Step one, a hold on the customer account. Step two, when the rail accepts, the amount is captured to the settlement account. Step three, when the scheme settles, it moves to the nostro mirror. A reject before settlement releases the hold or reverses the capture."}
+![An outgoing payment through the settlement account. The dashed line is a reject before settlement.](figures/payment.png){#fig-payment width=55% alt="Flow diagram. Step one, a hold on the customer account. Step two, when the rail accepts, the amount is captured to the settlement account. Step three, when the scheme settles, it moves to the nostro mirror. A reject before settlement releases the hold or returns the captured amount to the customer."}
 
 **Undoing a payment.** A reversal means the original was wrong in the books. Everything else is a new transaction that references the original.
 
 | Mechanism | Who starts it | Core treatment |
 | --- | --- | --- |
-| Reject before settlement | Rail or receiving bank | Release the hold, or reverse the capture if already captured |
+| Reject before settlement | Rail or receiving bank | Release the hold. If already captured, a new transaction from the settlement account back to the customer that references the capture. The capture was right when it was booked, so it is not a reversal |
 | Return after settlement | Receiving bank | New credit to the sender's account with a return reason; to suspense if the account is closed. Emits `payment.returned` |
 | Recall request | Sending bank or customer | No posting. The adapter emits `payment.recall_requested`; a case decides. If accepted, an optional earmark hold, then a new outgoing payment |
 | Direct debit refund | Payer, within the scheme's refund period | Debit the creditor's account with back value where the scheme requires it. May overdraw the creditor; the product states the fallback |
@@ -143,7 +143,7 @@ An outgoing payment is: hold on the customer, capture to the settlement account 
 Rules that follow:
 
 - Every payment transaction carries the rail's end-to-end reference and the reference of the transaction it answers. The chain from original to return to re-credit is queryable in the ledger without the rail's database.
-- Inbound postings are idempotent on the rail's own reference. A rail file delivered twice posts once.
+- Inbound postings are idempotent on the rail's own reference. A rail file delivered twice posts once. The adapter keeps the references it has seen for as long as the scheme can redeliver, which may be longer than the core's idempotency window; past that window the adapter's record is the guard, not the core's.
 - A debit that arrives for an account with insufficient funds is the rail adapter's decision to make before posting: reject, or post and overdraw. The ledger does not decide scheme liability.
 - Returns can arrive long after the original and after the account has closed. The lifecycle section covers where the money goes.
 
@@ -162,8 +162,8 @@ The general ledger owns period close and the financial statements. The core's du
 | Topic | Core | General ledger, outside |
 | --- | --- | --- |
 | Daily feed | Movements per GL code, asset, entity and business date, with a control total. Complete once `business_day.closed` has fired for every calendar of that entity | Posts the feed, reconciles subledger control accounts |
-| Period lock | A lock date per entity. Postings with a booking date in a locked period are impossible by construction; back-valued postings carry today's booking date and an old value date | Decides when a period closes and tells the core, which emits `accounting_period.closed` |
-| Late adjustments | Post in the open period with a reference to the period they concern | Decides whether to reopen. A reopen emits `accounting_period.reopened` and needs finance approval |
+| Period lock | A lock date per entity. It records that the feed up to that date was delivered and accepted, and Core refuses to rebuild or resend a feed at or before it. No posting can enter a closed business date in any case: back-valued postings carry today's booking date and an old value date | Decides when a period closes and tells the core, which emits `accounting_period.closed` |
+| Late adjustments | Post in the open period with a reference to the period they concern | Decides whether to reopen a period in its own books. The core has nothing to reopen |
 | Accruals | Interest accruals are daily. Fees earned over time (annual fees, upfront loan fees) are accrued or deferred by the fee block on the same daily mechanism | Other accruals and provisions |
 | Year end and P&L rollover | None. Income and expense accounts in the ledger are cumulative and never reset | Closes P&L to retained earnings in its own books |
 | Revaluation | Provides position account balances per asset and entity. Posts the revaluation entry when a treasury or finance plugin commands it with a rate set; emits `revaluation.posted` | Owns the method, the rate source and the reporting currency |

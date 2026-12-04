@@ -156,11 +156,11 @@ The working answer is always the same shape: make one write the source of truth,
 
 **Problem.** Data protection law requires deleting personal data; an append-only, hashed ledger cannot delete anything without breaking its chain.
 
-**Rule.** The chain covers a salted hash of each personal field, not the value. The value is stored encrypted in a separate table. Deleting that row erases the data and leaves the hash, so the chain still verifies. The salt stops a guesser from confirming a name against the hash.
+**Rule.** The chain covers a salted hash of each personal field, not the value. The value and its salt are stored in a separate table. Deleting that row erases the data and leaves the hash, so the chain still verifies; without the salt nobody can confirm a guessed name against the hash. The value is not encrypted: every reader of the record needs it, so grants, masking and the read audit protect it (book D7).
 
 **Here.**
-- `chain.FieldHash`, `transaction_pii`, `platform/fieldcrypt` (AES-GCM bound to tenant, row and field).
-- The `ledger_redaction` role may delete from `transaction_pii` and cannot read the ciphertext (D4).
+- `chain.FieldHash`, `transaction_pii`.
+- The `ledger_redaction` role may delete from `transaction_pii` and cannot read the value (D4).
 - `VerifyChain` accepts a missing value only for a field classified as personal (C153). `TestRedaction`.
 
 ### Invariants checked while running

@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -25,7 +24,6 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/posting"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/ledger/ledgertest"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -50,22 +48,12 @@ type env struct {
 	url    string
 }
 
-// testKeys encrypts the personal metadata fields of the tests.
-var testKeys = fieldcrypt.Static{CurrentID: "k1", Keys: map[string][]byte{"k1": bytes.Repeat([]byte{7}, fieldcrypt.KeySize)}}
-
 func newEnv(t testing.TB) *env {
-	t.Helper()
-	return newEnvWith(t, testKeys)
-}
-
-// newEnvWith serves the handler with the given key provider; nil is a
-// service without field encryption.
-func newEnvWith(t testing.TB, keys fieldcrypt.KeyProvider) *env {
 	t.Helper()
 	db := ledgertest.New(t)
 	router := &tenant.Router{Default: db.App}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}, keys))
+	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return &env{db: db, router: router, url: srv.URL}
@@ -184,9 +172,8 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 			}
 		}
 		for _, row := range personal[txn.TransactionID] {
-			salt, value, err := chain.OpenField(ctx, testKeys, row)
-			if err != nil || chain.FieldHash(salt, value) != hashes[row.Field] {
-				t.Fatalf("transaction %s: personal field %s does not match its field hash (%v)", txn.TransactionID, row.Field, err)
+			if len(row.Salt) != chain.SaltSize || chain.FieldHash([chain.SaltSize]byte(row.Salt), row.Value) != hashes[row.Field] {
+				t.Fatalf("transaction %s: personal field %s does not match its field hash", txn.TransactionID, row.Field)
 			}
 			if _, both := stored[row.Field]; both {
 				t.Fatalf("transaction %s: personal field %s is also stored in the clear", txn.TransactionID, row.Field)
@@ -296,7 +283,7 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 	if err := monitor.Balanced(ctx, store.New(tx), time.Time{}); err != nil {
 		t.Fatalf("%v", err)
 	}
-	if err := monitor.Accounts(ctx, store.New(tx), testKeys, accountIDs); err != nil {
+	if err := monitor.Accounts(ctx, store.New(tx), accountIDs); err != nil {
 		t.Fatalf("%v", err)
 	}
 }

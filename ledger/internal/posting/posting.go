@@ -24,7 +24,6 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/holds"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 )
@@ -50,8 +49,6 @@ const (
 var (
 	// ErrInvalid marks a request that is malformed against the metadata registry.
 	ErrInvalid = errors.New("invalid request")
-	// ErrPersonalMetadata: a personal field was sent to a service without a key provider.
-	ErrPersonalMetadata = errors.New("personal metadata fields need field encryption, which is not configured")
 )
 
 type Posting struct {
@@ -108,11 +105,10 @@ type holdChange struct {
 	closes bool
 }
 
-// Post books one transaction, or returns the reason it is rejected. keys
-// encrypts personal metadata fields; it may be nil if the request has none.
-func Post(ctx context.Context, q *store.Queries, c clock.Clock, keys fieldcrypt.KeyProvider, in Input) (Result, error) {
+// Post books one transaction, or returns the reason it is rejected.
+func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Result, error) {
 	// metadata_fields rows never change, so they are read without a lock.
-	metadata, fieldHashes, metadataHash, personal, err := hashMetadata(ctx, q, keys, in.Metadata)
+	metadata, fieldHashes, metadataHash, personal, err := hashMetadata(ctx, q, in.Metadata)
 	if err != nil {
 		return Result{}, err
 	}
@@ -324,12 +320,8 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, keys fieldcrypt.
 		return Result{}, err
 	}
 	for _, f := range personal {
-		ciphertext, keyID, err := chain.SealField(ctx, keys, in.TenantID, res.TransactionID, f.field, f.salt, f.value)
-		if err != nil {
-			return Result{}, err
-		}
 		err = q.InsertTransactionPII(ctx, store.InsertTransactionPIIParams{
-			TenantID: in.TenantID, TransactionID: res.TransactionID, Field: f.field, Ciphertext: ciphertext, KeyID: keyID,
+			TenantID: in.TenantID, TransactionID: res.TransactionID, Field: f.field, Value: f.value, Salt: f.salt[:],
 		})
 		if err != nil {
 			return Result{}, err
@@ -419,7 +411,7 @@ func Reverse(ctx context.Context, q *store.Queries, c clock.Clock, in ReverseInp
 			ValueDate: &p.ValueDate.Time,
 		})
 	}
-	return Post(ctx, q, c, nil, mirror) // a reversal has no metadata
+	return Post(ctx, q, c, mirror) // a reversal has no metadata
 }
 
 // validate runs every check that needs no arithmetic on balances, one check
@@ -480,8 +472,8 @@ func validate(in Input, accts map[id.ID]*store.Account) (reason string, by *id.I
 // StoredField is one entry of transactions.metadata.
 type StoredField = chain.StoredField
 
-// personalField is a value that goes to transaction_pii, encrypted with its
-// salt, instead of transactions.metadata.
+// personalField is a value that goes to transaction_pii with its salt
+// instead of transactions.metadata, so a redaction can delete it.
 type personalField struct {
 	field, value string
 	salt         [chain.SaltSize]byte
@@ -491,7 +483,7 @@ type personalField struct {
 // forms (transactions.metadata for the non-personal fields,
 // transactions.metadata_field_hashes for all), the metadata hash, and the
 // personal fields.
-func hashMetadata(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyProvider, values map[string]string) (metadata, fieldHashes []byte, hash chain.Hash, personal []personalField, err error) {
+func hashMetadata(ctx context.Context, q *store.Queries, values map[string]string) (metadata, fieldHashes []byte, hash chain.Hash, personal []personalField, err error) {
 	stored := map[string]StoredField{}
 	hexHashes := map[string]string{}
 	hashes := map[string]chain.Hash{}
@@ -509,9 +501,6 @@ func hashMetadata(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyProv
 		}
 		for _, f := range fields {
 			isPersonal := f.Classification != "non_personal"
-			if isPersonal && keys == nil {
-				return nil, nil, hash, nil, fmt.Errorf("%w: %s", ErrPersonalMetadata, f.Field)
-			}
 			value := values[f.Field]
 			if !ValidMetadataValue(f.Type, value) {
 				return nil, nil, hash, nil, fmt.Errorf("%w: metadata field %s is not a %s in canonical form", ErrInvalid, f.Field, f.Type)

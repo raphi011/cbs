@@ -25,16 +25,12 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/chain"
 	"github.com/raphi011/cbs/ledger/internal/monitor"
 	"github.com/raphi011/cbs/ledger/ledgertest"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
 
-var (
-	ctx  = context.Background()
-	keys = fieldcrypt.Static{CurrentID: "k1", Keys: map[string][]byte{"k1": make([]byte, fieldcrypt.KeySize)}}
-)
+var ctx = context.Background()
 
 func call[Req, Resp any](t *testing.T, fn func(context.Context, *connect.Request[Req]) (*connect.Response[Resp], error), tenantID id.ID, req *Req) *Resp {
 	t.Helper()
@@ -100,7 +96,7 @@ func TestRun(t *testing.T) {
 	keyFile, signer := rootKeyFile(t)
 	rootDir := t.TempDir()
 	a, err := app.New(ctx, app.Config{
-		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", Keys: keys, RootKeyFile: keyFile, RootDir: rootDir, Clock: d.Clock,
+		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", RootKeyFile: keyFile, RootDir: rootDir, Clock: d.Clock,
 		ExpiryInterval: 10 * time.Millisecond, RootInterval: 10 * time.Millisecond, MonitorInterval: 10 * time.Millisecond,
 	})
 	if err != nil {
@@ -134,7 +130,7 @@ func TestRun(t *testing.T) {
 	posting := func(account string, direction ledgerv1.Direction) *ledgerv1.PostingInput {
 		return &ledgerv1.PostingInput{AccountId: account, EntityId: entity, AssetId: asset, Direction: direction, Amount: "100"}
 	}
-	// A personal field: the handler has the configured keys.
+	// A personal field.
 	call(t, c.DefineMetadataField, tenantID, &ledgerv1.DefineMetadataFieldRequest{
 		Meta: meta(), Field: "name", Type: ledgerv1.MetadataType_METADATA_TYPE_STRING, Classification: ledgerv1.Classification_CLASSIFICATION_PERSONAL,
 	})
@@ -218,7 +214,7 @@ func TestRun(t *testing.T) {
 func TestNewRefuses(t *testing.T) {
 	d := ledgertest.New(t)
 	keyFile, _ := rootKeyFile(t)
-	good := app.Config{DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", Keys: keys, RootKeyFile: keyFile, RootDir: t.TempDir()}
+	good := app.Config{DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "127.0.0.1:0", RootKeyFile: keyFile, RootDir: t.TempDir()}
 	a, err := app.New(ctx, good)
 	if err != nil {
 		t.Fatalf("good configuration: %v", err)
@@ -233,7 +229,6 @@ func TestNewRefuses(t *testing.T) {
 		"all interfaces":   func(c *app.Config) { c.Addr = "0.0.0.0:0" },
 		"no host":          func(c *app.Config) { c.Addr = ":0" },
 		"other host":       func(c *app.Config) { c.Addr = "192.0.2.1:0" },
-		"no field keys":    func(c *app.Config) { c.Keys = nil },
 		"no root key file": func(c *app.Config) { c.RootKeyFile = "" },
 		"bad root key":     func(c *app.Config) { c.RootKeyFile = filepath.Join(t.TempDir(), "missing") },
 		"no root dir":      func(c *app.Config) { c.RootDir = "" },
@@ -286,7 +281,7 @@ func TestTLS(t *testing.T) {
 	}
 	files := mtls.DevFiles(dir, "ledger")
 	a := start(t, app.Config{
-		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "0.0.0.0:0", Keys: keys, RootKeyFile: keyFile, RootDir: t.TempDir(), Clock: d.Clock,
+		DSN: ledgertest.DSN(d.Name, "ledger_app"), Addr: "0.0.0.0:0", RootKeyFile: keyFile, RootDir: t.TempDir(), Clock: d.Clock,
 		TLS: &files, Allow: mtls.Allow{"core": {"CreateCalendar", "GetBalances"}},
 	})
 	_, port, _ := net.SplitHostPort(a.Addr())
@@ -364,7 +359,7 @@ func TestTLS(t *testing.T) {
 func TestMonitorDatabase(t *testing.T) {
 	primary, replica := ledgertest.New(t), ledgertest.New(t)
 	keyFile, _ := rootKeyFile(t)
-	cfg := app.Config{DSN: ledgertest.DSN(primary.Name, "ledger_app"), Addr: "127.0.0.1:0", Keys: keys, RootKeyFile: keyFile, RootDir: t.TempDir(), Clock: primary.Clock}
+	cfg := app.Config{DSN: ledgertest.DSN(primary.Name, "ledger_app"), Addr: "127.0.0.1:0", RootKeyFile: keyFile, RootDir: t.TempDir(), Clock: primary.Clock}
 
 	// Stands in for a replica that differs: its own tenant, with a balance
 	// that no posting explains.

@@ -6,13 +6,17 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 
 - G4 Ids are not monotonic within one millisecond, so rows of one instant have no order.
 - G9 A Ledger without TLS (loopback only) trusts the tenant header.
+- G184 No idempotency window (ch. 10): no command of the Ledger or Core carries its issue time, and rows of `commands` and `command_log` are never dropped.
+- G185 An account has no normal side (ch. 2): `checked` floors available on a debit only, so a credit can take a debit-normal account above zero.
+- G186 No hold kind `incoming` and no pending-credit balance (ch. 2).
+- G187 No value-dated balance or snapshot per day; `balance.value_dated_changed` has no source (ch. 2, ch. 5).
 - G11 A balance beyond 38 digits is a database error, not a rejection.
 - G14 Holds of a suspended tenant do not expire until it is active again.
-- G21 No re-encryption after key rotation; old key ids stay in the `KeyProvider`.
 - G22 `VerifyChain` reads a whole account in one request.
 - G27 Two `ledger serve` on one database both cut roots and run the monitor; nothing elects one.
 - G31 The monitor's window is a fixed hour; transactions in a longer gap between passes are never checked by `Balanced`.
 - G34 The Ledger's `OpenAccount` has no rejection, so a delisted asset makes a stuck intent (G73, G146).
+- G192 No redaction command and no `transaction.metadata_redacted` (ch. 6): only `ledger_redaction`'s `DELETE` exists, without maker-checker or an order reference.
 
 ## Identity and transport
 
@@ -26,6 +30,8 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 
 ## Core commands and lifecycle
 
+- G191 Core serves no personal metadata field (ch. 7): it has no need-to-know role for staff and no party on whose behalf a service asks, so `ListTransactions` returns the non-personal fields only.
+- G193 Core has no `ListHolds`, and queries take no minimum sequence (ch. 7).
 - G62 Staff cannot see or release a hold, so one blocking a closure waits for its rail. Simulated-rail holds never expire.
 - G63 Of the book's controls on manual adjustments only maker-checker is built (no thresholds, finance role, party-role exclusion, daily review, forced overdraw).
 - G64 Block, unblock, limit and closure carry no reason. `party_roles` keeps no history beyond approvals.
@@ -53,6 +59,8 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 
 ## Events and relay
 
+- G188 `ledger_events` publishes whole rows of `balances`, a mutable table, with updates; the book's publication is declared columns (ch. 5).
+- G189 The Gateway has no outbox: adapter and plugin facts (`payment.received`, `statement.issued`) have no publication path (ch. 4).
 - G99 A day without an outbox partition fails every command with an event; nothing alerts before the 90 days run out.
 - G101 A stuck opening emits `command.intent_stuck` for an account that never had `account.opened`. A resolved intent has no event.
 - G102 `occurred_at` is when Core recorded the outcome, possibly days after the Ledger executed.
@@ -64,10 +72,11 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G111 What was committed before the relay's first start is never published; no backfill.
 - G112 A dropped or failed-over slot is recreated silently, losing the gap; an idle slot retains WAL without bound. Before production: slot failover, a limit, an alert.
 - G113 Relay throughput was not measured; one transaction at a time, up to four broker round trips each.
-- G114 A transaction the relay cannot publish (message over the broker's limit, unknown field key) stops its whole source.
+- G114 A transaction the relay cannot publish (a message over the broker's limit) stops its whole source.
 - G115 The restricted topic is a name only: no ACL, no broker auth. Redaction does not reach the topics.
 - G117 Each relay holds two replication connections and slots of `make up`'s 10. A killed test leaves slots that retain WAL (`dev.md`).
 - G118 No alert on relay lag; a relay that is behind after a start reports nothing.
+- G190 One Ed25519 signer for every webhook endpoint; the book has a key per endpoint (ch. 6).
 - G119 `hold.released` after a capture does not name the transaction; `reason` and `external_ref` are unclassified on both topics; two hold events in one transaction carry the same balance.
 - G120 Topics have the broker's 7-day retention and no archive; the partition count (12) must never change and nothing enforces it.
 - G121 Redpanda v26.3.1 exited with 133 on arm64; v25.3.1 is pinned. amd64 untried.
@@ -76,6 +85,7 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 
 ## Webhooks and edge
 
+- G194 No card adapter, no `card.authorised` and no transaction feed (ch. 8).
 - G124 The delivery signature was written from memory of Standard Webhooks and not checked against it.
 - G125 Waiting or parked restricted events keep personal fields in `cbs_gateway` without a time limit.
 - G126 Delivered rows are never deleted; the table is not partitioned.
@@ -110,26 +120,24 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 
 - G159 A suspense item whose clearing or opening intent failed stays `clearing` or `opening`.
 - G160 `SuspenseControl` runs in tests only (step 4).
-- G161 The suspense list shows personal data without read audit; `suspense_items` and `simrail_payments` store it in clear.
+- G161 The suspense list shows personal data without read audit; a redaction would not reach `suspense_items` and `simrail_payments`.
 - G162 A maker may post any unreserved type code, the rail's among them.
 - G163 `payment.received` and `payment.returned` are not built; nothing tells the scheme of a rejected or returned payment.
-- G164 Personal metadata needs field keys; without them such a command gets stuck.
 - G165 The rail drops to a log line: a message that waited 1800 times, a capture Core refused after the scheme accepted, a refused `ReleaseHold`. A redelivered payment with other content is a silent duplicate.
 - G166 A return refused for another reason than a closed account lands in suspense as `closed_account`.
 - G167 A cached identifier that moved books on the account it left for up to 5 minutes.
 - G168 One `gateway simrail` per Gateway database.
 - G169 Untested on the rail: a lost answer after the first step, two steps at once, cache TTL, a dropped message, `asset_mismatch` and `entity_mismatch`, `reject` of a captured payment, bad flags.
 - G170 One hook per type code and one in the host; no provider registry or conformance kit.
-- G171 A vetoed payment in is `rejected` at the rail, not held in suspense, and not retried.
+- G171 A vetoed payment in is `rejected` at the rail, not held in suspense, and not retried: `hook_policies` has no veto action and `suspense_items.reason` no screening value (ch. 4). No freeze from a debit block with a sweep hold (ch. 2).
 - G172 Hooks have no metric.
-- G173 The hook request with personal fields is stored in clear in `intents.hook_request`.
+- G173 The hook request with personal fields is kept in `intents.hook_request`, where a redaction would not reach it.
 - G174 Two policy approvals for one type code at once: the second fails with an internal error. Untested: concurrent completions asking the hook, a crash between veto and command log.
 - G175 `SetHookPolicy` accepts a type code without a posting rule. A hooked command completed by recovery is asked then, however late.
 
 ## Compose stack and dev
 
-- G158 A later `make run`'s monitor logs `chain does not verify` every minute for an earlier run's tenant (different field keys, by reading). `make down && make up` ends it.
 - G176 The stack has no console, edge, simulated rail or hook host, and nothing is reachable from the host (C157). Step 4 needs the console there. Separate hosts need TLS on Core's staff listener and the edge, an issuer reachable under one name, and dev certificates for service names (`WriteDevCA` names `localhost` only).
 - G177 The synthetic check exports its metric only with an OTLP endpoint and has no alert rule; a failed round leaves the deposit on the account; tested on real services only by the demo and `make stack-check`.
-- G178 The stack's services share one environment block with owner DSNs and a field key; images not pinned by digest or scanned; certificates end after 90 days; a stopped stack's relay slots retain WAL.
+- G178 The stack's services share one environment block with owner DSNs; images not pinned by digest or scanned; certificates end after 90 days; a stopped stack's relay slots retain WAL.
 - G179 The sandbox registers its endpoint and replays through `gateway admin`, not the edge: Dex's machine clients are fixed and a subject is bound to one tenant for good, while each `make run` has a new tenant. A Dex client per run needs Dex's gRPC API. `console-dev`'s wiring of the sandbox is checked by hand only; its handlers have a unit test.

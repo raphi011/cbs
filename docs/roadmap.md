@@ -2,11 +2,12 @@
 
 The build in ten steps, each cut into chunks, and where it stands. Every step ends with something that runs end to end. A step is cut into chunks when it is next; a chunk is one change with its tests and its updates of these docs.
 
-The other docs: `decisions.md` says why the code is as it is and holds the rules, `gaps.md` what is missing or untested, `dev.md` the local setup, the tool facts and the benchmark. The design is the book (ch. 1 to 11).
+The other docs: `decisions.md` says why the code is as it is and holds the rules, `gaps.md` what is missing or untested, `dev.md` the local setup, the tool facts and the benchmark. The design is the book (ch. 1 to 12).
 
 ## Now
 
 - Next chunk: M2, then M3. Then the rest of step 4, cut provisionally below.
+- The customer transaction feed (book ch. 8, D17) is planned between steps 4 and 5; its chunks are not cut finely yet.
 - Before M2: the legal questions L1, L2, L5 and L7 (`decisions.md`), answered or an assumption recorded as the user's.
 - The amount review is decided (C50, C57, C159 to C164) and S5 is done; what it leaves for later steps is written into steps 4.2 and 5 to 8. Not confirmed by the user: refusing excess decimal places in the console (C57), and the accrual rules listed as open under step 5.
 - Chunk 8 has not been through CI: `compose/initdb` with the stack's databases and the image build on Linux ran nowhere yet.
@@ -29,7 +30,7 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 
 - Schema with forced row-level security, grants per role, monthly partitions, the publication `ledger_events`.
 - `LedgerService`: registry, `PostTransaction`, `ReverseTransaction`, holds, account constraints and closure, `CloseDay`, `VerifyChain`, queries.
-- Hash chain with signed roots, field encryption of personal metadata with redaction, the invariant monitor.
+- Hash chain with signed roots, personal metadata apart from the transaction so a redaction can delete it, the invariant monitor.
 - `ledger serve`, `maintain`, `admin create-tenant`; mutual TLS with an allow-list of caller and operation.
 - The state machine against an in-memory model (`make test-prop`), race tests, logical decoding, benchmark B1.
 
@@ -68,10 +69,10 @@ The scenarios of step 3 clicked in a browser instead of run in a terminal. The c
 
 The entity chunks come first, so the feed, the period lock and the control totals are tested with two entities.
 
-- [ ] M2 Staff and parties per entity (ch. 8). `staff_entities (subject, entity_id)`: a subject without the account's entity is refused, lists are filtered. `approvals.entity_id`, so the checker needs the entity too. Tenant-wide commands (`CreateEntity`, `AddAsset`, `SetCalendarDay`, queues without an account) need every entity. `parties` keyed by party and entity. Console: the entity on every account and approval, a filter.
-- [ ] M3 Entity on events, branches (ch. 8). `Event.entity_id`: the account's, the product's, or empty for a tenant-wide event. `credentials.entities` and `webhook_endpoints.entities` (NULL for all); the Gateway drops what an endpoint may not see, and a transaction over two entities goes to both. `branches (entity_id, code)`, `accounts.branch_code` with history, `account.branch_changed`. Closes G153, G156.
+- [ ] M2 Staff and parties per entity (ch. 9). `staff_entities (subject, entity_id)`: a subject without the account's entity is refused, lists are filtered. `approvals.entity_id`, so the checker needs the entity too. Tenant-wide commands (`CreateEntity`, `AddAsset`, `SetCalendarDay`, queues without an account) need every entity. `parties` keyed by party and entity. Console: the entity on every account and approval, a filter.
+- [ ] M3 Entity on events, branches (ch. 9). `Event.entity_id`: the account's, the product's, or empty for a tenant-wide event. `credentials.entities` and `webhook_endpoints.entities` (NULL for all); the Gateway drops what an endpoint may not see, and a transaction over two entities goes to both. `branches (entity_id, code)`, `accounts.branch_code` with history, `account.branch_changed`. Closes G153, G156.
 - [ ] 4.1 Ledger: day snapshots of accounts with activity, booking-date closing balance, control totals per asset and entity, signed control snapshot export. Core: `business_day.closed` with the totals. Tables `account_day_snapshots`, `control_snapshots`.
-- [ ] 4.2 Core: the daily GL feed per GL code, asset, entity, branch and business date, naming the entity's functional currency (amounts stay in the asset); complete when every calendar of an asset the entity has accounts in has closed. Period lock per entity with `accounting_period.closed` and `.reopened`. Subledger trial balance from snapshots. Tables `gl_feed`, `period_locks`. Each line carries the asset's scale (C161).
+- [ ] 4.2 Core: the daily GL feed per GL code, asset, entity, branch and business date, naming the entity's functional currency (amounts stay in the asset); complete when every calendar of an asset the entity has accounts in has closed. Period lock per entity with `accounting_period.closed`. Subledger trial balance from snapshots. Tables `gl_feed`, `period_locks`. Each line carries the asset's scale (C161).
 - [ ] 4.3 Reference warehouse (`cbs_warehouse`): raw event table, balance views, the daily comparison, break events. Table `reconciliation_breaks` in Core. `SuspenseControl` gets its schedule here (G160).
 - [ ] 4.4 Break repair queue in the console; the console in the Compose stack (G176); the step's demo.
 
@@ -80,6 +81,19 @@ The entity chunks come first, so the feed, the period lock and the control total
 Tests: an event dropped or duplicated on purpose is a break the next day. Replay from the broker rebuilds the warehouse to the same totals. The authorisation matrix of step 2 runs per entity. An endpoint limited to one entity receives nothing of the other. Feed and control totals of two entities each balance.
 
 Done when: a day close in Compose produces a signed snapshot and a passing comparison; an injected fault produces a break that is closed through the console; the day's feed has both entities.
+
+## Customer transaction feed, between steps 4 and 5
+
+The app's list of pending and booked lines (ch. 8). The feed is a channel-side read model, not part of the core: like the reference warehouse of 4.3, it is a reference implementation that shows the core's contracts are enough. It comes after step 4 because its daily check compares against the day snapshots of 4.1. F1 to F4 are provisional: cut them again when step 4 is done.
+
+- [ ] F1 Redaction (ch. 6). A Core command with maker-checker and an order reference; the Ledger deletes the field through `ledger_redaction` and keeps its hash; `transaction.metadata_redacted` on both topics, naming transaction and field. Closes G192.
+- [ ] F2 The query API for a channel (ch. 7). `ListHolds` in Core; a minimum sequence on `ListTransactions` and `GetBalance`, served from the Ledger's primary; personal fields for a service that acts on behalf of a party with a role on the account, and for staff with a need-to-know role, each read in `read_audit`. Closes G191, G193.
+- [ ] F3 A simulated card processor in the Gateway, beside the simulated rail. An authorisation is a hold whose external reference is the authorisation id, plus `card.authorised` (merchant, category code, terminal amount and currency) through the Gateway's outbox. Clearing captures the hold with the merchant as metadata: more or less than authorised, in parts, after expiry, and without an authorisation. The sandbox page drives it.
+- [ ] F4 The reference feed (`feed/`, database `cbs_feed`, its own depguard rule): consumes the restricted topic, joins `card.authorised` by hold, keys lines by account and sequence or by hold id, repairs a gap from the query API, rebuilds an account from it, answers a list after a given sequence, and applies a redaction. An enrichment stub keyed by merchant id. The daily check against the closing snapshot of 4.1. The sandbox page shows the customer's list. Closes G194.
+
+Tests: every card case of ch. 8 ends in the expected lines, with the pending line replaced by the booked one through the hold id. An event dropped on purpose is repaired from the query API before the next read; a duplicate changes nothing; a rebuild from the query API gives the same lines as the events did. A redaction erases the field in the feed. A party without a role on the account sees nothing; Core refuses the query too.
+
+Done when: in `make run`, a card payment shows as pending with its merchant, becomes booked at clearing without a second line, and a feed rebuilt from scratch matches the live one.
 
 ## Step 5. Savings with interest, clock, simulator
 
@@ -107,7 +121,7 @@ Open: Q8 rule expressions: a library or an own evaluator. Q11 a capture on an ac
 
 Multi-currency container. Asset delisting. Conversion as one transaction of four postings through position accounts. Rate provider port with a conformance kit. `conversion.executed`. Revaluation on command.
 
-- M4 Transfers and intercompany legs (ch. 8). `Transfer` between two customer accounts; across entities Core adds the legs: debit the payer, credit `ic_payable` to B in A, debit `ic_receivable` from A in B, credit the payee. `internal_accounts.counterparty_entity_id`; `CreateEntity` opens the pairs with every entity and asset, with a type-code allow-list at the Ledger. The maker needs the debited account's entity only. `INTERCOMPANY_SETTLEMENT` reduces both sides. No conversion across entities. Needs L3, L4.
+- M4 Transfers and intercompany legs (ch. 9). `Transfer` between two customer accounts; across entities Core adds the legs: debit the payer, credit `ic_payable` to B in A, debit `ic_receivable` from A in B, credit the payee. `internal_accounts.counterparty_entity_id`; `CreateEntity` opens the pairs with every entity and asset, with a type-code allow-list at the Ledger. The maker needs the debited account's entity only. `INTERCOMPANY_SETTLEMENT` reduces both sides. No conversion across entities. Needs L3, L4.
 - M5 Intercompany reconciliation after the day close, per pair and asset, from step 4's snapshots; a difference is a break and `intercompany.break_detected`.
 
 Tests: a cross-entity transfer asserts all four postings and that each entity and asset nets to zero; without the legs the Ledger answers `unbalanced`; its reversal restores both pairs. A direct posting to one side of a pair is refused; one forced in by adjustment is a break the next day. Conversion (C163): golden files for EUR to USD, JPY and KWD and back, with either amount fixed; a property test that the computed amount equals a `big.Rat` reference rounded once, and that both assets balance. Revaluation posts the difference to the last revalued amount, rounded half even in the functional currency.
@@ -136,6 +150,6 @@ Load and soak test on year-three data with accrual and day close running. Partit
 
 - M6 One migration rehearsal adds a second entity to a tenant with year-three data; the load test runs cross-entity transfers; the offboarding export can be cut per entity. One tenant or two is recorded per group at onboarding, after L1 to L8.
 
-Done when: the capacity targets in ch. 9 are measured, and each drill has a retained evidence pack.
+Done when: the capacity targets in ch. 10 are measured, and each drill has a retained evidence pack.
 
 Open, each decided with the user: Q3 hot accounts, book D16 (every account is synchronous today; B1 shows how soon it matters). Q4 pruning `commands`: the idempotency window and how a late replay past it is rejected. Q10 orchestrator and deploy tooling, production broker, telemetry backend, KMS or HSM, write-once and archive storage, secrets manager, load-test tool. The book's legal statements (seizure, allocation order, unclaimed funds, outsourcing) need review before the code that depends on them: steps 6 and 9 for product rules, here for the rest.

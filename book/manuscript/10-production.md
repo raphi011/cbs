@@ -2,7 +2,7 @@
 
 ## Cross-cutting decisions
 
-- **Idempotency everywhere.** Every command takes a caller-supplied key. The result is stored with the key and returned on replay. This is what makes retries, recovery and at-least-once delivery safe.
+- **Idempotency everywhere.** Every command takes a caller-supplied key. The result is stored with the key and returned on replay. Every command also carries the time it was issued. One issued longer ago than the idempotency window is rejected before anything else, and keys are kept a margin longer than the window, so a key that has been dropped can never be taken for a new one. This is what makes retries, recovery and at-least-once delivery safe.
 - **No distributed transactions.** Core records an intent, calls Ledger with an idempotency key, then records the outcome. A recovery job retries intents with no outcome. The ledger decides; Core converges.
 - **Injectable clock.** Time comes from a per-tenant clock service, never from the system call. Tests and product simulations move time forward; production does not.
 - **No batch window.** There is no end-of-day stop. Accrual and schedules run as per-account jobs around the clock. "Business day close" is a marker per calendar, not a system state.
@@ -15,7 +15,7 @@
 
 The ledger is the only component whose loss is unrecoverable, so it gets synchronous replication across zones and a tested restore. Everything else is rebuilt from the ledger, the outbox and idempotent retries.
 
-**Topology.** One primary region with three availability zones, and one recovery region. Ledger and Core databases run a primary with a synchronous standby in a second zone and automatic failover. The recovery region receives asynchronous replication plus continuous log archiving. Active-active across regions is rejected for the ledger: balance checks need one writer per account.
+**Topology.** One primary region with three availability zones, and one recovery region. Ledger and Core databases run a primary with a standby in each of the two other zones and automatic failover. A commit waits for one of the two, so a zone failure costs no acknowledged posting and the next commit still has a standby to wait for. The recovery region receives asynchronous replication plus continuous log archiving. Active-active across regions is rejected for the ledger: balance checks need one writer per account.
 
 **Proposed targets, to be confirmed** with the first tenant and its regulator. None of these are measured.
 
@@ -28,7 +28,15 @@ The ledger is the only component whose loss is unrecoverable, so it gets synchro
 
 : Proposed recovery targets {#tbl-recovery .stack}
 
-A region failover with asynchronous replication can lose the last seconds of acknowledged postings. The procedure therefore ends with reconciliation against rail, nostro and custody records for the gap window before the ledger reopens for debits. Whether that residual loss is acceptable, or the ledger needs a synchronous copy in a second region at a latency cost, is open decision D8.
+A region failover with asynchronous replication can lose the last seconds of acknowledged postings. The procedure therefore ends with reconciliation against rail, nostro and custody records for the gap window before the ledger reopens for debits.
+
+Three things inside the platform have diverged as well, and the procedure settles each before reopening:
+
+- Core holds an outcome the Ledger lost. For every intent in the gap window Core asks the Ledger by idempotency key. A posting that is missing is driven again under the same key and transaction id; if it is now rejected, it becomes a reconciliation break, because the caller was told it had posted.
+- The Ledger holds a transaction Core lost. Core lists the Ledger's transactions in the gap window and rebuilds the missing outcomes from them.
+- Events were published for transactions that no longer exist. The relay's log position means nothing on the new primary, so it starts from the last per-account sequence the broker holds. A published event with no transaction behind it after the re-drive is a break, announced with `reconciliation.break_detected`, so consumers can correct what they derived.
+
+Whether that residual loss is acceptable, or the ledger needs a synchronous copy in a second region at a latency cost, is open decision D8.
 
 **Degraded modes.** Each failure has a defined behaviour, not an improvised one.
 
@@ -36,7 +44,7 @@ A region failover with asynchronous replication can lose the last seconds of ack
 | --- | --- | --- |
 | Core down | Nothing new posts; balances are intact | All commands. Rail adapters queue inbound payments and retry |
 | Gateway or broker down | Posting through internal channels; outbox grows | Events, webhooks, rails. Alert on outbox age |
-| Screening hook down | Transaction types set to fail-open | Types set to fail-closed queue or reject |
+| Screening hook down | Transaction types set to fail-open | Types set to fail-closed are rejected. A rail adapter may keep the payment and retry the command; the core queues nothing |
 | Rate or custody provider down | All other assets and rails | Conversions or that network's withdrawals; customer holds stay |
 | Ledger read replica behind | Reads served from the primary for callers that pass a minimum sequence | Nothing; load on the primary rises |
 | Scheduler behind | Customer postings | Accrual and fees run late and catch up in order by business date |
@@ -101,12 +109,12 @@ Rules specific to the ledger:
 | Data | Hot store | Then | Deleted |
 | --- | --- | --- | --- |
 | Postings, transactions | Partitioned by booking month; recent partitions on the primary | Closed partitions become read-only, are exported to the archive with their hash roots, and may be detached after the online period | When the retention class expires and no legal hold applies |
-| Holds | Open holds in a small table | Closed holds move with their month | As postings |
+| Holds | Hold events partitioned by month like postings; open holds in a small derived table | A month's hold events move with its postings | As postings |
 | Daily balance snapshots | Recent business dates | Month-end and year-end kept online; daily rows archived | As postings |
 | Accrual records | Open period | Archived after capitalisation and the correction window | As postings |
 | Command log, read audit | Recent months | Archive | Per retention class; often longer than postings |
-| Outbox | Until published and past the replay window | Event archive in object storage | Per event type |
-| Idempotency keys | A fixed window per key | Dropped | A late replay past the window is rejected, not re-executed |
+| Outbox | A few days after publication, as a safety margin; replay never reads it | Event archive in object storage | Per event type |
+| Idempotency keys | In a table of their own, for the window plus a margin | Dropped | A late replay past the window is rejected on its issue time, not re-executed |
 
 : Data lifecycle by record type {#tbl-lifecycle .stack}
 
@@ -157,7 +165,7 @@ A core is run by its exception queues, so each failure path ends in a named queu
 | --- | --- | --- |
 | Stuck intents | The recovery job gave up after its retries; emits `command.intent_stuck` | Query the ledger by idempotency key, then confirm or mark failed. Never re-submit with a new key |
 | Dead-letter events | A consumer or webhook keeps failing on one event | Fix the consumer and replay from that event. Per-account order is kept by parking the whole account's stream, not one event |
-| Suspense items | Funds arrived that cannot be applied: unknown account, closed account, unsupported network, unmatched return. Emits `suspense.item_opened` | Apply to the right account, or return to sender; both are postings out of suspense that reference the item and emit `suspense.item_cleared` |
+| Suspense items | Funds arrived that cannot be applied: unknown account, closed account, unsupported network, unmatched return, screening veto on an inbound credit. Emits `suspense.item_opened` | Apply to the right account, or return to sender; both are postings out of suspense that reference the item and emit `suspense.item_cleared` |
 | Reconciliation breaks | A daily comparison differs | Assign, explain, correct by posting; the break closes only when the comparison passes |
 | Failed schedule jobs | An accrual, fee or sweep failed for one account | Fix cause, rerun; jobs are idempotent per account and date and never skip a date |
 | Rail exceptions | An adapter's state machine is stuck between hold and capture | Adapter-specific; the core side is always capture or release |

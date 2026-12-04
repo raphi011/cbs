@@ -2,7 +2,7 @@
 
 Why the code is as it is, where the code does not say, and the rules it follows. What the code does (flags, limits, status codes, the shape of an API) is not listed: the code, the `.proto` comments and the tests say it. "(user)" marks the user's decisions; the rest were made during the build and are open to change. Ids are never renumbered; an entry that stops being true is deleted.
 
-Id families: T tools, E entities, L legal questions, C and D build decisions, S schema, R hash form and locks. The book's own decisions (D1 to D16, ch. 11) are cited as "book D2".
+Id families: T tools, E entities, L legal questions, C and D build decisions, S schema, R hash form and locks. The book's own decisions (D1 to D16, ch. 12) are cited as "book D2".
 
 ## Tools
 
@@ -10,7 +10,7 @@ Id families: T tools, E entities, L legal questions, C and D build decisions, S 
 | --- | --- | --- | --- |
 | T1 | Language, database | Go, PostgreSQL | Given |
 | T2 | SQL access | `pgx` v5 + `sqlc` | pgx for numeric, COPY, logical replication; sqlc keeps statement shape and locking visible |
-| T3 | Migrations | `goose`, plain SQL, embedded | Per-file no-transaction flag for online index builds; fits expand, migrate, contract (ch. 9) |
+| T3 | Migrations | `goose`, plain SQL, embedded | Per-file no-transaction flag for online index builds; fits expand, migrate, contract (ch. 10) |
 | T4 | API and transport | Protobuf + `buf` + ConnectRPC | One IDL for commands, queries, events; gRPC and HTTP/JSON from one handler |
 | T5 | Event schema registry | `api/proto` in the repo, `buf breaking` in CI | Git is the registry (ch. 5). A server when third-party producers exist |
 | T6 | Broker | Kafka protocol; Redpanda in dev and CI, `franz-go`. Production vendor open | Partition by account, long retention, ACLs per topic |
@@ -26,11 +26,11 @@ Id families: T tools, E entities, L legal questions, C and D build decisions, S 
 | T16 | Reference warehouse | A Postgres database and a Go consumer | Proves the contract and the daily control with no new tool |
 | T17 | Tasks, tool pinning | `Makefile`; tools in `go.mod`, run as `go tool` | Nothing to install besides Go and Docker |
 
-Standard library or Postgres instead of a dependency: amounts as `numeric(38,0)` and `math/big.Int`; UUIDv7 in `platform/id`; `crypto/sha256` and `ed25519` behind `Signer`; AES-GCM behind `KeyProvider`; tenant isolation by row-level security and append-only by grants; declarative partitions created by `maintain`; authorisation in Go; config by `flag` and environment; hold expiry by `FOR UPDATE SKIP LOCKED` in a goroutine (River in Core and Gateway only).
+Standard library or Postgres instead of a dependency: amounts as `numeric(38,0)` and `math/big.Int`; UUIDv7 in `platform/id`; `crypto/sha256` and `ed25519` behind `Signer`; tenant isolation by row-level security and append-only by grants; declarative partitions created by `maintain`; authorisation in Go; config by `flag` and environment; hold expiry by `FOR UPDATE SKIP LOCKED` in a goroutine (River in Core and Gateway only).
 
 ## Several legal entities in one tenant
 
-The design is in ch. 8 (legal entities and branches), decided with the user. The build is M1 to M6 in `roadmap.md`.
+The design is in ch. 9 (legal entities and branches), decided with the user. The build is M1 to M6 in `roadmap.md`.
 
 Legal questions, to answer before M2 and M4:
 
@@ -60,7 +60,7 @@ Legal questions, to answer before M2 and M4:
 - C21 `SetAccountConstraints` replaces all constraints at once; Core has to restate what it keeps.
 - C22 The funds rule is on `available`, not on the balance: a checked account rejects a change only if it lowers `available` and leaves it below the floor. So a capture on an overdrawn account and a hold of 0 are accepted, and the sweep needs no exemption.
 - C153 `VerifyChain` accepts a field hash without a value only for a field `metadata_fields` classifies as personal: only personal values are ever redacted. `ledger_app` cannot update `metadata_fields` or `entities`, so a classification cannot undo the check.
-- D4 `ledger_redaction` has column `SELECT` on the keys of `transaction_pii`, which `DELETE ... WHERE` needs; it cannot read `ciphertext`.
+- D4 `ledger_redaction` has column `SELECT` on the keys of `transaction_pii`, which `DELETE ... WHERE` needs; it cannot read the value or the salt.
 - D5 The idempotency lock and `commands` are in `ledger/internal/api` (`service.run`), not in `posting`: they are the same for every command, and stored responses are API forms.
 - D8 `open_holds.last_event_seq` gives the next `event_seq` under the balance lock, instead of a scan of `hold_events` over all partitions.
 - D9 `CaptureHold` is `posting.Post` with `Input.Capture`: `posting` imports `holds` for the sweep, so `holds` cannot import `posting`.

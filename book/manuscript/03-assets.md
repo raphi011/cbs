@@ -29,7 +29,7 @@ The figures are illustrative. The rate and its source are recorded on the transa
 
 - Customer balances live in the ledger. Keys live with the custody provider, in omnibus or segregated wallets.
 - One internal custody-mirror account per wallet. A reconciliation job compares it to the custodian or chain balance and raises a break event on mismatch.
-- Deposit: pending credit on detection, booked after N confirmations, N configured per asset.
+- Deposit: an incoming hold on detection, captured into the booked credit after N confirmations, released if the deposit drops out. N is configured per asset and network.
 - Withdrawal: hold, broadcast, capture on confirmation, release on failure.
 - Network fees are a separate posting and may be in a different asset, for example ETH gas on a USDC transfer.
 - A chain reorganisation is handled as a reversal.

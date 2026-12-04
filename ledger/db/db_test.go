@@ -64,7 +64,7 @@ var sample = []struct{ table, insert string }{
 		VALUES ($1, '019bc186-de00-7000-8000-000000000071', 'key-1', 'TEST', '2026-01-15 12:00:00+00', 1, sha256('m'), sha256('h'), 'test')`},
 	{"postings", `INSERT INTO postings VALUES ($1, '00000000-0000-7000-8000-0000000000ac', 1, '019bc186-de00-7000-8000-000000000071',
 		'00000000-0000-7000-8000-00000000000e', '00000000-0000-7000-8000-00000000000a', 'C', 100, '2026-01-15 12:00:00+00', '2026-01-15', '2026-01-15', 100, 1, sha256('p'))`},
-	{"transaction_pii", `INSERT INTO transaction_pii VALUES ($1, '019bc186-de00-7000-8000-000000000071', 'name', '\x01', 'key-1')`},
+	{"transaction_pii", `INSERT INTO transaction_pii VALUES ($1, '019bc186-de00-7000-8000-000000000071', 'name', 'Ada', '\x00000000000000000000000000000000')`},
 	{"hold_events", `INSERT INTO hold_events (tenant_id, hold_id, event_seq, event, account_id, entity_id, asset_id, hold_kind, amount_after, actor, occurred_at)
 		VALUES ($1, '00000000-0000-7000-8000-000000000040', 1, 'created', '00000000-0000-7000-8000-0000000000ac', '00000000-0000-7000-8000-00000000000e',
 		'00000000-0000-7000-8000-00000000000a', 'earmark', 10, 'test', '2026-01-15 12:00:00+00')`},
@@ -235,7 +235,7 @@ func TestAppendOnlyGrants(t *testing.T) {
 	}
 
 	// The redaction role deletes personal data and does nothing else.
-	for _, sql := range []string{"SELECT ciphertext FROM transaction_pii", "SELECT * FROM transaction_pii", "UPDATE transaction_pii SET field = field", "TRUNCATE transaction_pii", "INSERT INTO transaction_pii SELECT * FROM transaction_pii"} {
+	for _, sql := range []string{"SELECT value FROM transaction_pii", "SELECT salt FROM transaction_pii", "SELECT * FROM transaction_pii", "UPDATE transaction_pii SET field = field", "TRUNCATE transaction_pii", "INSERT INTO transaction_pii SELECT * FROM transaction_pii"} {
 		denied(d.Redaction, "ledger_redaction", sql)
 	}
 	for _, s := range sample {

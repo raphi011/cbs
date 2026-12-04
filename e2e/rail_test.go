@@ -63,8 +63,8 @@ func TestRailCommands(t *testing.T) {
 		t.Fatalf("payment in: %v", credit)
 	}
 	e.wantPostings("payment in", credit.TransactionId, "SIMRAIL_CREDIT: customer C 100, simrail_settlement D 100")
-	// The references are stored as they are, the personal fields sealed:
-	// the query does not return them.
+	// The references are stored with the transaction, the personal fields
+	// apart from it: the query does not return them.
 	if _, meta := e.postings(credit.TransactionId); len(meta) != 1 || meta["end_to_end_ref"] != "E2E-1" {
 		t.Errorf("metadata of the payment in: %v", meta)
 	}
@@ -102,6 +102,20 @@ func TestRailCommands(t *testing.T) {
 	e.wantPostings("capture", captured.TransactionId, "SIMRAIL_DEBIT: customer D 30, simrail_settlement C 30")
 	if txn := call(t, e.ledger.GetTransaction, &ledgerv1.GetTransactionRequest{TransactionId: captured.TransactionId}); txn.HoldId != hold.HoldId {
 		t.Errorf("the capture's transaction names the hold %q, want %q", txn.HoldId, hold.HoldId)
+	}
+	// An entry carries its transaction's type code, references and the hold
+	// it captured, so a feed can replace the pending line with it; the
+	// balance names the newest entry.
+	entries := e.entries(account)
+	if len(entries) != 2 {
+		t.Fatalf("entries: %v", entries)
+	}
+	if c, p := entries[0], entries[1]; c.Seq != 2 || c.TypeCode != coreapp.TypeRailDebit || c.HoldId != hold.HoldId || fmt.Sprint(c.Metadata) != "map[end_to_end_ref:E2E-2]" ||
+		p.TypeCode != coreapp.TypeRailCredit || p.HoldId != "" || fmt.Sprint(p.Metadata) != "map[end_to_end_ref:E2E-1]" {
+		t.Errorf("entries: %v", entries)
+	}
+	if b := call(t, e.c.GetBalance, &corev1.GetBalanceRequest{AccountId: account}).Balance; b.LastSeq != 2 || captured.Balance.GetLastSeq() != 2 {
+		t.Errorf("last_seq: balance %d, capture %d, want 2", b.LastSeq, captured.Balance.GetLastSeq())
 	}
 	// A hold is captured once.
 	capture.Meta = e.meta()

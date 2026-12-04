@@ -2,7 +2,7 @@
 
 A multi-asset double-entry ledger plus account and product lifecycle, with everything else plugged in through a small set of contracts. Go and PostgreSQL.
 
-- **Design:** `book/manuscript/`, chapters `01-overview.md` to `11-decisions.md`. Diagram sources are in `book/manuscript/diagrams/*.dot` (Graphviz).
+- **Design:** `book/manuscript/`, chapters `01-overview.md` to `12-decisions.md`. Diagram sources are in `book/manuscript/diagrams/*.dot` (Graphviz).
 - **Build:** `docs/roadmap.md`, the steps and chunks and where the build stands. `docs/decisions.md`, `docs/gaps.md` and `docs/dev.md` are the reference.
 - **Working in the repository:** `AGENTS.md`.
 

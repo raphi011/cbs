@@ -12,9 +12,6 @@ x-stack-env: &stack-env
   GATEWAY_APP_DSN: postgres://gateway_app:gateway_app@postgres:5432/cbs_stack_gateway?sslmode=disable
   GATEWAY_LEDGER_RELAY_DSN: postgres://ledger_relay:ledger_relay@postgres:5432/cbs_stack_ledger?sslmode=disable
   GATEWAY_CORE_RELAY_DSN: postgres://core_relay:core_relay@postgres:5432/cbs_stack_core?sslmode=disable
-  # A dev key for the personal metadata fields, here for anyone to read.
-  LEDGER_FIELD_KEYS: stack:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
-  GATEWAY_FIELD_KEYS: stack:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
   LEDGER_ROOT_KEY_FILE: /run/cbs/root.key
   LEDGER_ROOT_DIR: /run/cbs/roots
   LEDGER_TLS_CA: /run/cbs/ca.pem

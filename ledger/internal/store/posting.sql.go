@@ -187,15 +187,15 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 }
 
 const insertTransactionPII = `-- name: InsertTransactionPII :exec
-INSERT INTO transaction_pii (tenant_id, transaction_id, field, ciphertext, key_id) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO transaction_pii (tenant_id, transaction_id, field, value, salt) VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertTransactionPIIParams struct {
 	TenantID      id.ID
 	TransactionID id.ID
 	Field         string
-	Ciphertext    []byte
-	KeyID         string
+	Value         string
+	Salt          []byte
 }
 
 func (q *Queries) InsertTransactionPII(ctx context.Context, arg InsertTransactionPIIParams) error {
@@ -203,8 +203,8 @@ func (q *Queries) InsertTransactionPII(ctx context.Context, arg InsertTransactio
 		arg.TenantID,
 		arg.TransactionID,
 		arg.Field,
-		arg.Ciphertext,
-		arg.KeyID,
+		arg.Value,
+		arg.Salt,
 	)
 	return err
 }

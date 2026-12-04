@@ -22,7 +22,6 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/posting"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -31,15 +30,13 @@ import (
 type service struct {
 	router *tenant.Router
 	clock  clock.Clock
-	keys   fieldcrypt.KeyProvider // nil: personal metadata fields are refused
 }
 
 // NewHandler returns the path and the HTTP handler of the LedgerService.
-// The tenant of every request comes from the resolver. keys encrypts
-// personal metadata fields; without it they are refused. The options are
+// The tenant of every request comes from the resolver. The options are
 // those of the Connect handler, such as interceptors.
-func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver, keys fieldcrypt.KeyProvider, opts ...connect.HandlerOption) (string, http.Handler) {
-	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c, keys: keys}, opts...)
+func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver, opts ...connect.HandlerOption) (string, http.Handler) {
+	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c}, opts...)
 	errs := connect.NewErrorWriter()
 	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tenantID, err := resolver.Resolve(r)
@@ -66,8 +63,6 @@ func (s *service) inTx(ctx context.Context, fn func(q *store.Queries, tenantID i
 		return connect.NewError(connect.CodeUnauthenticated, err)
 	case errors.Is(err, posting.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, posting.ErrPersonalMetadata):
-		return connect.NewError(connect.CodeUnimplemented, err)
 	case errors.As(err, &pgErr) && pgErr.Code == "22021": // character_not_in_repertoire
 		return invalid("text must not contain the character U+0000")
 	case errors.As(err, &pgErr) && pgErr.Code == "23505": // unique_violation

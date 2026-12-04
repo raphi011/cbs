@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/hex"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -31,7 +30,6 @@ import (
 	"github.com/raphi011/cbs/core/coretest"
 	coredb "github.com/raphi011/cbs/core/db"
 	"github.com/raphi011/cbs/ledger/ledgertest"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 )
 
@@ -62,7 +60,6 @@ func startGateway(e *env) *gateway {
 			cmd.Env = append(os.Environ(),
 				"GATEWAY_LEDGER_RELAY_DSN="+ledgertest.DSN(e.ledgerDB, "ledger_relay"),
 				"GATEWAY_CORE_RELAY_DSN="+coretest.DSN(e.coreDB, "core_relay"),
-				"GATEWAY_FIELD_KEYS=k1:"+hex.EncodeToString(make([]byte, fieldcrypt.KeySize)), // the Ledger's key in newEnv
 				"OTEL_EXPORTER_OTLP_ENDPOINT=")
 			cmd.Stderr = &stderr
 			if err := cmd.Start(); err != nil {

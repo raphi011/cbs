@@ -84,7 +84,10 @@ func (q *Queries) GetTransaction(ctx context.Context, arg GetTransactionParams) 
 }
 
 const listPostings = `-- name: ListPostings :many
-SELECT tenant_id, account_id, seq, transaction_id, entity_id, asset_id, direction, amount, booked_at, business_date, value_date, balance_after, hash_version, hash FROM postings WHERE account_id = $1 AND seq < $3 ORDER BY seq DESC LIMIT $2
+SELECT p.tenant_id, p.account_id, p.seq, p.transaction_id, p.entity_id, p.asset_id, p.direction, p.amount, p.booked_at, p.business_date, p.value_date, p.balance_after, p.hash_version, p.hash, t.type_code, t.reverses_transaction_id, t.hold_id, t.metadata
+FROM postings p
+JOIN transactions t ON t.tenant_id = p.tenant_id AND t.transaction_id = p.transaction_id AND t.booked_at = p.booked_at
+WHERE p.account_id = $1 AND p.seq < $3 ORDER BY p.seq DESC LIMIT $2
 `
 
 type ListPostingsParams struct {
@@ -93,30 +96,44 @@ type ListPostingsParams struct {
 	BeforeSeq int64
 }
 
-func (q *Queries) ListPostings(ctx context.Context, arg ListPostingsParams) ([]Posting, error) {
+type ListPostingsRow struct {
+	Posting               Posting
+	TypeCode              string
+	ReversesTransactionID *id.ID
+	HoldID                *id.ID
+	Metadata              []byte
+}
+
+// A posting and its transaction share booked_at, which prunes the join to
+// one partition of transactions.
+func (q *Queries) ListPostings(ctx context.Context, arg ListPostingsParams) ([]ListPostingsRow, error) {
 	rows, err := q.db.Query(ctx, listPostings, arg.AccountID, arg.Limit, arg.BeforeSeq)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Posting
+	var items []ListPostingsRow
 	for rows.Next() {
-		var i Posting
+		var i ListPostingsRow
 		if err := rows.Scan(
-			&i.TenantID,
-			&i.AccountID,
-			&i.Seq,
-			&i.TransactionID,
-			&i.EntityID,
-			&i.AssetID,
-			&i.Direction,
-			&i.Amount,
-			&i.BookedAt,
-			&i.BusinessDate,
-			&i.ValueDate,
-			&i.BalanceAfter,
-			&i.HashVersion,
-			&i.Hash,
+			&i.Posting.TenantID,
+			&i.Posting.AccountID,
+			&i.Posting.Seq,
+			&i.Posting.TransactionID,
+			&i.Posting.EntityID,
+			&i.Posting.AssetID,
+			&i.Posting.Direction,
+			&i.Posting.Amount,
+			&i.Posting.BookedAt,
+			&i.Posting.BusinessDate,
+			&i.Posting.ValueDate,
+			&i.Posting.BalanceAfter,
+			&i.Posting.HashVersion,
+			&i.Posting.Hash,
+			&i.TypeCode,
+			&i.ReversesTransactionID,
+			&i.HoldID,
+			&i.Metadata,
 		); err != nil {
 			return nil, err
 		}

@@ -72,18 +72,3 @@ func TestCreateTenant(t *testing.T) {
 		t.Fatal("ledger_app created a tenant")
 	}
 }
-
-func TestParseFieldKeys(t *testing.T) {
-	a, b := strings.Repeat("0a", 32), strings.Repeat("0b", 32)
-	keys, err := parseFieldKeys("new:" + a + ",old:" + b)
-	if err != nil || keys.CurrentID != "new" || len(keys.Keys) != 2 || keys.Keys["new"][0] != 0x0a || keys.Keys["old"][0] != 0x0b {
-		t.Fatalf("got %+v, %v", keys, err)
-	}
-	for _, bad := range []string{"", "k1", "k1:zz", ":" + a, "k1:" + a[:62], "k1:" + a + ",k1:" + b, "k1:" + a + ","} {
-		if _, err := parseFieldKeys(bad); err == nil {
-			t.Errorf("%q accepted", bad)
-		} else if strings.Contains(err.Error(), a[:8]) {
-			t.Errorf("%q: the error repeats key material: %v", bad, err)
-		}
-	}
-}

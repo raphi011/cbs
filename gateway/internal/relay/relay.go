@@ -46,7 +46,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 )
 
 // The slots and publications are the two services' published interfaces.
@@ -67,7 +66,6 @@ type Config struct {
 	LedgerDSN string // connection string for ledger_relay
 	CoreDSN   string // connection string for core_relay
 	Brokers   []string
-	Keys      fieldcrypt.KeyProvider // decrypts the Ledger's personal fields
 	// Partitions and Replicas are those of a tenant's topics when the relay
 	// creates them. The partition count of a topic must never change: the
 	// order per key depends on it. Replicas 0 is the broker's default.
@@ -121,9 +119,6 @@ type relay struct {
 // that is away; any other failure ends it, and a relay that is started again
 // continues from the slot.
 func Run(ctx context.Context, cfg Config) error {
-	if cfg.Keys == nil {
-		return errors.New("relay: no keys for the personal fields")
-	}
 	if cfg.Partitions == 0 {
 		cfg.Partitions = DefaultPartitions
 	}
@@ -141,7 +136,7 @@ func Run(ctx context.Context, cfg Config) error {
 	defer kafka.Close()
 	r := &relay{cfg: cfg, kafka: kafka, topics: map[string]bool{}}
 	sources := []*source{
-		{name: "ledger", dsn: cfg.LedgerDSN, slot: LedgerSlot, publication: LedgerPublication, events: ledger{cfg.Keys}.events},
+		{name: "ledger", dsn: cfg.LedgerDSN, slot: LedgerSlot, publication: LedgerPublication, events: ledger{}.events},
 		{name: "core", dsn: cfg.CoreDSN, slot: CoreSlot, publication: CorePublication, events: coreEvents},
 	}
 

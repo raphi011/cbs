@@ -15,7 +15,6 @@ import (
 	"github.com/raphi011/cbs/core/coretest"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/tenant"
 	"github.com/raphi011/cbs/platform/testdb"
@@ -73,7 +72,6 @@ func TestLag(t *testing.T) {
 			done <- Run(run, Config{
 				LedgerDSN: ledgertest.DSN(ledgerDB.Name, "ledger_relay"), CoreDSN: coretest.DSN(coreDB, "core_relay"),
 				Brokers:        []string{silent.Addr().String()},
-				Keys:           fieldcrypt.Static{},
 				StatusInterval: 50 * time.Millisecond,
 			})
 		}()

@@ -287,7 +287,7 @@ func (s *service) CaptureHold(ctx context.Context, req *connect.Request[ledgerv1
 	err = s.run(ctx, req.Header(), m.GetMeta(), "CaptureHold", hash, resp,
 		func(q *store.Queries, tenantID id.ID) (outcome, error) {
 			in.TenantID = tenantID
-			res, err := posting.Post(ctx, q, s.clock, s.keys, in)
+			res, err := posting.Post(ctx, q, s.clock, in)
 			if err != nil {
 				return outcome{}, err
 			}

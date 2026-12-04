@@ -15,7 +15,6 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/chain"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/tenant"
 )
@@ -53,14 +52,14 @@ func Balanced(ctx context.Context, q *store.Queries, since time.Time) error {
 // to n without a gap, the hash chain recomputes to the stored head, booked
 // is the sum of the postings; pending_debit and reserved are the sums of the
 // open holds, and every open hold is what its newest event says.
-func Accounts(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyProvider, accountIDs []id.ID) error {
+func Accounts(ctx context.Context, q *store.Queries, accountIDs []id.ID) error {
 	// The heads are read first; postings booked afterwards are beyond their seq.
 	balances, err := q.GetBalances(ctx, accountIDs)
 	if err != nil {
 		return err
 	}
 	for _, b := range balances {
-		sum, err := chain.VerifyAccount(ctx, q, keys, b.AccountID, b.LastSeq, b.LastHash)
+		sum, err := chain.VerifyAccount(ctx, q, b.AccountID, b.LastSeq, b.LastHash)
 		if errors.Is(err, chain.ErrBroken) {
 			return fmt.Errorf("%w: %w", ErrViolation, err)
 		}
@@ -118,7 +117,7 @@ type Options struct {
 
 // Run is one pass of the monitor: the partitions of every database, then
 // Balanced and a random sample of accounts for every active tenant.
-func Run(ctx context.Context, router *tenant.Router, c clock.Clock, keys fieldcrypt.KeyProvider, o Options) error {
+func Run(ctx context.Context, router *tenant.Router, c clock.Clock, o Options) error {
 	now := c.Now()
 	var errs []error
 	for _, pool := range router.Pools() {
@@ -136,7 +135,7 @@ func Run(ctx context.Context, router *tenant.Router, c clock.Clock, keys fieldcr
 			if err != nil {
 				return err
 			}
-			return Accounts(ctx, q, keys, accountIDs)
+			return Accounts(ctx, q, accountIDs)
 		})
 	}))
 	return errors.Join(errs...)

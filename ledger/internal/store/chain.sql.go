@@ -148,7 +148,7 @@ func (q *Queries) ListChainPostings(ctx context.Context, arg ListChainPostingsPa
 }
 
 const listTransactionPII = `-- name: ListTransactionPII :many
-SELECT tenant_id, transaction_id, field, ciphertext, key_id FROM transaction_pii WHERE transaction_id = ANY($1::uuid[])
+SELECT tenant_id, transaction_id, field, value, salt FROM transaction_pii WHERE transaction_id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListTransactionPII(ctx context.Context, transactionIds []id.ID) ([]TransactionPii, error) {
@@ -164,8 +164,8 @@ func (q *Queries) ListTransactionPII(ctx context.Context, transactionIds []id.ID
 			&i.TenantID,
 			&i.TransactionID,
 			&i.Field,
-			&i.Ciphertext,
-			&i.KeyID,
+			&i.Value,
+			&i.Salt,
 		); err != nil {
 			return nil, err
 		}

@@ -395,6 +395,14 @@ message ListPostingsRequest {
 
 message ListPostingsResponse {
   repeated Posting postings = 1; // newest first
+  map<string, TransactionHeader> transactions = 2; // of the postings, by transaction id
+}
+
+message TransactionHeader {
+  string type_code = 1;
+  string reverses_transaction_id = 2; // set on a reversal
+  string hold_id = 3; // set on a capture
+  map<string, string> metadata = 4; // non-personal fields; personal ones are not returned
 }
 
 message ListHoldsRequest {

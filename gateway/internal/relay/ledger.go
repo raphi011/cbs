@@ -17,16 +17,13 @@ import (
 
 	"github.com/raphi011/cbs/api/events"
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
-	"github.com/raphi011/cbs/platform/fieldcrypt"
 	"github.com/raphi011/cbs/platform/id"
 )
 
 // ledger turns the rows one Ledger transaction left in the published tables
 // into the Ledger's events. The same rows give the same events, ids
 // included, so a transaction that is read twice is published as duplicates.
-type ledger struct {
-	keys fieldcrypt.KeyProvider
-}
+type ledger struct{}
 
 // rejected are the commands whose rejection is a transaction.rejected.
 var rejected = map[string]bool{
@@ -104,10 +101,7 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 			}
 			t.Metadata[field] = f.Value
 		}
-		personal, err := l.personal(ctx, pii)
-		if err != nil {
-			return nil, err
-		}
+		personal := personal(pii)
 		for _, account := range accounts {
 			envelope := func(eventType string, payload func(*eventsv1.Event)) *eventsv1.Event {
 				e := origin(transaction, at, eventType, t.TransactionId, account)
@@ -175,31 +169,13 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 	return out, nil
 }
 
-// personal decrypts the personal fields of the transaction, in the form the
-// Ledger seals them and with its keys. A field that does not open is an
-// error, which ends the relay at this transaction.
-func (l ledger) personal(ctx context.Context, pii []map[string]string) (map[string]string, error) {
+// personal returns the personal fields of the transaction by name.
+func personal(pii []map[string]string) map[string]string {
 	fields := map[string]string{}
 	for _, p := range pii {
-		tenantID, err := id.Parse(p["tenant_id"])
-		if err != nil {
-			return nil, err
-		}
-		transactionID, err := id.Parse(p["transaction_id"])
-		if err != nil {
-			return nil, err
-		}
-		ciphertext, err := bytea(p["ciphertext"])
-		if err != nil {
-			return nil, err
-		}
-		_, value, err := fieldcrypt.OpenField(ctx, l.keys, p["key_id"], ciphertext, tenantID, transactionID, p["field"])
-		if err != nil {
-			return nil, fmt.Errorf("personal field %s of transaction %s: %w", p["field"], transactionID, err)
-		}
-		fields[p["field"]] = value
+		fields[p["field"]] = p["value"]
 	}
-	return fields, nil
+	return fields
 }
 
 func holdEvent(h map[string]string, balances map[string]*eventsv1.Balance) (*eventsv1.Event, error) {

@@ -10,10 +10,12 @@ Migration loads accounts through the normal command API with opening-balance tra
 | Balances | One opening transaction per account against a migration clearing account per asset and entity. That account must read zero when the cohort is done; the GL balances move in the same step |
 | In-flight state | Open holds, pending payments, seizure orders, blocks, mandates and standing sweeps are recreated by command. Card authorisations in flight are the hard case and are cut over with the processor |
 | Interest and fee state | Accrued-not-capitalised interest, period-to-date averages, fee counters, arrears days and loan schedules are loaded as opening state on the feature blocks, with the legacy figure stored for comparison |
-| History | Not replayed as postings. Legacy transactions load into the archive tier as read-only history behind the same query API, flagged as migrated. Statements already issued are kept as documents |
+| History | Not replayed as postings. Legacy transactions load into the archive tier as read-only history behind the same query API, flagged as migrated; the transaction feed loads it from there like any other history. Statements already issued are kept as documents |
 | Dormancy and retention clocks | Original dates are carried; a migration must not reset them |
 
 : What a migration carries over {#tbl-migration .stack}
+
+A migrated account has no value-dated history before its opening transaction, so the oldest value date it accepts is the migration date. A correction that concerns an earlier day is computed by hand from the legacy records and posted as an adjustment.
 
 Each migrated account emits `account.migrated_in` with the legacy reference. Consumers treat it as an opening, not as customer activity.
 
