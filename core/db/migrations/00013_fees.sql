@@ -1,19 +1,16 @@
 -- +goose Up
 
 -- The terms of the current account's monthly fee, and the calendar whose
--- business dates say when a month has ended. A version from before has no
--- fee; the owner gives it its tenant's calendar, which the forced policies
--- would hide.
+-- business dates say when a month has ended. The new foreign key is checked
+-- by a query as the owner, which the forced policies refuse without a tenant.
 ALTER TABLE product_versions NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE calendars NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE product_versions
-    ADD COLUMN calendar_id            uuid,
+    ADD COLUMN calendar_id            uuid NOT NULL,
     ADD COLUMN monthly_fee            numeric NOT NULL DEFAULT 0 CHECK (monthly_fee >= 0), -- in the asset's smallest unit
     ADD COLUMN fee_insufficient_funds text NOT NULL DEFAULT 'overdraw'
         CHECK (fee_insufficient_funds IN ('overdraw', 'partial', 'defer', 'waive')),
     ADD FOREIGN KEY (tenant_id, calendar_id) REFERENCES calendars;
-UPDATE product_versions v
-SET calendar_id = (SELECT c.calendar_id FROM calendars c WHERE c.tenant_id = v.tenant_id ORDER BY c.calendar_id LIMIT 1);
 ALTER TABLE calendars FORCE ROW LEVEL SECURITY;
 ALTER TABLE product_versions FORCE ROW LEVEL SECURITY;
 

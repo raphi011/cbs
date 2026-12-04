@@ -444,16 +444,7 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 			p.rejection = rejection
 			return p, err
 		}
-		iban := cmd.GetReservedIban()
-		if iban == "" { // an approval from before the registry
-			iban, err = identifiers.Issue(ctx, tx, s.change(tenantID, from), product.EntityID, nil, identifiers.Reserved)
-			if errors.Is(err, identifiers.ErrNoNumber) {
-				p.rejection = "number_range_unavailable"
-				return p, nil
-			} else if err != nil {
-				return p, err
-			}
-		}
+		iban := cmd.GetReservedIban() // request reserved it
 		accountID := id.New(s.clock)
 		if err := accounts.Begin(ctx, tx, tenantID, accountID, product.ProductID, product.Version, actor, key, s.clock.Now()); err != nil {
 			return p, err

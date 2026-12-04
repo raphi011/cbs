@@ -25,8 +25,8 @@ SELECT EXISTS (SELECT 1 FROM entities WHERE country = $1 AND bank_code = $2)
 `
 
 type BankCodeTakenParams struct {
-	Country  *string
-	BankCode *string
+	Country  string
+	BankCode string
 }
 
 func (q *Queries) BankCodeTaken(ctx context.Context, arg BankCodeTakenParams) (bool, error) {
@@ -44,11 +44,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, 'creating') ON CONFLICT DO NOTHING
 type BeginParams struct {
 	TenantID           id.ID
 	Code               string
-	Name               *string
-	Country            *string
-	FunctionalCurrency *string
-	BankCode           *string
-	AccountDigits      *int32
+	Name               string
+	Country            string
+	FunctionalCurrency string
+	BankCode           string
+	AccountDigits      int32
 }
 
 func (q *Queries) Begin(ctx context.Context, arg BeginParams) (int64, error) {
@@ -74,11 +74,11 @@ SELECT code, entity_id, name, country, functional_currency, bank_code, account_d
 type ByCodeRow struct {
 	Code               string
 	EntityID           *id.ID
-	Name               *string
-	Country            *string
-	FunctionalCurrency *string
-	BankCode           *string
-	AccountDigits      *int32
+	Name               string
+	Country            string
+	FunctionalCurrency string
+	BankCode           string
+	AccountDigits      int32
 	Status             string
 }
 
@@ -107,11 +107,11 @@ type CreateParams struct {
 	TenantID           id.ID
 	Code               string
 	EntityID           *id.ID
-	Name               *string
-	Country            *string
-	FunctionalCurrency *string
-	BankCode           *string
-	AccountDigits      *int32
+	Name               string
+	Country            string
+	FunctionalCurrency string
+	BankCode           string
+	AccountDigits      int32
 }
 
 func (q *Queries) Create(ctx context.Context, arg CreateParams) error {
@@ -149,11 +149,11 @@ SELECT code, entity_id, name, country, functional_currency, bank_code, account_d
 type ListRow struct {
 	Code               string
 	EntityID           *id.ID
-	Name               *string
-	Country            *string
-	FunctionalCurrency *string
-	BankCode           *string
-	AccountDigits      *int32
+	Name               string
+	Country            string
+	FunctionalCurrency string
+	BankCode           string
+	AccountDigits      int32
 	Status             string
 }
 

@@ -1,8 +1,11 @@
 -- The shared calendar lock of the given assets' calendars, held against
--- CloseDay. See dayclose.sql for why it is an advisory lock.
+-- CloseDay. See dayclose.sql for why it is an advisory lock. In the order of
+-- the calendar ids: two postings over the same two calendars that took them
+-- in opposite orders would each wait behind a close of the other's.
 -- name: LockCalendarsOfAssets :exec
 SELECT pg_advisory_xact_lock_shared(hashtextextended(c.tenant_id::text || ':calendar:' || c.calendar_id::text, 0))
-FROM (SELECT DISTINCT tenant_id, calendar_id FROM assets WHERE asset_id = ANY(sqlc.arg(asset_ids)::uuid[])) c;
+FROM (SELECT DISTINCT tenant_id, calendar_id FROM assets WHERE asset_id = ANY(sqlc.arg(asset_ids)::uuid[])
+      ORDER BY calendar_id) c;
 
 -- Read only after LockCalendarsOfAssets, in a statement of its own: the
 -- snapshot of the locking statement is older than a close it waited for.

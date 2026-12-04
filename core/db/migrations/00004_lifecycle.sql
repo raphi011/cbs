@@ -8,14 +8,6 @@ ALTER TABLE accounts
     ADD COLUMN block_credits boolean NOT NULL DEFAULT false,
     ADD COLUMN credit_limit  numeric(38,0) NOT NULL DEFAULT 0 CHECK (credit_limit >= 0);
 
--- What the intent's Ledger request belongs to: the command type, or for
--- Approve the type of the approved command. The owner fills the old rows,
--- which the forced policy would hide from it.
-ALTER TABLE intents ADD COLUMN executes text;
-ALTER TABLE intents NO FORCE ROW LEVEL SECURITY;
-UPDATE intents SET executes = command_type;
-ALTER TABLE intents FORCE ROW LEVEL SECURITY;
-ALTER TABLE intents ALTER COLUMN executes SET NOT NULL;
 CREATE INDEX intents_account_pending ON intents (tenant_id, account_id) WHERE status = 'pending';
 
 -- A party is the customer master's id and the status its identity check

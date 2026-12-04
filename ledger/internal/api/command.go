@@ -392,10 +392,12 @@ func (s *service) PostTransaction(ctx context.Context, req *connect.Request[ledg
 		return nil, err
 	}
 	hashMetadata(hash, m.GetMetadata())
-	// Hashed only when set, so that a request without it hashes as before.
+	// Unspecified is reject, and hashes as it.
+	overdraw := "reject"
 	if in.Force = m.GetOverdraw() == ledgerv1.Overdraw_OVERDRAW_FORCE; in.Force {
-		hash.Str("OVERDRAW_FORCE")
+		overdraw = "force"
 	}
+	hash.Str(overdraw)
 
 	resp := &ledgerv1.PostTransactionResponse{}
 	err = s.run(ctx, req.Header(), m.GetMeta(), "PostTransaction", hash, resp,

@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	// Main is the code of the entity a tenant starts with, and of the one
-	// entity of a tenant from before the registry.
+	// Main is the code of the entity a tenant starts with.
 	Main = "MAIN"
 	// Creating: the Ledger does not have it yet, or its internal accounts
 	// are not all open.
@@ -25,8 +24,7 @@ const (
 
 var ErrNotFound = errors.New("entities: not found")
 
-// Entity has no id until the Ledger answered. One from before the
-// registry has no name and no functional currency.
+// Entity has no id until the Ledger answered.
 type Entity = store.ListRow
 
 // New is an entity as its command describes it.
@@ -53,7 +51,7 @@ func Create(ctx context.Context, db store.DBTX, e Created) error { return store.
 // BankCodeTaken reports whether an entity of the tenant has the bank code
 // in the country: a second one would issue the same IBANs.
 func BankCodeTaken(ctx context.Context, db store.DBTX, country, bankCode string) (bool, error) {
-	return store.New(db).BankCodeTaken(ctx, store.BankCodeTakenParams{Country: &country, BankCode: &bankCode})
+	return store.New(db).BankCodeTaken(ctx, store.BankCodeTakenParams{Country: country, BankCode: bankCode})
 }
 
 func ByCode(ctx context.Context, db store.DBTX, code string) (Entity, error) {

@@ -186,14 +186,13 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		if err := calendar.Create(ctx, tx, b.TenantID, calendarID, b.CutOff, b.Zone, today); err != nil {
 			return err
 		}
-		terms.CalendarID = &calendarID
+		terms.CalendarID = calendarID
 		if err := assets.Create(ctx, tx, b.TenantID, "EUR", assetID); err != nil {
 			return err
 		}
-		name, country, currency, bankCode, digits := entities.Main, ibanCountry, "EUR", ibanBankCode, int32(ibanAccountDigits)
 		err := entities.Create(ctx, tx, entities.Created{
-			TenantID: b.TenantID, Code: entities.Main, EntityID: &entityID, Name: &name, Country: &country,
-			FunctionalCurrency: &currency, BankCode: &bankCode, AccountDigits: &digits,
+			TenantID: b.TenantID, Code: entities.Main, EntityID: &entityID, Name: entities.Main, Country: ibanCountry,
+			FunctionalCurrency: "EUR", BankCode: ibanBankCode, AccountDigits: ibanAccountDigits,
 		})
 		if err != nil {
 			return err

@@ -303,6 +303,21 @@ func TestVerifyChain(t *testing.T) {
 			t.Fatalf("%s repaired: VerifyChain says %v", name, got)
 		}
 	}
+
+	// A value that is gone looks like a redacted one, and only a personal
+	// field is ever redacted.
+	var metadata []byte
+	f.inTx(t, f.tenantID, func(tx pgx.Tx) {
+		metadata = query[store.Transaction](t, tx, "SELECT * FROM transactions WHERE transaction_id = $1", first)[0].Metadata
+	})
+	f.asOwner("UPDATE transactions SET metadata = metadata - 'purpose' WHERE transaction_id = $1", first)
+	if got := verify(a); got.Valid || got.Failure == "" {
+		t.Errorf("non-personal metadata value removed: VerifyChain says %v", got)
+	}
+	f.asOwner("UPDATE transactions SET metadata = $2 WHERE transaction_id = $1", first, metadata)
+	if got := verify(a); !got.Valid {
+		t.Fatalf("metadata value restored: VerifyChain says %v", got)
+	}
 	f.wantCounts(4, 8)
 }
 

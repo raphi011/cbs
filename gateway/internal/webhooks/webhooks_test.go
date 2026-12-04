@@ -311,7 +311,7 @@ func TestParking(t *testing.T) {
 	}
 
 	// A replay of a stream that still fails: three attempts anew, parked again.
-	if err := e.queue.Replay(context.Background(), e.tenant, endpoint, "a"); err != nil {
+	if err := e.queue.Replay(context.Background(), e.clock, e.tenant, endpoint, "a"); err != nil {
 		t.Fatal(err)
 	}
 	want = append(want, a2.EventId, a2.EventId, a2.EventId)
@@ -325,7 +325,7 @@ func TestParking(t *testing.T) {
 	e.mu.Lock()
 	delete(e.fail, a2.EventId)
 	e.mu.Unlock()
-	if err := e.queue.Replay(context.Background(), e.tenant, endpoint, "a"); err != nil {
+	if err := e.queue.Replay(context.Background(), e.clock, e.tenant, endpoint, "a"); err != nil {
 		t.Fatal(err)
 	}
 	e.eventually("the replayed stream", func() bool { return slices.Contains(e.received("/hook"), a4.EventId) })
@@ -338,7 +338,7 @@ func TestParking(t *testing.T) {
 	if got := onA("/other"); len(got) != 4 {
 		t.Errorf("the endpoint that was not replayed got %v", got)
 	}
-	if err := e.queue.Replay(context.Background(), e.tenant, endpoint, "no such key"); !errors.Is(err, ErrNotFound) {
+	if err := e.queue.Replay(context.Background(), e.clock, e.tenant, endpoint, "no such key"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("replay of a stream with nothing owed: %v, want ErrNotFound", err)
 	}
 

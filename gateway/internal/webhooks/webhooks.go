@@ -197,7 +197,7 @@ func (q *Queue) Parked(ctx context.Context, tenantID id.ID) (parked []Parked, er
 // attempts anew, and the events behind it follow in order. It also starts a
 // stream whose job was lost. On a stream that is under way it changes
 // nothing.
-func (q *Queue) Replay(ctx context.Context, tenantID, endpointID id.ID, streamKey string) error {
+func (q *Queue) Replay(ctx context.Context, c clock.Clock, tenantID, endpointID id.ID, streamKey string) error {
 	return q.router.InTx(tenant.With(ctx, tenantID), func(tx pgx.Tx) error {
 		s := store.New(tx)
 		if err := s.LockStream(ctx, store.LockStreamParams{TenantID: tenantID, EndpointID: endpointID, StreamKey: streamKey}); err != nil {
@@ -209,7 +209,7 @@ func (q *Queue) Replay(ctx context.Context, tenantID, endpointID id.ID, streamKe
 		}
 		replay := ""
 		if unparked > 0 {
-			replay = id.New(clock.System{}).String()
+			replay = id.New(c).String()
 		}
 		started, err := q.startHead(ctx, tx, tenantID, endpointID, streamKey, nil, replay)
 		if err == nil && !started {
@@ -427,7 +427,7 @@ func (s *service) work(ctx context.Context, job *river.Job[deliver]) error {
 	}
 
 	sendErr := s.sender.send(ctx, url, a.EventID, d.Event)
-	outcome, wait := "delivered", time.Duration(0)
+	outcome, wait, dropped := "delivered", time.Duration(0), false
 	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockStream(ctx, store.LockStreamParams{TenantID: a.TenantID, EndpointID: a.EndpointID, StreamKey: d.StreamKey}); err != nil {
@@ -445,7 +445,10 @@ func (s *service) work(ctx context.Context, job *river.Job[deliver]) error {
 			Error: truncate(sendErr.Error(), 500), MaxAttempts: int32(len(s.cfg.Schedule) + 1),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // dropped with its endpoint meanwhile
+			// Dropped with its endpoint meanwhile: the attempt failed, and
+			// there is no other.
+			outcome, dropped = "failed", true
+			return nil
 		}
 		if err != nil {
 			return err
@@ -463,7 +466,9 @@ func (s *service) work(ctx context.Context, job *river.Job[deliver]) error {
 	case "parked":
 		slog.ErrorContext(ctx, "webhooks: parked a stream", "tenant_id", a.TenantID, "endpoint_id", a.EndpointID, "stream_key", d.StreamKey, "event_id", a.EventID, "error", sendErr)
 	case "failed":
-		return river.JobSnooze(wait)
+		if !dropped {
+			return river.JobSnooze(wait)
+		}
 	}
 	return nil
 }

@@ -42,7 +42,9 @@ func OpenField(ctx context.Context, keys fieldcrypt.KeyProvider, row store.Trans
 // stored value against its field hash, the metadata hash over the field
 // hashes, and the header over the row's columns. pii are the personal
 // fields that have not been redacted; a redacted one leaves only its hash.
-func headerOf(ctx context.Context, keys fieldcrypt.KeyProvider, t store.Transaction, pii []store.TransactionPii) (Hash, error) {
+// Only a personal field may be without a value in the row: personal says
+// whether a field is one.
+func headerOf(ctx context.Context, keys fieldcrypt.KeyProvider, t store.Transaction, pii []store.TransactionPii, personal func(field string) (bool, error)) (Hash, error) {
 	var stored map[string]StoredField
 	var hexHashes map[string]string
 	if json.Unmarshal(t.Metadata, &stored) != nil || json.Unmarshal(t.MetadataFieldHashes, &hexHashes) != nil {
@@ -69,6 +71,16 @@ func headerOf(ctx context.Context, keys fieldcrypt.KeyProvider, t store.Transact
 		}
 		if err := check(field, salt, f.Value); err != nil {
 			return Hash{}, err
+		}
+	}
+	for field := range hashes {
+		if _, ok := stored[field]; ok {
+			continue
+		}
+		if is, err := personal(field); err != nil {
+			return Hash{}, err
+		} else if !is {
+			return Hash{}, broken("transaction %s: the value of %s is gone, and it is not a personal field", t.TransactionID, field)
 		}
 	}
 	for _, row := range pii {
@@ -118,6 +130,20 @@ func VerifyAccount(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyPro
 	var balance money.Amount
 	var prev Hash
 	seq := int64(0)
+	// The classification of a field never changes, so it is read once.
+	classified := map[string]bool{}
+	personal := func(field string) (bool, error) {
+		if is, ok := classified[field]; ok {
+			return is, nil
+		}
+		rows, err := q.GetMetadataFields(ctx, []string{field})
+		if err != nil {
+			return false, err
+		}
+		// A field the registry does not have is not a personal one.
+		classified[field] = len(rows) == 1 && rows[0].Classification != "non_personal"
+		return classified[field], nil
+	}
 	for seq < lastSeq {
 		rows, err := q.ListChainPostings(ctx, store.ListChainPostingsParams{AccountID: accountID, AfterSeq: seq, ToSeq: lastSeq, Limit: verifyPage})
 		if err != nil {
@@ -147,7 +173,7 @@ func VerifyAccount(ctx context.Context, q *store.Queries, keys fieldcrypt.KeyPro
 			}
 			header, ok := headers[p.TransactionID]
 			if !ok {
-				if header, err = headerOf(ctx, keys, r.Transaction, pii[p.TransactionID]); err != nil {
+				if header, err = headerOf(ctx, keys, r.Transaction, pii[p.TransactionID], personal); err != nil {
 					return balance, err
 				}
 				headers[p.TransactionID] = header

@@ -678,7 +678,7 @@ message SetCalendarDayResponse {
 message Entity {
   string code = 1;
   string entity_id = 2; // the Ledger's; empty until it answered
-  string name = 3; // empty, like the functional currency, for an entity from before the registry
+  string name = 3;
   string country = 4; // ISO 3166-1 alpha-2
   string functional_currency = 5; // an asset code: the currency of the entity's GL feed
   string status = 6; // creating, active

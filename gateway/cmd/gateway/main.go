@@ -297,7 +297,7 @@ func runAdmin(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return queue.Replay(ctx, tenantID, endpointID, flags.Arg(2))
+		return queue.Replay(ctx, clock.System{}, tenantID, endpointID, flags.Arg(2))
 	}
 	return nil
 }

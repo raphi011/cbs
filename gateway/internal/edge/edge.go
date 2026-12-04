@@ -264,7 +264,7 @@ func (s *Service) Replay(ctx context.Context, req *connect.Request[gatewayv1.Rep
 	if err != nil {
 		return nil, err
 	}
-	if err := s.queue.Replay(ctx, from(ctx).TenantID, endpointID, req.Msg.StreamKey); err != nil {
+	if err := s.queue.Replay(ctx, s.clock, from(ctx).TenantID, endpointID, req.Msg.StreamKey); err != nil {
 		return nil, answer(ctx, err)
 	}
 	return connect.NewResponse(&gatewayv1.ReplayResponse{}), nil

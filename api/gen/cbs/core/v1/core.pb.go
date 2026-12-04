@@ -5006,8 +5006,8 @@ func (x *SetCalendarDayResponse) GetRejectionReason() string {
 type Entity struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Code               string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
-	EntityId           string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`                               // the Ledger's; empty until it answered
-	Name               string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`                                                       // empty, like the functional currency, for an entity from before the registry
+	EntityId           string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"` // the Ledger's; empty until it answered
+	Name               string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	Country            string                 `protobuf:"bytes,4,opt,name=country,proto3" json:"country,omitempty"`                                                 // ISO 3166-1 alpha-2
 	FunctionalCurrency string                 `protobuf:"bytes,5,opt,name=functional_currency,json=functionalCurrency,proto3" json:"functional_currency,omitempty"` // an asset code: the currency of the entity's GL feed
 	Status             string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`                                                   // creating, active

@@ -14,6 +14,7 @@ type Intent struct {
 	IntentID       id.ID
 	IdempotencyKey string
 	CommandType    string
+	Executes       string
 	RequestHash    []byte
 	AccountID      *id.ID
 	LedgerRequest  []byte
@@ -23,7 +24,6 @@ type Intent struct {
 	Traceparent    *string
 	CreatedAt      pgtype.Timestamptz
 	CompletedAt    pgtype.Timestamptz
-	Executes       string
 	Attempts       int32
 	LastError      *string
 }

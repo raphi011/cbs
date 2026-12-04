@@ -50,10 +50,10 @@ func (s *Service) nextFee(ctx context.Context, tx pgx.Tx, tenantID id.ID, a acco
 		return step, false, nil
 	}
 	terms, err := products.TermsOf(ctx, tx, a.ProductID, a.ProductVersion)
-	if err != nil || terms.CalendarID == nil || terms.MonthlyFee.IsZero() {
+	if err != nil || terms.MonthlyFee.IsZero() {
 		return step, false, err
 	}
-	c, err := calendar.Get(ctx, tx, *terms.CalendarID)
+	c, err := calendar.Get(ctx, tx, terms.CalendarID)
 	if err != nil {
 		return step, false, err
 	}

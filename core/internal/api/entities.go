@@ -40,10 +40,9 @@ func entity(ctx context.Context, tx pgx.Tx, code string) (e entities.Entity, rej
 	return e, "", err
 }
 
-// productOf finds the product an opening names. An approval from before
-// the registry names no entity: the tenant had one.
+// productOf finds the product an opening names.
 func productOf(ctx context.Context, tx pgx.Tx, open *corev1.OpenAccountRequest) (p products.Version, rejection string, err error) {
-	e, rejection, err := entity(ctx, tx, cmp.Or(open.GetEntityCode(), entities.Main))
+	e, rejection, err := entity(ctx, tx, open.GetEntityCode())
 	if err != nil || rejection != "" {
 		return p, rejection, err
 	}
@@ -100,10 +99,9 @@ func checkEntity(ctx context.Context, tx pgx.Tx, c *corev1.CreateEntityRequest) 
 // beginEntity takes the code and the bank code of an approved entity and
 // asks the Ledger for it.
 func beginEntity(ctx context.Context, tx pgx.Tx, tenantID id.ID, c *corev1.CreateEntityRequest, ledgerMeta *ledgerv1.CommandMeta) (p prepared, err error) {
-	digits := c.GetAccountDigits()
 	free, err := entities.Begin(ctx, tx, entities.New{
-		TenantID: tenantID, Code: c.GetCode(), Name: optional(c.GetName()), Country: optional(c.GetCountry()),
-		FunctionalCurrency: optional(c.GetFunctionalCurrency()), BankCode: optional(c.GetBankCode()), AccountDigits: &digits,
+		TenantID: tenantID, Code: c.GetCode(), Name: c.GetName(), Country: c.GetCountry(),
+		FunctionalCurrency: c.GetFunctionalCurrency(), BankCode: c.GetBankCode(), AccountDigits: c.GetAccountDigits(),
 	})
 	if err != nil {
 		return p, err
@@ -130,13 +128,13 @@ func applyCreateEntity(ctx context.Context, _ *Service, tx pgx.Tx, in intents.In
 		return nil, "", fmt.Errorf("intent %s: %w", in.IntentID, err)
 	}
 	e, err := entities.ByCode(ctx, tx, sent.GetCode())
-	if err != nil || e.Country == nil || e.BankCode == nil || e.AccountDigits == nil {
-		return nil, "", fmt.Errorf("intent %s: entity %s has no number range to start: %w", in.IntentID, sent.GetCode(), err)
+	if err != nil {
+		return nil, "", fmt.Errorf("intent %s: entity %s: %w", in.IntentID, sent.GetCode(), err)
 	}
 	if err := entities.SetID(ctx, tx, sent.GetCode(), entityID); err != nil {
 		return nil, "", err
 	}
-	err = identifiers.CreateRange(ctx, tx, in.TenantID, entityID, *e.Country, *e.BankCode, *e.AccountDigits)
+	err = identifiers.CreateRange(ctx, tx, in.TenantID, entityID, e.Country, e.BankCode, e.AccountDigits)
 	return &corev1.ApproveResponse{}, "", err
 }
 
@@ -256,9 +254,8 @@ func (s *Service) ListEntities(ctx context.Context, _ *connect.Request[corev1.Li
 		list, err := entities.List(ctx, tx)
 		for _, e := range list {
 			item := &corev1.Entity{
-				Code: e.Code, Name: *cmp.Or(e.Name, new(string)), Country: *cmp.Or(e.Country, new(string)),
-				FunctionalCurrency: *cmp.Or(e.FunctionalCurrency, new(string)), Status: e.Status,
-				BankCode: *cmp.Or(e.BankCode, new(string)), AccountDigits: *cmp.Or(e.AccountDigits, new(int32)),
+				Code: e.Code, Name: e.Name, Country: e.Country, FunctionalCurrency: e.FunctionalCurrency, Status: e.Status,
+				BankCode: e.BankCode, AccountDigits: e.AccountDigits,
 			}
 			if e.EntityID != nil {
 				item.EntityId = e.EntityID.String()

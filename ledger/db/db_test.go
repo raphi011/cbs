@@ -47,7 +47,7 @@ func isNoTenant(err error) bool {
 	return sqlState(err) == "42704" || sqlState(err) == "22P02"
 }
 
-var appendOnly = []string{"day_closes", "commands", "transactions", "postings", "transaction_pii", "hold_events", "chain_roots"}
+var appendOnly = []string{"entities", "metadata_fields", "day_closes", "commands", "transactions", "postings", "transaction_pii", "hold_events", "chain_roots"}
 
 // sample inserts one row into every tenant table, parents first. $1 is the tenant.
 var sample = []struct{ table, insert string }{
@@ -170,7 +170,7 @@ func TestGrants(t *testing.T) {
 		}
 	}
 	grant("ledger_app", "SELECT", "tenants")
-	grant("ledger_app", "INSERT,SELECT,UPDATE", "calendars", "assets", "entities", "metadata_fields", "accounts", "balances")
+	grant("ledger_app", "INSERT,SELECT,UPDATE", "calendars", "assets", "accounts", "balances")
 	grant("ledger_app", "DELETE,INSERT,SELECT,UPDATE", "open_holds")
 	grant("ledger_app", "INSERT,SELECT", appendOnly...)
 	grant("ledger_redaction", "DELETE", "transaction_pii")

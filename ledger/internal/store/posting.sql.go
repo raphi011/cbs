@@ -245,11 +245,14 @@ func (q *Queries) LockBalances(ctx context.Context, accountIds []id.ID) ([]Balan
 
 const lockCalendarsOfAssets = `-- name: LockCalendarsOfAssets :exec
 SELECT pg_advisory_xact_lock_shared(hashtextextended(c.tenant_id::text || ':calendar:' || c.calendar_id::text, 0))
-FROM (SELECT DISTINCT tenant_id, calendar_id FROM assets WHERE asset_id = ANY($1::uuid[])) c
+FROM (SELECT DISTINCT tenant_id, calendar_id FROM assets WHERE asset_id = ANY($1::uuid[])
+      ORDER BY calendar_id) c
 `
 
 // The shared calendar lock of the given assets' calendars, held against
-// CloseDay. See dayclose.sql for why it is an advisory lock.
+// CloseDay. See dayclose.sql for why it is an advisory lock. In the order of
+// the calendar ids: two postings over the same two calendars that took them
+// in opposite orders would each wait behind a close of the other's.
 func (q *Queries) LockCalendarsOfAssets(ctx context.Context, assetIds []id.ID) error {
 	_, err := q.db.Exec(ctx, lockCalendarsOfAssets, assetIds)
 	return err

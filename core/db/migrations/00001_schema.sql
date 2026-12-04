@@ -8,13 +8,15 @@ CREATE TABLE tenants (
     status    text NOT NULL CHECK (status IN ('active', 'suspended'))
 );
 
+-- A product belongs to one legal entity, and so do its versions.
 CREATE TABLE products (
     tenant_id  uuid NOT NULL,
     product_id uuid NOT NULL,
+    entity_id  uuid NOT NULL, -- the Ledger's
     code       text NOT NULL,
     kind       text NOT NULL CHECK (kind IN ('current_account')),
     PRIMARY KEY (tenant_id, product_id),
-    UNIQUE (tenant_id, code)
+    UNIQUE (tenant_id, entity_id, code)
 );
 
 -- A version is written once. An account pins the version it was opened with.
@@ -22,8 +24,7 @@ CREATE TABLE product_versions (
     tenant_id  uuid NOT NULL,
     product_id uuid NOT NULL,
     version    integer NOT NULL CHECK (version > 0),
-    asset_id   uuid NOT NULL, -- Ledger ids
-    entity_id  uuid NOT NULL,
+    asset_id   uuid NOT NULL, -- the Ledger's
     created_at timestamptz NOT NULL,
     PRIMARY KEY (tenant_id, product_id, version),
     FOREIGN KEY (tenant_id, product_id) REFERENCES products
@@ -95,6 +96,7 @@ CREATE TABLE intents (
     intent_id       uuid NOT NULL,
     idempotency_key text NOT NULL, -- of Core's command
     command_type    text NOT NULL,
+    executes        text NOT NULL, -- the command type, or for Approve the type of the approved command
     request_hash    bytea NOT NULL,
     account_id      uuid, -- the account the command is on or creates
     ledger_request  bytea NOT NULL, -- the serialised Ledger request

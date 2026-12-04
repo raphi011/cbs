@@ -26,13 +26,15 @@ $$;
 GRANT SELECT ON tenants TO ledger_app;
 
 -- Mutable tables.
-GRANT SELECT, INSERT, UPDATE ON calendars, assets, entities, metadata_fields, accounts, balances TO ledger_app;
+GRANT SELECT, INSERT, UPDATE ON calendars, assets, accounts, balances TO ledger_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON open_holds TO ledger_app;
 
 -- Append-only tables: no UPDATE, DELETE or TRUNCATE. Partitions get no grant
--- of their own, so all access goes through the parent and its policy.
-GRANT SELECT, INSERT ON day_closes, commands, transactions, postings, transaction_pii, hold_events, chain_roots
-    TO ledger_app;
+-- of their own, so all access goes through the parent and its policy. Two
+-- registry tables are among them: an entity never changes, and the chain's
+-- verification relies on the classification of a metadata field.
+GRANT SELECT, INSERT ON entities, metadata_fields, day_closes, commands, transactions, postings, transaction_pii,
+    hold_events, chain_roots TO ledger_app;
 
 -- ledger_redaction deletes personal data and nothing else. The column grant
 -- lets it name the row to delete without reading the ciphertext.

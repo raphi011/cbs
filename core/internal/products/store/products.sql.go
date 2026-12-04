@@ -59,7 +59,7 @@ type InsertVersionParams struct {
 	Version              int32
 	AssetID              id.ID
 	CreatedAt            pgtype.Timestamptz
-	CalendarID           *id.ID
+	CalendarID           id.ID
 	MonthlyFee           money.Amount
 	FeeInsufficientFunds string
 }
@@ -125,7 +125,7 @@ type TermsParams struct {
 }
 
 type TermsRow struct {
-	CalendarID           *id.ID
+	CalendarID           id.ID
 	MonthlyFee           money.Amount
 	FeeInsufficientFunds string
 }

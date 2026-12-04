@@ -37,7 +37,7 @@ func Code(ctx context.Context, db store.DBTX, productID id.ID) (string, error) {
 
 // Terms are what a version says about the monthly fee: the amount, what
 // happens when the account cannot pay it, and the calendar whose business
-// dates end a month. A version from before fees has no calendar and no fee.
+// dates end a month.
 type Terms = store.TermsRow
 
 func TermsOf(ctx context.Context, db store.DBTX, productID id.ID, version int32) (Terms, error) {
