@@ -5,6 +5,21 @@
 // event of it, so a relay that stops at any point publishes again from the
 // first transaction the broker did not confirm. Every event is published at
 // least once, and the events of one message key in the order of the log.
+//
+// The slot is the relay's only state: it has no database of its own. It
+// creates a missing slot at its start, and what was committed before that
+// is never published. One relay reads a pair of databases: Postgres refuses
+// a second one on the same slot.
+//
+// The lag (gateway.relay.lag, seconds per source) is the time since a
+// moment up to which every committed transaction is on the broker: the
+// commit time of the last published transaction, or the time of a mark. At
+// every status interval the relay writes a logical message into the
+// database's log from a second connection; once its position is past that
+// mark, everything committed before it is published. The marks also move
+// the slot while only other databases of the server write. The lag has no
+// value while the relay is down and after a start until it has published or
+// caught up, so an alert has to fire on a missing value as on a high one.
 package relay
 
 import (

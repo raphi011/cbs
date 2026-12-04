@@ -2,6 +2,13 @@
 // account by: an IBAN from the entity's number range, or a number from a
 // system before this one. A type and value point to one account, and the
 // history says which one at any time. A value is given out once.
+//
+// An identifier follows its account. The IBAN of an opening is reserved,
+// without an account, when the maker asks, so the answer and the checker
+// have it; the approval points it to the account. It is active when the
+// account is, and retired when the account is closed or the opening does
+// not happen. One given to a pending account is reserved, to an active or
+// closing one active. A retired identifier still names its last account.
 package identifiers
 
 import (

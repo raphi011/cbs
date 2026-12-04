@@ -118,6 +118,9 @@ func legs(ctx context.Context, tx pgx.Tx, typeCode string, assetID, entityID id.
 			return nil, "type_code_needs_account", nil
 		case leg.Customer:
 			hasCustomer, p.AccountId = true, customer.String()
+		// Only a suspense command posts to a suspense account, and then one
+		// leg of the direction it expects: the balance of the account stays
+		// the sum of its open and clearing items, which SuspenseControl checks.
 		case !strings.HasPrefix(leg.Code, suspense.AccountCode("")):
 		case on == nil:
 			return nil, "type_code_reserved", nil

@@ -17,7 +17,7 @@ The second rule is about this repository's own history. The system's design stil
 - `docs/implementation-plan.md`: the decisions, the rules for the repository and the databases, and the work still to build, step by step.
 - `docs/status.md`: what is built and what is next at the top; below that the reference lists. Read "Built" and "Next" before starting work. Search the rest by id or keyword when you touch the area: decisions (`C`, `D`, `S`, `R`) say why the code is as it is, known gaps (`G`, `S`) say what is missing or untested, tool facts are behaviours of Postgres, sqlc, River, Dex and the other tools that were checked by hand. The plan has ids of its own (`T`, `D`, `E`, `Q`, `L`); its `D` ids are the book's decisions, not those of `status.md`.
 
-Finishing a chunk includes updating both files in the same change: tick it in `status.md`, add its decisions and gaps, rewrite "Next", and delete from the plan what is now built. Delete an entry that stops being true instead of marking it closed, and never renumber: code comments cite the ids.
+Finishing a chunk includes updating both files in the same change: tick it in `status.md`, add its gaps and those decisions whose reason the code does not show (what the code does is not a decision to list), rewrite "Next", and delete from the plan what is now built. Delete an entry that stops being true instead of marking it closed, and never renumber: the two files and some code comments cite the ids.
 
 ## Layout
 

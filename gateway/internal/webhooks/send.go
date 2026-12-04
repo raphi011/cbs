@@ -31,7 +31,8 @@ import (
 // "<Webhook-Id>.<Webhook-Timestamp>.<body>", in base64 after "v1a,". An
 // answer with a 2xx status confirms the event; any other, a redirect too,
 // is a failed attempt. An attempt that is repeated has the same id and a
-// new timestamp: a receiver deduplicates by the id.
+// new timestamp: a receiver deduplicates by the id. One platform key signs
+// for all tenants; gateway admin public-key prints it.
 const (
 	HeaderID        = "Webhook-Id"        // the event id
 	HeaderTimestamp = "Webhook-Timestamp" // of the attempt, in seconds since the Unix epoch

@@ -6,6 +6,9 @@
 // client-credentials grant. The token names the credential; its tenant and
 // scopes are the Gateway's own data (credentials), found by the token's
 // subject.
+//
+// It serves the webhook operations only. Core's commands and queries, which
+// the book also puts at this edge, are not here yet.
 package edge
 
 import (

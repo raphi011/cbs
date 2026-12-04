@@ -103,7 +103,15 @@ var ErrNotPublished = errors.New("the relay has not confirmed the outbox's old p
 // DropPartitions drops the outbox's partitions of the days before the day
 // of before, whole, once the relay has confirmed a position of the log that
 // is after every event in them. It waits that long for the relay and
-// returns the partitions it dropped.
+// returns the partitions it dropped. It locks the partitions first, so
+// nothing more is written to them, and commits a transaction of its own to
+// make the log durable up to there.
+//
+// Without the slot, or with the relay behind, the partitions stay
+// (ErrNotPublished), and core maintain warns and still succeeds: the
+// relay's lag is the signal, not the deploy. The relay never reads the
+// table, so a drop loses nothing it has yet to publish; the days are kept
+// for looking at, and for publishing by hand should a slot be lost.
 func DropPartitions(ctx context.Context, ownerDSN string, before time.Time, wait time.Duration) (dropped []string, err error) {
 	owner, err := pgx.Connect(ctx, ownerDSN)
 	if err != nil {

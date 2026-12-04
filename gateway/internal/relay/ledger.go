@@ -173,7 +173,9 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 	return out, nil
 }
 
-// personal decrypts the personal fields of the transaction.
+// personal decrypts the personal fields of the transaction, in the form the
+// Ledger seals them and with its keys. A field that does not open is an
+// error, which ends the relay at this transaction.
 func (l ledger) personal(ctx context.Context, pii []map[string]string) (map[string]string, error) {
 	fields := map[string]string{}
 	for _, p := range pii {

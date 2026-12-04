@@ -8,7 +8,8 @@
 // topic: the next is sent when the endpoint has confirmed the one before. An
 // event that fails every attempt is parked and holds its stream back, so the
 // order of an account survives a failure; the streams of other keys go on.
-// Replay sends a parked stream again from that event.
+// Replay sends a parked stream again from that event. The parked rows are
+// the dead-letter queue: there is no dead-letter topic.
 package webhooks
 
 import (
