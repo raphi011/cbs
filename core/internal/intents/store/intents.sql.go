@@ -13,7 +13,7 @@ import (
 )
 
 const byKey = `-- name: ByKey :one
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error FROM intents WHERE idempotency_key = $1
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE idempotency_key = $1
 `
 
 func (q *Queries) ByKey(ctx context.Context, idempotencyKey string) (Intent, error) {
@@ -36,6 +36,8 @@ func (q *Queries) ByKey(ctx context.Context, idempotencyKey string) (Intent, err
 		&i.CompletedAt,
 		&i.Attempts,
 		&i.LastError,
+		&i.HookRequest,
+		&i.HookPolicyVersion,
 	)
 	return i, err
 }
@@ -91,23 +93,25 @@ func (q *Queries) Failed(ctx context.Context, arg FailedParams) (string, error) 
 
 const insert = `-- name: Insert :exec
 INSERT INTO intents (tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request,
-    status, actor, correlation_id, traceparent, created_at, executes)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12)
+    status, actor, correlation_id, traceparent, created_at, executes, hook_request, hook_policy_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertParams struct {
-	TenantID       id.ID
-	IntentID       id.ID
-	IdempotencyKey string
-	CommandType    string
-	RequestHash    []byte
-	AccountID      *id.ID
-	LedgerRequest  []byte
-	Actor          string
-	CorrelationID  *string
-	Traceparent    *string
-	CreatedAt      pgtype.Timestamptz
-	Executes       string
+	TenantID          id.ID
+	IntentID          id.ID
+	IdempotencyKey    string
+	CommandType       string
+	RequestHash       []byte
+	AccountID         *id.ID
+	LedgerRequest     []byte
+	Actor             string
+	CorrelationID     *string
+	Traceparent       *string
+	CreatedAt         pgtype.Timestamptz
+	Executes          string
+	HookRequest       []byte
+	HookPolicyVersion *int32
 }
 
 func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
@@ -124,12 +128,14 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 		arg.Traceparent,
 		arg.CreatedAt,
 		arg.Executes,
+		arg.HookRequest,
+		arg.HookPolicyVersion,
 	)
 	return err
 }
 
 const listPending = `-- name: ListPending :many
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
 `
 
 func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz) ([]Intent, error) {
@@ -158,6 +164,8 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 			&i.CompletedAt,
 			&i.Attempts,
 			&i.LastError,
+			&i.HookRequest,
+			&i.HookPolicyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -170,7 +178,7 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 }
 
 const listStuck = `-- name: ListStuck :many
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error FROM intents WHERE status = 'stuck' ORDER BY created_at, intent_id LIMIT $1
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE status = 'stuck' ORDER BY created_at, intent_id LIMIT $1
 `
 
 func (q *Queries) ListStuck(ctx context.Context, limit int32) ([]Intent, error) {
@@ -199,6 +207,8 @@ func (q *Queries) ListStuck(ctx context.Context, limit int32) ([]Intent, error) 
 			&i.CompletedAt,
 			&i.Attempts,
 			&i.LastError,
+			&i.HookRequest,
+			&i.HookPolicyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -211,7 +221,7 @@ func (q *Queries) ListStuck(ctx context.Context, limit int32) ([]Intent, error) 
 }
 
 const lock = `-- name: Lock :one
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error FROM intents WHERE intent_id = $1 FOR UPDATE
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE intent_id = $1 FOR UPDATE
 `
 
 func (q *Queries) Lock(ctx context.Context, intentID id.ID) (Intent, error) {
@@ -234,6 +244,8 @@ func (q *Queries) Lock(ctx context.Context, intentID id.ID) (Intent, error) {
 		&i.CompletedAt,
 		&i.Attempts,
 		&i.LastError,
+		&i.HookRequest,
+		&i.HookPolicyVersion,
 	)
 	return i, err
 }

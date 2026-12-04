@@ -83,7 +83,7 @@ Two tenants share nothing: no shared party, no intercompany accounts, and a tran
 
 One Go module. Each service keeps its code under its own `internal/`, so the Go compiler stops one service importing another's packages. The Ledger, Core and the console each export one package, `app`, that wires them up; the simulator needs it to run Core and Ledger in one process. The Gateway has none: its binary calls its packages. `depguard` adds the rules the compiler cannot express: `app` is imported only by that service's `cmd`, by `e2e/` and by `sim/`; a module's `store` package is imported only by that module; the test-database packages are imported by tests only; `platform` imports no service; the Gateway and the console import no service.
 
-The folders and what each holds: `AGENTS.md`, "Layout". Not built yet: `api/proto/cbs/ports/v1` (provider ports and hook contracts; steps 3, 7, 8), `core/internal/hooks` and `gateway/internal/hookhost` (step 3), `core/internal/glfeed` and `warehouse/` (step 4), `core/internal/interest`, `tax` and `sim/` (step 5), `core/internal/blocks` (step 6).
+The folders and what each holds: `AGENTS.md`, "Layout". Not built yet: the provider ports in `api/proto/cbs/ports/v1` (steps 7, 8), `core/internal/glfeed` and `warehouse/` (step 4), `core/internal/interest`, `tax` and `sim/` (step 5), `core/internal/blocks` (step 6).
 
 ## 3. Database approach
 
@@ -102,13 +102,9 @@ The folders and what each holds: `AGENTS.md`, "Layout". Not built yet: `api/prot
 
 ### Step 3. Event contract, identifier registry, gateway with a simulated rail
 
-Chunks 1 to 6 and M1 are built (`docs/status.md`). Two chunks are left.
-
-**Chunk 7. Pre-commit hooks.** The contract in `ports/v1`, a timeout and a fail-open or fail-closed policy per transaction type, the decision stored with the command, `screening.decision_recorded`, and a simulated screening hook (R2). Tables: `cbs_core`: `hook_policies`, `hook_decisions`.
+Chunks 1 to 7 and M1 are built (`docs/status.md`). One chunk is left.
 
 **Chunk 8. "Done when".** The inbound payment to a signed webhook as a demo in CI; the synthetic-tenant check in Compose.
-
-**Tests.** A stalled hook follows its fail policy, and a veto reaches no Ledger call.
 
 **Done when.** An inbound payment on the simulated rail resolves an account number, posts, and arrives on a webhook with a valid signature; the synthetic-tenant check (ch. 9) runs every minute in Compose.
 

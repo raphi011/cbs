@@ -110,6 +110,9 @@ const (
 	// CoreServiceClearSuspenseItemProcedure is the fully-qualified name of the CoreService's
 	// ClearSuspenseItem RPC.
 	CoreServiceClearSuspenseItemProcedure = "/cbs.core.v1.CoreService/ClearSuspenseItem"
+	// CoreServiceSetHookPolicyProcedure is the fully-qualified name of the CoreService's SetHookPolicy
+	// RPC.
+	CoreServiceSetHookPolicyProcedure = "/cbs.core.v1.CoreService/SetHookPolicy"
 	// CoreServiceGetAccountProcedure is the fully-qualified name of the CoreService's GetAccount RPC.
 	CoreServiceGetAccountProcedure = "/cbs.core.v1.CoreService/GetAccount"
 	// CoreServiceListAccountsProcedure is the fully-qualified name of the CoreService's ListAccounts
@@ -177,6 +180,7 @@ type CoreServiceClient interface {
 	PostInternalTransaction(context.Context, *connect.Request[v1.PostInternalTransactionRequest]) (*connect.Response[v1.PostInternalTransactionResponse], error)
 	OpenSuspenseItem(context.Context, *connect.Request[v1.OpenSuspenseItemRequest]) (*connect.Response[v1.OpenSuspenseItemResponse], error)
 	ClearSuspenseItem(context.Context, *connect.Request[v1.ClearSuspenseItemRequest]) (*connect.Response[v1.ClearSuspenseItemResponse], error)
+	SetHookPolicy(context.Context, *connect.Request[v1.SetHookPolicyRequest]) (*connect.Response[v1.SetHookPolicyResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
@@ -376,6 +380,12 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("ClearSuspenseItem")),
 			connect.WithClientOptions(opts...),
 		),
+		setHookPolicy: connect.NewClient[v1.SetHookPolicyRequest, v1.SetHookPolicyResponse](
+			httpClient,
+			baseURL+CoreServiceSetHookPolicyProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("SetHookPolicy")),
+			connect.WithClientOptions(opts...),
+		),
 		getAccount: connect.NewClient[v1.GetAccountRequest, v1.GetAccountResponse](
 			httpClient,
 			baseURL+CoreServiceGetAccountProcedure,
@@ -494,6 +504,7 @@ type coreServiceClient struct {
 	postInternalTransaction *connect.Client[v1.PostInternalTransactionRequest, v1.PostInternalTransactionResponse]
 	openSuspenseItem        *connect.Client[v1.OpenSuspenseItemRequest, v1.OpenSuspenseItemResponse]
 	clearSuspenseItem       *connect.Client[v1.ClearSuspenseItemRequest, v1.ClearSuspenseItemResponse]
+	setHookPolicy           *connect.Client[v1.SetHookPolicyRequest, v1.SetHookPolicyResponse]
 	getAccount              *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
 	listAccounts            *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
 	getBalance              *connect.Client[v1.GetBalanceRequest, v1.GetBalanceResponse]
@@ -653,6 +664,11 @@ func (c *coreServiceClient) ClearSuspenseItem(ctx context.Context, req *connect.
 	return c.clearSuspenseItem.CallUnary(ctx, req)
 }
 
+// SetHookPolicy calls cbs.core.v1.CoreService.SetHookPolicy.
+func (c *coreServiceClient) SetHookPolicy(ctx context.Context, req *connect.Request[v1.SetHookPolicyRequest]) (*connect.Response[v1.SetHookPolicyResponse], error) {
+	return c.setHookPolicy.CallUnary(ctx, req)
+}
+
 // GetAccount calls cbs.core.v1.CoreService.GetAccount.
 func (c *coreServiceClient) GetAccount(ctx context.Context, req *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {
 	return c.getAccount.CallUnary(ctx, req)
@@ -744,6 +760,7 @@ type CoreServiceHandler interface {
 	PostInternalTransaction(context.Context, *connect.Request[v1.PostInternalTransactionRequest]) (*connect.Response[v1.PostInternalTransactionResponse], error)
 	OpenSuspenseItem(context.Context, *connect.Request[v1.OpenSuspenseItemRequest]) (*connect.Response[v1.OpenSuspenseItemResponse], error)
 	ClearSuspenseItem(context.Context, *connect.Request[v1.ClearSuspenseItemRequest]) (*connect.Response[v1.ClearSuspenseItemResponse], error)
+	SetHookPolicy(context.Context, *connect.Request[v1.SetHookPolicyRequest]) (*connect.Response[v1.SetHookPolicyResponse], error)
 	GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error)
 	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
 	GetBalance(context.Context, *connect.Request[v1.GetBalanceRequest]) (*connect.Response[v1.GetBalanceResponse], error)
@@ -939,6 +956,12 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("ClearSuspenseItem")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceSetHookPolicyHandler := connect.NewUnaryHandler(
+		CoreServiceSetHookPolicyProcedure,
+		svc.SetHookPolicy,
+		connect.WithSchema(coreServiceMethods.ByName("SetHookPolicy")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceGetAccountHandler := connect.NewUnaryHandler(
 		CoreServiceGetAccountProcedure,
 		svc.GetAccount,
@@ -1083,6 +1106,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceOpenSuspenseItemHandler.ServeHTTP(w, r)
 		case CoreServiceClearSuspenseItemProcedure:
 			coreServiceClearSuspenseItemHandler.ServeHTTP(w, r)
+		case CoreServiceSetHookPolicyProcedure:
+			coreServiceSetHookPolicyHandler.ServeHTTP(w, r)
 		case CoreServiceGetAccountProcedure:
 			coreServiceGetAccountHandler.ServeHTTP(w, r)
 		case CoreServiceListAccountsProcedure:
@@ -1230,6 +1255,10 @@ func (UnimplementedCoreServiceHandler) OpenSuspenseItem(context.Context, *connec
 
 func (UnimplementedCoreServiceHandler) ClearSuspenseItem(context.Context, *connect.Request[v1.ClearSuspenseItemRequest]) (*connect.Response[v1.ClearSuspenseItemResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.ClearSuspenseItem is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) SetHookPolicy(context.Context, *connect.Request[v1.SetHookPolicyRequest]) (*connect.Response[v1.SetHookPolicyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetHookPolicy is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) GetAccount(context.Context, *connect.Request[v1.GetAccountRequest]) (*connect.Response[v1.GetAccountResponse], error) {

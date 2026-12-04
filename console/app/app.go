@@ -777,6 +777,13 @@ func details(c *corev1.PendingCommand) string {
 			return "send suspense item " + c.ClearSuspenseItem.GetItemId() + " back"
 		}
 		return "apply suspense item " + c.ClearSuspenseItem.GetItemId() + " to this account"
+	case *corev1.PendingCommand_SetHookPolicy:
+		m := c.SetHookPolicy
+		if m.GetMode() == corev1.HookMode_HOOK_MODE_OFF {
+			return "no pre-commit hook for " + m.GetTypeCode()
+		}
+		mode := strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(m.GetMode().String(), "HOOK_MODE_")), "_", "-")
+		return "pre-commit hook for " + m.GetTypeCode() + ": " + mode + " after " + strconv.Itoa(int(m.GetTimeoutMs())) + " ms"
 	}
 	return ""
 }

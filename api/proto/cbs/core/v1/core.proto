@@ -64,6 +64,7 @@ service CoreService {
   rpc PostInternalTransaction(PostInternalTransactionRequest) returns (PostInternalTransactionResponse);
   rpc OpenSuspenseItem(OpenSuspenseItemRequest) returns (OpenSuspenseItemResponse);
   rpc ClearSuspenseItem(ClearSuspenseItemRequest) returns (ClearSuspenseItemResponse);
+  rpc SetHookPolicy(SetHookPolicyRequest) returns (SetHookPolicyResponse);
 
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -330,6 +331,7 @@ message PendingCommand {
     MoveIdentifierRequest move_identifier = 7;
     CreateEntityRequest create_entity = 8;
     ClearSuspenseItemRequest clear_suspense_item = 9;
+    SetHookPolicyRequest set_hook_policy = 11;
   }
   // The IBAN the request of an opening reserved.
   string reserved_iban = 10;
@@ -378,8 +380,9 @@ message PaymentDetails {
 message PostTransactionResponse {
   // account_not_found, account_not_active, type_code_unknown,
   // type_code_reserved, type_code_not_for_account (its rule has no posting
-  // on a customer's account), or a reason of the Ledger such as
-  // insufficient_funds.
+  // on a customer's account), screening_vetoed or screening_unavailable
+  // (the type's pre-commit hook, SetHookPolicy), or a reason of the Ledger
+  // such as insufficient_funds.
   string rejection_reason = 1;
   string transaction_id = 2;
   google.protobuf.Timestamp booked_at = 3;
@@ -768,11 +771,18 @@ message CreateHoldRequest {
   string amount = 3; // greater than 0
   google.protobuf.Timestamp expires_at = 4; // optional; the Ledger then releases it by itself
   string external_ref = 5; // optional; the rail's reference
+  // The transaction type of the payment the hold is for: its rule must
+  // debit the customer's account, as the capture's has to. The type's
+  // pre-commit hook, if it has one, is asked here, before the amount is held.
+  string type_code = 6;
+  PaymentDetails details = 7; // optional; for the hook only, the Ledger stores none with a hold
 }
 
 message CreateHoldResponse {
-  // account_not_found, account_not_active, or a reason of the Ledger such as
-  // insufficient_funds.
+  // account_not_found, account_not_active, type_code_unknown,
+  // type_code_reserved, type_code_not_for_account, type_code_not_for_capture,
+  // screening_vetoed, screening_unavailable, or a reason of the Ledger such
+  // as insufficient_funds.
   string rejection_reason = 1;
   string hold_id = 2;
   Balance balance = 3; // of the account with the hold
@@ -907,4 +917,30 @@ message ListSuspenseItemsRequest {
 
 message ListSuspenseItemsResponse {
   repeated SuspenseItem items = 1; // the oldest 100: the age of an open item is what matters
+}
+
+// What Core does when the pre-commit hook of a transaction type does not
+// answer in time.
+enum HookMode {
+  HOOK_MODE_UNSPECIFIED = 0;
+  HOOK_MODE_FAIL_CLOSED = 1; // the command is rejected: screening_unavailable
+  HOOK_MODE_FAIL_OPEN = 2; // the command goes on, and the decision says so
+  HOOK_MODE_OFF = 3; // the type has no hook
+}
+
+// Sets the pre-commit hook of a transaction type: PostTransaction and
+// CreateHold with that type code ask cbs.ports.v1.HookService before the
+// Ledger, and a veto rejects them with screening_vetoed. A type code that
+// was never set has no hook. Needs a checker, whatever the change: the
+// policy that applies names its approval.
+message SetHookPolicyRequest {
+  CommandMeta meta = 1;
+  string type_code = 2;
+  HookMode mode = 3;
+  int32 timeout_ms = 4; // how long Core waits for the hook: 1 to 10000; 0 with HOOK_MODE_OFF
+}
+
+message SetHookPolicyResponse {
+  string rejection_reason = 1; // type_code_reserved
+  string approval_id = 2;
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
+	"github.com/raphi011/cbs/core/internal/hooks"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/outbox"
@@ -78,6 +79,8 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 		return "CreateEntity", ""
 	case *corev1.PendingCommand_ClearSuspenseItem:
 		return "ClearSuspenseItem", c.ClearSuspenseItem.GetApplyToAccountId() // empty for a return
+	case *corev1.PendingCommand_SetHookPolicy:
+		return "SetHookPolicy", ""
 	}
 	return "", ""
 }
@@ -90,6 +93,13 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 	if commandType == "CreateEntity" {
 		rejection, err := checkEntity(ctx, tx, cmd.GetCreateEntity())
 		return a, rejection, err
+	}
+	if commandType == "SetHookPolicy" {
+		// The commands of these codes ask no hook.
+		if reserved(cmd.GetSetHookPolicy().GetTypeCode()) {
+			return a, "type_code_reserved", nil
+		}
+		return a, "", nil
 	}
 	if commandType == "OpenAccount" {
 		product, rejection, err := productOf(ctx, tx, cmd.GetOpenAccount())
@@ -386,7 +396,7 @@ func (s *Service) Approve(ctx context.Context, req *connect.Request[corev1.Appro
 				return prepared{}, err
 			}
 			from := origin(ctx, req.Header(), m.GetMeta())
-			p, err := s.execute(ctx, tx, tenantID, &cmd, ledgerMeta, from)
+			p, err := s.execute(ctx, tx, tenantID, approvalID, &cmd, ledgerMeta, from)
 			if err == nil && p.rejection != "" {
 				err = s.release(ctx, tx, tenantID, &cmd, from)
 			}
@@ -431,7 +441,7 @@ func (s *Service) Reject(ctx context.Context, req *connect.Request[corev1.Reject
 
 // execute runs an approved command: what its handler would have done if it
 // needed no checker. from is the Approve command.
-func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *corev1.PendingCommand, ledgerMeta *ledgerv1.CommandMeta, from outbox.Origin) (prepared, error) {
+func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID id.ID, cmd *corev1.PendingCommand, ledgerMeta *ledgerv1.CommandMeta, from outbox.Origin) (prepared, error) {
 	key := from.CausationID
 	a, rejection, err := check(ctx, tx, cmd, true)
 	p := prepared{rejection: rejection}
@@ -444,6 +454,10 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 	p.executes, _ = describe(cmd)
 	actor := authz.From(ctx).Subject
 	switch c := cmd.GetCommand().(type) {
+	case *corev1.PendingCommand_SetHookPolicy:
+		// Core's own data: no Ledger call, the command ends here.
+		m := c.SetHookPolicy
+		return p, hooks.Set(ctx, tx, tenantID, m.GetTypeCode(), hookModes[m.GetMode()], m.GetTimeoutMs(), approvalID, s.clock.Now())
 	case *corev1.PendingCommand_CreateEntity:
 		created, err := beginEntity(ctx, tx, tenantID, c.CreateEntity, ledgerMeta)
 		created.executes = p.executes

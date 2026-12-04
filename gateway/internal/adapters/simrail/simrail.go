@@ -667,7 +667,8 @@ func (s *service) hold(ctx context.Context, p store.SimrailPayment) error {
 		}
 	}
 	resp, err := s.cfg.Core.CreateHold(ctx, connect.NewRequest(&corev1.CreateHoldRequest{
-		Meta: meta("hold", p.Ref), AccountId: p.AccountID.String(), Amount: p.Amount.String(), ExternalRef: p.Ref,
+		Meta: meta("hold", p.Ref), AccountId: p.AccountID.String(), Amount: p.Amount.String(), ExternalRef: p.Ref, TypeCode: TypeDebit,
+		Details: &corev1.PaymentDetails{EndToEndRef: p.Ref, CounterpartyName: text(p.CounterpartyName), ReferenceText: text(p.ReferenceText), Identifier: text(p.Identifier)},
 	}))
 	if err != nil {
 		return err

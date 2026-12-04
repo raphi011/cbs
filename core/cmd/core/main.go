@@ -44,6 +44,14 @@ const usage = `usage: core <command>
                -service-tls-key     CORE_SERVICE_TLS_KEY     PEM file with its key
                -service-allow       CORE_SERVICE_ALLOW       caller=Operation,Operation;caller=...
                -service-type-codes  CORE_SERVICE_TYPE_CODES  caller=PREFIX,PREFIX;... of the type codes a caller may book
+             The host of the pre-commit hooks, which a command of a
+             transaction type with a hook policy asks before the Ledger.
+             Without it such a command fails by its policy. The three
+             files for a host that takes only callers with a certificate:
+               -hook-url       CORE_HOOK_URL       base URL of the hook host
+               -hook-tls-ca    CORE_HOOK_TLS_CA    PEM file with the CA of the host's certificate
+               -hook-tls-cert  CORE_HOOK_TLS_CERT  PEM file with Core's certificate
+               -hook-tls-key   CORE_HOOK_TLS_KEY   PEM file with its key
              Secrets come from the environment only:
                CORE_APP_DSN  connection string for core_app
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
@@ -101,6 +109,10 @@ func run(ctx context.Context, args []string) error {
 	serviceKey := flags.String("service-tls-key", os.Getenv("CORE_SERVICE_TLS_KEY"), "serve: PEM file with its key")
 	serviceAllow := flags.String("service-allow", os.Getenv("CORE_SERVICE_ALLOW"), "serve: caller=Operation,Operation;caller=...")
 	serviceTypeCodes := flags.String("service-type-codes", os.Getenv("CORE_SERVICE_TYPE_CODES"), "serve: caller=PREFIX,PREFIX;... of the type codes a caller may book")
+	hookURL := flags.String("hook-url", os.Getenv("CORE_HOOK_URL"), "serve: base URL of the hook host")
+	hookCA := flags.String("hook-tls-ca", os.Getenv("CORE_HOOK_TLS_CA"), "serve: PEM file with the CA of the hook host's certificate")
+	hookCert := flags.String("hook-tls-cert", os.Getenv("CORE_HOOK_TLS_CERT"), "serve: PEM file with Core's certificate for it")
+	hookKey := flags.String("hook-tls-key", os.Getenv("CORE_HOOK_TLS_KEY"), "serve: PEM file with its key")
 	issuer := flags.String("oidc-issuer", os.Getenv("CORE_OIDC_ISSUER"), "URL of the OpenID Connect issuer of staff tokens")
 	audience := flags.String("oidc-audience", os.Getenv("CORE_OIDC_AUDIENCE"), "audience of the tokens: the console's client id")
 	recoveryInterval := flags.Duration("recovery-interval", 0, "serve: between passes of the intent recovery (default 30s)")
@@ -131,6 +143,10 @@ func run(ctx context.Context, args []string) error {
 			RecoveryInterval: *recoveryInterval, RecoveryAge: *recoveryAge, RecoveryAttempts: *recoveryAttempts, ServiceAddr: *serviceAddr,
 		}
 		if cfg.ServiceTLS, err = mtls.Optional(*serviceCA, *serviceCert, *serviceKey); err != nil {
+			return err
+		}
+		cfg.HookURL = *hookURL
+		if cfg.HookTLS, err = mtls.Optional(*hookCA, *hookCert, *hookKey); err != nil {
 			return err
 		}
 		if *serviceAllow != "" {

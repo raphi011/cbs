@@ -24,6 +24,8 @@ import (
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
+	portsv1 "github.com/raphi011/cbs/api/gen/cbs/ports/v1"
+	"github.com/raphi011/cbs/api/gen/cbs/ports/v1/portsv1connect"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
@@ -40,6 +42,7 @@ type Service struct {
 	router *tenant.Router
 	clock  clock.Clock
 	ledger ledgerv1connect.LedgerServiceClient
+	hooks  portsv1connect.HookServiceClient // nil: no hook host, and every hook fails by its policy
 	jobs   *scheduler.Queue
 	limits Limits
 }
@@ -50,8 +53,8 @@ type Limits struct {
 	RecoveryAttempts int           // failed passes after which an intent is stuck
 }
 
-func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServiceClient, jobs *scheduler.Queue, limits Limits) *Service {
-	return &Service{router: router, clock: c, ledger: ledger, jobs: jobs, limits: limits}
+func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServiceClient, hookHost portsv1connect.HookServiceClient, jobs *scheduler.Queue, limits Limits) *Service {
+	return &Service{router: router, clock: c, ledger: ledger, hooks: hookHost, jobs: jobs, limits: limits}
 }
 
 // Handler returns the path and the HTTP handler of the CoreService.
@@ -257,6 +260,11 @@ type prepared struct {
 	ledgerRequest proto.Message
 	// executes is the key in kinds; empty: the command type.
 	executes string
+	// hookRequest is what the pre-commit hook of the command's type code is
+	// asked before the Ledger, under the policy of version hookPolicy. Both
+	// nil: the type has no hook.
+	hookRequest *portsv1.PreCommitRequest
+	hookPolicy  *int32
 }
 
 // run executes a command once per idempotency key. In one transaction it
@@ -341,17 +349,24 @@ func (s *Service) run(
 		if err != nil {
 			return err
 		}
+		var hookRequest []byte
+		if p.hookRequest != nil {
+			if hookRequest, err = proto.Marshal(p.hookRequest); err != nil {
+				return err
+			}
+		}
 		in := intents.Intent{
 			TenantID: tenantID, IntentID: intentID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
 			AccountID: p.accountID, LedgerRequest: request, Status: intents.StatusPending, Actor: actor,
 			CorrelationID: optional(meta.GetCorrelationId()), Traceparent: optional(header.Get("Traceparent")), CreatedAt: now,
-			Executes: cmp.Or(p.executes, commandType),
+			Executes: cmp.Or(p.executes, commandType), HookRequest: hookRequest, HookPolicyVersion: p.hookPolicy,
 		}
 		pending = &in
 		return intents.Insert(ctx, tx, intents.New{
 			TenantID: in.TenantID, IntentID: in.IntentID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType,
 			RequestHash: in.RequestHash, AccountID: in.AccountID, LedgerRequest: in.LedgerRequest, Actor: in.Actor,
 			CorrelationID: in.CorrelationID, Traceparent: in.Traceparent, CreatedAt: in.CreatedAt, Executes: in.Executes,
+			HookRequest: in.HookRequest, HookPolicyVersion: in.HookPolicyVersion,
 		})
 	})
 	if err != nil {
@@ -370,14 +385,27 @@ func (s *Service) run(
 // complete sends the intent's Ledger request, which the Ledger executes once
 // however often it arrives, and records the outcome: the command log row and
 // the intent as done, in one transaction. It returns the stored response.
+// An intent with a hook asks the hook first; what the hook stops is
+// recorded as rejected and not sent.
 func (s *Service) complete(ctx context.Context, in intents.Intent) (response []byte, err error) {
 	k, ok := kinds[in.Executes]
 	if !ok {
 		return nil, fmt.Errorf("intent %s: unknown command type %q", in.IntentID, in.Executes)
 	}
-	answer, err := k.send(ctx, s.ledger, in.LedgerRequest)
-	if err != nil {
-		return nil, fmt.Errorf("intent %s: ledger: %w", in.IntentID, err)
+	var answer proto.Message
+	if in.HookRequest != nil {
+		rejection, err := s.screen(ctx, in)
+		if err != nil {
+			return nil, fmt.Errorf("intent %s: hook: %w", in.IntentID, err)
+		}
+		if rejection != "" {
+			answer = refused[in.Executes](rejection)
+		}
+	}
+	if answer == nil {
+		if answer, err = k.send(ctx, s.ledger, in.LedgerRequest); err != nil {
+			return nil, fmt.Errorf("intent %s: ledger: %w", in.IntentID, err)
+		}
 	}
 	err = s.router.InTx(ctx, func(tx pgx.Tx) (err error) {
 		response, err = s.record(ctx, tx, k, in, answer)

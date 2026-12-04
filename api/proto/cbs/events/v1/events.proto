@@ -63,6 +63,7 @@ message Event {
     AssetStatusChanged asset_status_changed = 35; // asset.status_changed
     SuspenseItemOpened suspense_item_opened = 36; // suspense.item_opened
     SuspenseItemCleared suspense_item_cleared = 37; // suspense.item_cleared
+    ScreeningDecisionRecorded screening_decision_recorded = 38; // screening.decision_recorded
 
     // The Ledger's events. account_id in them is the ledger account id,
     // which account.opened gives as ledger_account_id.
@@ -349,4 +350,18 @@ message Hold {
   optional int32 rank = 8;
   string reason = 9;
   string external_ref = 10;
+}
+
+// A pre-commit hook was asked about a command, or did not answer. The
+// command is the one of causation_id.
+message ScreeningDecisionRecorded {
+  string account_id = 1;
+  string command_type = 2; // PostTransaction or CreateHold
+  string type_code = 3;
+  // allowed and failed_open: the command went on to the Ledger. vetoed and
+  // failed_closed: it was rejected. The two failed ones: the hook did not
+  // answer within the policy's time.
+  string outcome = 4;
+  string reason = 5; // the hook's, of a veto; may be empty
+  string reference = 6; // the hook's own, such as its case; may be empty
 }

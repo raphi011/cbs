@@ -56,6 +56,7 @@ var may = map[string][]Role{
 	"CreateEntity":          {Maker},
 	"CopyProduct":           {Maker},
 	"ClearSuspenseItem":     {Maker},
+	"SetHookPolicy":         {Maker},
 	"Approve":               {Checker},
 	"Reject":                {Checker},
 	"GetAccount":            {Maker, Checker},

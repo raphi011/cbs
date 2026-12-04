@@ -62,7 +62,10 @@ func (s *Service) PostTransaction(ctx context.Context, req *connect.Request[core
 				if r, ok := p.ledgerRequest.(*ledgerv1.PostTransactionRequest); ok {
 					r.Metadata = metadata(m.GetDetails())
 				}
-				return p, err
+				if err != nil {
+					return p, err
+				}
+				return p, hooked(ctx, tx, &p, "PostTransaction", m.GetTypeCode(), account, m.GetAmount(), m.GetDetails())
 			}()
 			p.accountID, resp.RejectionReason = &accountID, p.rejection
 			return p, err

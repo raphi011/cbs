@@ -10,20 +10,22 @@ import (
 )
 
 type Intent struct {
-	TenantID       id.ID
-	IntentID       id.ID
-	IdempotencyKey string
-	CommandType    string
-	Executes       string
-	RequestHash    []byte
-	AccountID      *id.ID
-	LedgerRequest  []byte
-	Status         string
-	Actor          string
-	CorrelationID  *string
-	Traceparent    *string
-	CreatedAt      pgtype.Timestamptz
-	CompletedAt    pgtype.Timestamptz
-	Attempts       int32
-	LastError      *string
+	TenantID          id.ID
+	IntentID          id.ID
+	IdempotencyKey    string
+	CommandType       string
+	Executes          string
+	RequestHash       []byte
+	AccountID         *id.ID
+	LedgerRequest     []byte
+	Status            string
+	Actor             string
+	CorrelationID     *string
+	Traceparent       *string
+	CreatedAt         pgtype.Timestamptz
+	CompletedAt       pgtype.Timestamptz
+	Attempts          int32
+	LastError         *string
+	HookRequest       []byte
+	HookPolicyVersion *int32
 }

@@ -103,6 +103,7 @@ func TestAuthorisation(t *testing.T) {
 		"ListEntities":          {`{}`, true, true},
 		"ClearSuspenseItem":     {`{"meta": {"idempotencyKey": "KEY"}, "itemId": "` + account + `", "returnToSender": true}`, true, false},
 		"ListSuspenseItems":     {`{}`, true, true},
+		"SetHookPolicy":         {`{"meta": {"idempotencyKey": "KEY"}, "typeCode": "DEPOSIT", "mode": "HOOK_MODE_FAIL_CLOSED", "timeoutMs": 100}`, true, false},
 		// A rail's: no member of staff.
 		"CreateHold":              {on + `, "amount": "1"}`, false, false},
 		"CaptureHold":             {on + `, "holdId": "` + account + `", "amount": "1", "typeCode": "SIMRAIL_DEBIT"}`, false, false},
@@ -178,7 +179,7 @@ func TestAuthorisation(t *testing.T) {
 		{"AddAsset", maker, 1}, {"Approve", checker, 2}, {"AssignIdentifier", maker, 1}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"ClearSuspenseItem", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
 		{"CopyProduct", maker, 1}, {"CreateEntity", maker, 1},
 		{"MoveIdentifier", maker, 1}, {"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
-		{"ResolveIntent", maker, 1}, {"RetireIdentifier", maker, 1}, {"RetryJob", maker, 1}, {"SetAssetStatus", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
+		{"ResolveIntent", maker, 1}, {"RetireIdentifier", maker, 1}, {"RetryJob", maker, 1}, {"SetAssetStatus", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetHookPolicy", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("command log: %v, want %v", got, want)

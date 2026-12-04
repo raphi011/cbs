@@ -168,6 +168,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/core/internal/suspense/store
               desc: only core/internal/suspense imports its store
+        core-store-hooks:
+          files:
+            - "!**/core/internal/hooks/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/core/internal/hooks/store
+              desc: only core/internal/hooks imports its store
         gateway-store-webhooks:
           files:
             - "!**/gateway/internal/webhooks/**"

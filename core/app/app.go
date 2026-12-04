@@ -18,8 +18,10 @@ import (
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/raphi011/cbs/api/gen/cbs/ports/v1/portsv1connect"
 	"github.com/raphi011/cbs/core/internal/api"
 	"github.com/raphi011/cbs/core/internal/authz"
+	"github.com/raphi011/cbs/core/internal/hooks"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
 	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/platform/clock"
@@ -57,6 +59,15 @@ type Config struct {
 	// here.
 	LedgerHTTP connect.HTTPClient
 	Clock      clock.Clock // nil: the system clock
+
+	// HookURL is the base URL of the hook host, which answers the
+	// pre-commit hooks (cbs.ports.v1.HookService); HookTLS is Core's
+	// certificate for it and the CA of its own. Without a URL every hook
+	// fails by its policy. HookHTTP sends the calls instead, if set; the
+	// tests put a hook that stalls here.
+	HookURL  string
+	HookTLS  *mtls.Files
+	HookHTTP connect.HTTPClient
 
 	// The scheduler. Zero values take the defaults below.
 	RecoveryInterval time.Duration // between passes of the intent recovery
@@ -117,6 +128,22 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	if cfg.LedgerHTTP, err = ledgerHTTP(cfg.LedgerHTTP, cfg.LedgerTLS); err != nil {
 		return nil, err
 	}
+	var hookHost portsv1connect.HookServiceClient
+	switch {
+	case cfg.HookURL == "" && (cfg.HookTLS != nil || cfg.HookHTTP != nil):
+		return nil, errors.New("core: the hook host's TLS and client need its URL")
+	case cfg.HookURL != "":
+		// No timeout of its own: each call has its policy's.
+		client := cmp.Or[connect.HTTPClient](cfg.HookHTTP, http.DefaultClient)
+		if cfg.HookHTTP == nil && cfg.HookTLS != nil {
+			tlsConfig, err := cfg.HookTLS.Client()
+			if err != nil {
+				return nil, fmt.Errorf("core: %w", err)
+			}
+			client = &http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true}}
+		}
+		hookHost = hooks.NewClient(client, cfg.HookURL)
+	}
 	cfg.RecoveryInterval = cmp.Or(cfg.RecoveryInterval, DefaultRecoveryInterval)
 	cfg.RecoveryAge = cmp.Or(cfg.RecoveryAge, DefaultRecoveryAge)
 	cfg.RecoveryAttempts = cmp.Or(cfg.RecoveryAttempts, DefaultRecoveryAttempts)
@@ -147,7 +174,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		pool.Close()
 		return nil, err
 	}
-	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL), queue,
+	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL), hookHost, queue,
 		api.Limits{RecoveryAge: cfg.RecoveryAge, RecoveryAttempts: cfg.RecoveryAttempts})
 	mux := http.NewServeMux()
 	mux.Handle(service.Handler(staff.Authenticate, connect.WithInterceptors(telemetry.Interceptor())))

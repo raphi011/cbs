@@ -21,7 +21,7 @@ Step 2, Core with a current account: all of it.
 - Monthly fee, pro rata, with the four insufficient-funds options.
 - The console: accounts, approvals, operations, entities.
 
-Step 3, events, identifiers and the Gateway: chunks 1 to 6 and M1 of 9.
+Step 3, events, identifiers and the Gateway: chunks 1 to 7 and M1 of 9.
 
 - [x] Chunk 1. Event contract (`events/v1`) and Core's outbox.
 - [x] Chunk 2. Relay: both publications to the broker, two topics per tenant, the Ledger's events built from its rows.
@@ -30,7 +30,7 @@ Step 3, events, identifiers and the Gateway: chunks 1 to 6 and M1 of 9.
 - [x] Chunk 5. Identifier registry (IBAN, legacy numbers) and asset commands.
 - [x] Chunk M1. Entity registry: `CreateEntity`, `CopyProduct`, internal accounts per entity and asset by a job.
 - [x] Chunk 6. Suspense and the simulated rail: Core's listener for services, holds and suspense items, `gateway simrail`.
-- [ ] Chunk 7. Pre-commit hooks.
+- [x] Chunk 7. Pre-commit hooks: `SetHookPolicy` per type code, the hook asked before the Ledger by `PostTransaction` and `CreateHold`, `gateway hooks` with the simulated screening.
 - [ ] Chunk 8. The step's "Done when".
 
 Steps 4 to 10: not started.
@@ -39,8 +39,7 @@ Review: of step 3, chunks 1 and 5 were reviewed by a second agent; nothing else 
 
 ## Next
 
-1. Step 3, chunk 7: pre-commit hooks. Not asked yet, and to ask first: where the hooks run (a `hookhost` in the Gateway?), which commands get one, and who sets a fail-open policy (the book: the tenant's decision, recorded with an approver).
-2. Step 3, chunk 8: the step's "Done when". "Every minute in Compose" needs the services in Compose, and there is no Dockerfile yet (T12): ask how far that goes.
+1. Step 3, chunk 8: the step's "Done when". "Every minute in Compose" needs the services in Compose, and there is no Dockerfile yet (T12): ask how far that goes.
 
 ## Local setup
 
@@ -122,6 +121,11 @@ Why the code is as it is, where the code does not say: the user's decisions, the
 ### Webhooks
 
 - C123 What reads the topics (the user was not asked; ch. 5 says webhooks are fed from the broker): `gateway webhooks` is a consumer group, `cbs-webhooks`, on every topic that matches the relay's names. It reads a new topic from its start and commits an offset once the event has its delivery rows, in one transaction per event. A message that is no event, or an event whose tenant is not the topic's, is skipped with an error in the log: there is no one to park it for (G127). Endpoints and deliveries are in `cbs_gateway`, so one group belongs to one Gateway database.
+
+### Pre-commit hooks
+
+- C154 The user's decisions: the hooks run in the Gateway (`gateway hooks`), which Core calls over mutual TLS; only `PostTransaction` and `CreateHold` ask one, so a payment out is asked about before its amount is held and its capture and release are not; every `SetHookPolicy` needs a checker, not only fail-open; a hook that fails under fail-closed rejects the command, there is no queue.
+- C155 The decision is stored in a transaction of its own, under the lock of the command's key, before the command goes on or is rejected, and the first one stored stands. The intent carries the hook's request and the policy version of when the command came in: a policy that changes before the recovery completes it does not apply. A caller that gives up before the policy's time stores nothing, and the intent is asked again. A command the hook stopped is recorded as one the Ledger refused: command log `rejected`, intent `done`.
 
 ### Identifiers and assets
 
@@ -271,6 +275,12 @@ What is missing, untested or undecided. Delete an entry when it is closed.
 - G167 A cached identifier that was moved books on the account it left, while that account is active, until the event arrives or the entry is 5 minutes old.
 - G168 One `gateway simrail` per Gateway database: a second one, for another asset or entity, would work the first one's jobs and rows.
 - G169 Not tested on the simulated rail: an answer of Core that is lost in a step after the first (capture, release, return, settle: the keys and `Advance` are by reasoning), two steps of one payment at once, the TTL of the cache in a running rail, a message that is dropped after its waits, `asset_mismatch` and `entity_mismatch`, a `reject` of a captured payment (the same step as `return`), the binary's refusals of bad flags.
+- G170 One hook per type code, and one hook in the host: no registry of providers per tenant, no second hook such as fraud scoring, no conformance kit (ch. 4).
+- G171 A payment in that the hook vetoes is `rejected` at the simulated rail, as any refusal of Core: the amount is not held in suspense and nothing tells the scheme (G163). A fail-closed rejection is not retried by the rail.
+- G172 Hooks have no metric (latency, timeouts, fail-open count: ch. 9), no console page and no query: `hook_policies` and `hook_decisions` are read in the database, and a policy change has no `config.change_approved` (G150). `make run` starts no `gateway hooks` and gives Core no hook URL.
+- G173 The hook's request has the payment's personal fields and is stored in clear in `intents.hook_request` (as G148). The details of a hold reach the hook only: a hold has no metadata at the Ledger.
+- G174 Two approvals of a policy for one type code at once: the second fails on the key with an internal error and its `Approve` can be sent again. Not tested, nor: two completions of one intent that ask the hook at once, a crash between a stored veto and the command log (both by reasoning from the key's lock and the stored decision).
+- G175 `SetHookPolicy` takes a type code without a posting rule. A hooked command that the recovery completes is asked then, however late.
 
 ## Tool facts
 

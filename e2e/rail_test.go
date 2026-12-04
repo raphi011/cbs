@@ -83,11 +83,11 @@ func TestRailCommands(t *testing.T) {
 	}
 
 	// A payment out: a hold lowers what is available, the capture books.
-	hold := call(t, rail.CreateHold, &corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "40", ExternalRef: "E2E-2"})
+	hold := call(t, rail.CreateHold, &corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "40", ExternalRef: "E2E-2", TypeCode: coreapp.TypeRailDebit})
 	if hold.RejectionReason != "" || hold.HoldId == "" || hold.Balance.GetAvailable() != "60" || hold.Balance.GetPendingDebit() != "40" {
 		t.Fatalf("hold: %v", hold)
 	}
-	if resp := call(t, rail.CreateHold, &corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "61"}); resp.RejectionReason != "insufficient_funds" {
+	if resp := call(t, rail.CreateHold, &corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "61", TypeCode: coreapp.TypeRailDebit}); resp.RejectionReason != "insufficient_funds" {
 		t.Errorf("a hold beyond what is available: %v", resp)
 	}
 	capture := &corev1.CaptureHoldRequest{
@@ -109,7 +109,7 @@ func TestRailCommands(t *testing.T) {
 		t.Errorf("a second capture: %v", resp)
 	}
 	// A rule that credits the customer captures nothing.
-	second := call(t, rail.CreateHold, &corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "10"})
+	second := call(t, rail.CreateHold, &corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "10", TypeCode: coreapp.TypeRailDebit})
 	wrong := call(t, rail.CaptureHold, &corev1.CaptureHoldRequest{Meta: e.meta(), AccountId: account, HoldId: second.HoldId, Amount: "10", TypeCode: coreapp.TypeRailCredit})
 	if wrong.RejectionReason != "type_code_not_for_capture" {
 		t.Errorf("a capture with a rule that credits the customer: %v", wrong)
@@ -210,7 +210,7 @@ func TestServiceListener(t *testing.T) {
 
 	// The staff listener takes no certificate for a token, and the service
 	// listener no token for a certificate.
-	_, err := e.as(devstack.Maker).CreateHold(ctx, connect.NewRequest(&corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "1"}))
+	_, err := e.as(devstack.Maker).CreateHold(ctx, connect.NewRequest(&corev1.CreateHoldRequest{Meta: e.meta(), AccountId: account, Amount: "1", TypeCode: coreapp.TypeRailDebit}))
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a hold by the maker: %v", err)
 	}

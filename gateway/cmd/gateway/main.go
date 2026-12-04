@@ -22,6 +22,7 @@ import (
 	"github.com/raphi011/cbs/gateway/internal/adapters/simrail"
 	"github.com/raphi011/cbs/gateway/internal/coreclient"
 	"github.com/raphi011/cbs/gateway/internal/edge"
+	"github.com/raphi011/cbs/gateway/internal/hookhost"
 	"github.com/raphi011/cbs/gateway/internal/relay"
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
@@ -113,6 +114,19 @@ const usage = `usage: gateway <command>
              It needs the relay: Core's events tell it of cleared suspense
              items and of identifiers that changed.
 
+  hooks      serve the pre-commit hooks (cbs.ports.v1.HookService) to Core,
+             which asks about a command before the Ledger: callers with a
+             certificate only, their tenant in the request's header. The
+             one hook is the simulated screening, for dev and tests: it
+             vetoes a payment whose counterparty has a denied name. Flags,
+             each with an environment variable as its default:
+               -addr      GATEWAY_HOOKS_ADDR      listen address (127.0.0.1:8085)
+               -tls-ca    GATEWAY_HOOKS_TLS_CA    PEM file with the CA of the callers' certificates
+               -tls-cert  GATEWAY_HOOKS_TLS_CERT  PEM file with the Gateway's certificate
+               -tls-key   GATEWAY_HOOKS_TLS_KEY   PEM file with its key
+               -allow     GATEWAY_HOOKS_ALLOW     caller=Operation;... (core=PreCommit)
+               -deny      GATEWAY_SIMSCREEN_DENY  the denied names, comma-separated
+
   maintain   apply the migrations of the Gateway's database, as
              GATEWAY_OWNER_DSN.
 
@@ -165,6 +179,8 @@ func run(ctx context.Context, args []string) error {
 		return runEdge(ctx, args[1:])
 	case "simrail":
 		return runSimrail(ctx, args[1:])
+	case "hooks":
+		return runHooks(ctx, args[1:])
 	case "maintain":
 		dsn, err := env("GATEWAY_OWNER_DSN")
 		if err != nil {
@@ -447,6 +463,41 @@ func runSimrail(ctx context.Context, args []string) error {
 		Addr: *addr, Brokers: strings.Split(*brokers, ","), Group: *group, Core: coreclient.New(core, *coreURL),
 		Asset: *asset, Entity: *entity, Clock: clock.System{}, StepRetry: *stepRetry, MetadataInterval: *metadataInterval,
 	})
+	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return errors.Join(err, shutdown(flush))
+}
+
+func runHooks(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("gateway hooks", flag.ContinueOnError)
+	addr := flags.String("addr", cmp.Or(os.Getenv("GATEWAY_HOOKS_ADDR"), "127.0.0.1:8085"), "listen address")
+	tlsCA := flags.String("tls-ca", os.Getenv("GATEWAY_HOOKS_TLS_CA"), "PEM file with the CA of the callers' certificates")
+	tlsCert := flags.String("tls-cert", os.Getenv("GATEWAY_HOOKS_TLS_CERT"), "PEM file with the Gateway's certificate")
+	tlsKey := flags.String("tls-key", os.Getenv("GATEWAY_HOOKS_TLS_KEY"), "PEM file with its key")
+	allowList := flags.String("allow", cmp.Or(os.Getenv("GATEWAY_HOOKS_ALLOW"), "core=PreCommit"), "caller=Operation;caller=...")
+	deny := flags.String("deny", os.Getenv("GATEWAY_SIMSCREEN_DENY"), "the names the simulated screening denies, comma-separated")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("hooks: unexpected argument %q", flags.Arg(0))
+	}
+	files, err := mtls.Optional(*tlsCA, *tlsCert, *tlsKey)
+	if err != nil {
+		return err
+	}
+	if files == nil {
+		return errors.New("hooks: the three -tls files are required")
+	}
+	allow, err := mtls.ParseAllow(*allowList)
+	if err != nil {
+		return err
+	}
+	shutdown, err := telemetry.Setup(ctx, "gateway", os.Stderr)
+	if err != nil {
+		return err
+	}
+	err = hookhost.Run(ctx, hookhost.Config{Addr: *addr, TLS: *files, Allow: allow, Hook: hookhost.Simulated(strings.Split(*deny, ","))})
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return errors.Join(err, shutdown(flush))

@@ -82,6 +82,7 @@ type Event struct {
 	//	*Event_AssetStatusChanged
 	//	*Event_SuspenseItemOpened
 	//	*Event_SuspenseItemCleared
+	//	*Event_ScreeningDecisionRecorded
 	//	*Event_TransactionPosted
 	//	*Event_TransactionReversed
 	//	*Event_TransactionRejected
@@ -372,6 +373,15 @@ func (x *Event) GetSuspenseItemCleared() *SuspenseItemCleared {
 	return nil
 }
 
+func (x *Event) GetScreeningDecisionRecorded() *ScreeningDecisionRecorded {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_ScreeningDecisionRecorded); ok {
+			return x.ScreeningDecisionRecorded
+		}
+	}
+	return nil
+}
+
 func (x *Event) GetTransactionPosted() *TransactionPosted {
 	if x != nil {
 		if x, ok := x.Payload.(*Event_TransactionPosted); ok {
@@ -529,6 +539,10 @@ type Event_SuspenseItemCleared struct {
 	SuspenseItemCleared *SuspenseItemCleared `protobuf:"bytes,37,opt,name=suspense_item_cleared,json=suspenseItemCleared,proto3,oneof"` // suspense.item_cleared
 }
 
+type Event_ScreeningDecisionRecorded struct {
+	ScreeningDecisionRecorded *ScreeningDecisionRecorded `protobuf:"bytes,38,opt,name=screening_decision_recorded,json=screeningDecisionRecorded,proto3,oneof"` // screening.decision_recorded
+}
+
 type Event_TransactionPosted struct {
 	// The Ledger's events. account_id in them is the ledger account id,
 	// which account.opened gives as ledger_account_id.
@@ -602,6 +616,8 @@ func (*Event_AssetStatusChanged) isEvent_Payload() {}
 func (*Event_SuspenseItemOpened) isEvent_Payload() {}
 
 func (*Event_SuspenseItemCleared) isEvent_Payload() {}
+
+func (*Event_ScreeningDecisionRecorded) isEvent_Payload() {}
 
 func (*Event_TransactionPosted) isEvent_Payload() {}
 
@@ -2874,11 +2890,100 @@ func (x *Hold) GetExternalRef() string {
 	return ""
 }
 
+// A pre-commit hook was asked about a command, or did not answer. The
+// command is the one of causation_id.
+type ScreeningDecisionRecorded struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	AccountId   string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	CommandType string                 `protobuf:"bytes,2,opt,name=command_type,json=commandType,proto3" json:"command_type,omitempty"` // PostTransaction or CreateHold
+	TypeCode    string                 `protobuf:"bytes,3,opt,name=type_code,json=typeCode,proto3" json:"type_code,omitempty"`
+	// allowed and failed_open: the command went on to the Ledger. vetoed and
+	// failed_closed: it was rejected. The two failed ones: the hook did not
+	// answer within the policy's time.
+	Outcome       string `protobuf:"bytes,4,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	Reason        string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`       // the hook's, of a veto; may be empty
+	Reference     string `protobuf:"bytes,6,opt,name=reference,proto3" json:"reference,omitempty"` // the hook's own, such as its case; may be empty
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScreeningDecisionRecorded) Reset() {
+	*x = ScreeningDecisionRecorded{}
+	mi := &file_cbs_events_v1_events_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScreeningDecisionRecorded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScreeningDecisionRecorded) ProtoMessage() {}
+
+func (x *ScreeningDecisionRecorded) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_events_v1_events_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScreeningDecisionRecorded.ProtoReflect.Descriptor instead.
+func (*ScreeningDecisionRecorded) Descriptor() ([]byte, []int) {
+	return file_cbs_events_v1_events_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ScreeningDecisionRecorded) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *ScreeningDecisionRecorded) GetCommandType() string {
+	if x != nil {
+		return x.CommandType
+	}
+	return ""
+}
+
+func (x *ScreeningDecisionRecorded) GetTypeCode() string {
+	if x != nil {
+		return x.TypeCode
+	}
+	return ""
+}
+
+func (x *ScreeningDecisionRecorded) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *ScreeningDecisionRecorded) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ScreeningDecisionRecorded) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
 var File_cbs_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe2\x13\n" +
+	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xce\x14\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12%\n" +
@@ -2913,7 +3018,8 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"assetAdded\x12U\n" +
 	"\x14asset_status_changed\x18# \x01(\v2!.cbs.events.v1.AssetStatusChangedH\x00R\x12assetStatusChanged\x12U\n" +
 	"\x14suspense_item_opened\x18$ \x01(\v2!.cbs.events.v1.SuspenseItemOpenedH\x00R\x12suspenseItemOpened\x12X\n" +
-	"\x15suspense_item_cleared\x18% \x01(\v2\".cbs.events.v1.SuspenseItemClearedH\x00R\x13suspenseItemCleared\x12Q\n" +
+	"\x15suspense_item_cleared\x18% \x01(\v2\".cbs.events.v1.SuspenseItemClearedH\x00R\x13suspenseItemCleared\x12j\n" +
+	"\x1bscreening_decision_recorded\x18& \x01(\v2(.cbs.events.v1.ScreeningDecisionRecordedH\x00R\x19screeningDecisionRecorded\x12Q\n" +
 	"\x12transaction_posted\x18( \x01(\v2 .cbs.events.v1.TransactionPostedH\x00R\x11transactionPosted\x12W\n" +
 	"\x14transaction_reversed\x18) \x01(\v2\".cbs.events.v1.TransactionReversedH\x00R\x13transactionReversed\x12W\n" +
 	"\x14transaction_rejected\x18* \x01(\v2\".cbs.events.v1.TransactionRejectedH\x00R\x13transactionRejected\x12H\n" +
@@ -3124,7 +3230,15 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\x06reason\x18\t \x01(\tR\x06reason\x12!\n" +
 	"\fexternal_ref\x18\n" +
 	" \x01(\tR\vexternalRefB\a\n" +
-	"\x05_rankB\xae\x01\n" +
+	"\x05_rank\"\xca\x01\n" +
+	"\x19ScreeningDecisionRecorded\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12!\n" +
+	"\fcommand_type\x18\x02 \x01(\tR\vcommandType\x12\x1b\n" +
+	"\ttype_code\x18\x03 \x01(\tR\btypeCode\x12\x18\n" +
+	"\aoutcome\x18\x04 \x01(\tR\aoutcome\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1c\n" +
+	"\treference\x18\x06 \x01(\tR\treferenceB\xae\x01\n" +
 	"\x11com.cbs.events.v1B\vEventsProtoP\x01Z6github.com/raphi011/cbs/api/gen/cbs/events/v1;eventsv1\xa2\x02\x03CEX\xaa\x02\rCbs.Events.V1\xca\x02\rCbs\\Events\\V1\xe2\x02\x19Cbs\\Events\\V1\\GPBMetadata\xea\x02\x0fCbs::Events::V1b\x06proto3"
 
 var (
@@ -3139,7 +3253,7 @@ func file_cbs_events_v1_events_proto_rawDescGZIP() []byte {
 	return file_cbs_events_v1_events_proto_rawDescData
 }
 
-var file_cbs_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_cbs_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_cbs_events_v1_events_proto_goTypes = []any{
 	(*Event)(nil),                     // 0: cbs.events.v1.Event
 	(*AccountOpened)(nil),             // 1: cbs.events.v1.AccountOpened
@@ -3174,12 +3288,13 @@ var file_cbs_events_v1_events_proto_goTypes = []any{
 	(*Posting)(nil),                   // 30: cbs.events.v1.Posting
 	(*Balance)(nil),                   // 31: cbs.events.v1.Balance
 	(*Hold)(nil),                      // 32: cbs.events.v1.Hold
-	nil,                               // 33: cbs.events.v1.Transaction.MetadataEntry
-	nil,                               // 34: cbs.events.v1.Transaction.PersonalMetadataEntry
-	(*timestamppb.Timestamp)(nil),     // 35: google.protobuf.Timestamp
+	(*ScreeningDecisionRecorded)(nil), // 33: cbs.events.v1.ScreeningDecisionRecorded
+	nil,                               // 34: cbs.events.v1.Transaction.MetadataEntry
+	nil,                               // 35: cbs.events.v1.Transaction.PersonalMetadataEntry
+	(*timestamppb.Timestamp)(nil),     // 36: google.protobuf.Timestamp
 }
 var file_cbs_events_v1_events_proto_depIdxs = []int32{
-	35, // 0: cbs.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	36, // 0: cbs.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
 	1,  // 1: cbs.events.v1.Event.account_opened:type_name -> cbs.events.v1.AccountOpened
 	2,  // 2: cbs.events.v1.Event.account_activated:type_name -> cbs.events.v1.AccountActivated
 	3,  // 3: cbs.events.v1.Event.account_blocked:type_name -> cbs.events.v1.AccountBlocked
@@ -3198,40 +3313,41 @@ var file_cbs_events_v1_events_proto_depIdxs = []int32{
 	17, // 16: cbs.events.v1.Event.asset_status_changed:type_name -> cbs.events.v1.AssetStatusChanged
 	18, // 17: cbs.events.v1.Event.suspense_item_opened:type_name -> cbs.events.v1.SuspenseItemOpened
 	19, // 18: cbs.events.v1.Event.suspense_item_cleared:type_name -> cbs.events.v1.SuspenseItemCleared
-	20, // 19: cbs.events.v1.Event.transaction_posted:type_name -> cbs.events.v1.TransactionPosted
-	21, // 20: cbs.events.v1.Event.transaction_reversed:type_name -> cbs.events.v1.TransactionReversed
-	22, // 21: cbs.events.v1.Event.transaction_rejected:type_name -> cbs.events.v1.TransactionRejected
-	23, // 22: cbs.events.v1.Event.balance_changed:type_name -> cbs.events.v1.BalanceChanged
-	24, // 23: cbs.events.v1.Event.hold_created:type_name -> cbs.events.v1.HoldCreated
-	25, // 24: cbs.events.v1.Event.hold_adjusted:type_name -> cbs.events.v1.HoldAdjusted
-	26, // 25: cbs.events.v1.Event.hold_captured:type_name -> cbs.events.v1.HoldCaptured
-	27, // 26: cbs.events.v1.Event.hold_released:type_name -> cbs.events.v1.HoldReleased
-	28, // 27: cbs.events.v1.Event.hold_expired:type_name -> cbs.events.v1.HoldExpired
-	11, // 28: cbs.events.v1.FeeCharged.fee:type_name -> cbs.events.v1.FeeState
-	11, // 29: cbs.events.v1.FeeWaived.fee:type_name -> cbs.events.v1.FeeState
-	29, // 30: cbs.events.v1.TransactionPosted.transaction:type_name -> cbs.events.v1.Transaction
-	31, // 31: cbs.events.v1.BalanceChanged.balance:type_name -> cbs.events.v1.Balance
-	32, // 32: cbs.events.v1.HoldCreated.hold:type_name -> cbs.events.v1.Hold
-	31, // 33: cbs.events.v1.HoldCreated.balance:type_name -> cbs.events.v1.Balance
-	32, // 34: cbs.events.v1.HoldAdjusted.hold:type_name -> cbs.events.v1.Hold
-	31, // 35: cbs.events.v1.HoldAdjusted.balance:type_name -> cbs.events.v1.Balance
-	32, // 36: cbs.events.v1.HoldCaptured.hold:type_name -> cbs.events.v1.Hold
-	31, // 37: cbs.events.v1.HoldCaptured.balance:type_name -> cbs.events.v1.Balance
-	32, // 38: cbs.events.v1.HoldReleased.hold:type_name -> cbs.events.v1.Hold
-	31, // 39: cbs.events.v1.HoldReleased.balance:type_name -> cbs.events.v1.Balance
-	32, // 40: cbs.events.v1.HoldExpired.hold:type_name -> cbs.events.v1.Hold
-	31, // 41: cbs.events.v1.HoldExpired.balance:type_name -> cbs.events.v1.Balance
-	35, // 42: cbs.events.v1.Transaction.booked_at:type_name -> google.protobuf.Timestamp
-	30, // 43: cbs.events.v1.Transaction.postings:type_name -> cbs.events.v1.Posting
-	31, // 44: cbs.events.v1.Transaction.balances:type_name -> cbs.events.v1.Balance
-	33, // 45: cbs.events.v1.Transaction.metadata:type_name -> cbs.events.v1.Transaction.MetadataEntry
-	34, // 46: cbs.events.v1.Transaction.personal_metadata:type_name -> cbs.events.v1.Transaction.PersonalMetadataEntry
-	35, // 47: cbs.events.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
-	48, // [48:48] is the sub-list for method output_type
-	48, // [48:48] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	33, // 19: cbs.events.v1.Event.screening_decision_recorded:type_name -> cbs.events.v1.ScreeningDecisionRecorded
+	20, // 20: cbs.events.v1.Event.transaction_posted:type_name -> cbs.events.v1.TransactionPosted
+	21, // 21: cbs.events.v1.Event.transaction_reversed:type_name -> cbs.events.v1.TransactionReversed
+	22, // 22: cbs.events.v1.Event.transaction_rejected:type_name -> cbs.events.v1.TransactionRejected
+	23, // 23: cbs.events.v1.Event.balance_changed:type_name -> cbs.events.v1.BalanceChanged
+	24, // 24: cbs.events.v1.Event.hold_created:type_name -> cbs.events.v1.HoldCreated
+	25, // 25: cbs.events.v1.Event.hold_adjusted:type_name -> cbs.events.v1.HoldAdjusted
+	26, // 26: cbs.events.v1.Event.hold_captured:type_name -> cbs.events.v1.HoldCaptured
+	27, // 27: cbs.events.v1.Event.hold_released:type_name -> cbs.events.v1.HoldReleased
+	28, // 28: cbs.events.v1.Event.hold_expired:type_name -> cbs.events.v1.HoldExpired
+	11, // 29: cbs.events.v1.FeeCharged.fee:type_name -> cbs.events.v1.FeeState
+	11, // 30: cbs.events.v1.FeeWaived.fee:type_name -> cbs.events.v1.FeeState
+	29, // 31: cbs.events.v1.TransactionPosted.transaction:type_name -> cbs.events.v1.Transaction
+	31, // 32: cbs.events.v1.BalanceChanged.balance:type_name -> cbs.events.v1.Balance
+	32, // 33: cbs.events.v1.HoldCreated.hold:type_name -> cbs.events.v1.Hold
+	31, // 34: cbs.events.v1.HoldCreated.balance:type_name -> cbs.events.v1.Balance
+	32, // 35: cbs.events.v1.HoldAdjusted.hold:type_name -> cbs.events.v1.Hold
+	31, // 36: cbs.events.v1.HoldAdjusted.balance:type_name -> cbs.events.v1.Balance
+	32, // 37: cbs.events.v1.HoldCaptured.hold:type_name -> cbs.events.v1.Hold
+	31, // 38: cbs.events.v1.HoldCaptured.balance:type_name -> cbs.events.v1.Balance
+	32, // 39: cbs.events.v1.HoldReleased.hold:type_name -> cbs.events.v1.Hold
+	31, // 40: cbs.events.v1.HoldReleased.balance:type_name -> cbs.events.v1.Balance
+	32, // 41: cbs.events.v1.HoldExpired.hold:type_name -> cbs.events.v1.Hold
+	31, // 42: cbs.events.v1.HoldExpired.balance:type_name -> cbs.events.v1.Balance
+	36, // 43: cbs.events.v1.Transaction.booked_at:type_name -> google.protobuf.Timestamp
+	30, // 44: cbs.events.v1.Transaction.postings:type_name -> cbs.events.v1.Posting
+	31, // 45: cbs.events.v1.Transaction.balances:type_name -> cbs.events.v1.Balance
+	34, // 46: cbs.events.v1.Transaction.metadata:type_name -> cbs.events.v1.Transaction.MetadataEntry
+	35, // 47: cbs.events.v1.Transaction.personal_metadata:type_name -> cbs.events.v1.Transaction.PersonalMetadataEntry
+	36, // 48: cbs.events.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
+	49, // [49:49] is the sub-list for method output_type
+	49, // [49:49] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_cbs_events_v1_events_proto_init() }
@@ -3258,6 +3374,7 @@ func file_cbs_events_v1_events_proto_init() {
 		(*Event_AssetStatusChanged)(nil),
 		(*Event_SuspenseItemOpened)(nil),
 		(*Event_SuspenseItemCleared)(nil),
+		(*Event_ScreeningDecisionRecorded)(nil),
 		(*Event_TransactionPosted)(nil),
 		(*Event_TransactionReversed)(nil),
 		(*Event_TransactionRejected)(nil),
@@ -3275,7 +3392,7 @@ func file_cbs_events_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_events_v1_events_proto_rawDesc), len(file_cbs_events_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   35,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

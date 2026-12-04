@@ -113,6 +113,27 @@ func held(ctx context.Context, tx pgx.Tx, accountID id.ID, statuses ...string) (
 	return a, "account_not_active", nil
 }
 
+// captures builds the postings of a capture on the account: those of the
+// type code, whose rule must debit the customer. A hold checks its type
+// with it.
+func captures(ctx context.Context, tx pgx.Tx, a accounts.Account, typeCode, amount string) (postings []*ledgerv1.PostingInput, rejection string, err error) {
+	if reserved(typeCode) {
+		return nil, "type_code_reserved", nil
+	}
+	postings, rejection, err = legs(ctx, tx, typeCode, a.AssetID, a.EntityID, &a.LedgerAccountID, nil, amount, "")
+	if err != nil || rejection != "" {
+		return nil, rejection, err
+	}
+	// The Ledger takes nothing else as a capture, and says so with an
+	// error, which would leave the command stuck.
+	for _, p := range postings {
+		if p.GetAccountId() == a.LedgerAccountID.String() && p.GetDirection() != ledgerv1.Direction_DIRECTION_DEBIT {
+			return nil, "type_code_not_for_capture", nil
+		}
+	}
+	return postings, "", nil
+}
+
 func (s *Service) CreateHold(ctx context.Context, req *connect.Request[corev1.CreateHoldRequest]) (*connect.Response[corev1.CreateHoldResponse], error) {
 	m := req.Msg
 	accountID, err := parseID("account_id", m.GetAccountId())
@@ -125,6 +146,9 @@ func (s *Service) CreateHold(ctx context.Context, req *connect.Request[corev1.Cr
 	if len(m.GetExternalRef()) > maxKeyLen {
 		return nil, invalid("external_ref: at most %d bytes", maxKeyLen)
 	}
+	if err := booking(ctx, m.GetTypeCode(), m.GetDetails()); err != nil {
+		return nil, err
+	}
 	expires := ""
 	if m.GetExpiresAt() != nil {
 		if err := m.GetExpiresAt().CheckValid(); err != nil {
@@ -133,15 +157,26 @@ func (s *Service) CreateHold(ctx context.Context, req *connect.Request[corev1.Cr
 		expires = m.GetExpiresAt().AsTime().Format(time.RFC3339Nano)
 	}
 	resp := &corev1.CreateHoldResponse{}
-	hash := commandlog.Hash("CreateHold", accountID.String(), m.GetAmount(), expires, m.GetExternalRef())
+	hash := hashWith(m.GetDetails(), "CreateHold", accountID.String(), m.GetAmount(), expires, m.GetExternalRef(), m.GetTypeCode())
 	err = s.run(ctx, req.Header(), m.GetMeta(), "CreateHold", hash, resp,
 		func(tx pgx.Tx, _ id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
-			a, rejection, err := held(ctx, tx, accountID, accounts.StatusActive)
-			resp.RejectionReason = rejection
-			return prepared{accountID: &accountID, rejection: rejection, ledgerRequest: &ledgerv1.CreateHoldRequest{
-				Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(), Kind: ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION,
-				Amount: m.GetAmount(), ExpiresAt: m.GetExpiresAt(), ExternalRef: m.GetExternalRef(),
-			}}, err
+			p, err := func() (prepared, error) {
+				a, rejection, err := held(ctx, tx, accountID, accounts.StatusActive)
+				if err != nil || rejection != "" {
+					return prepared{rejection: rejection}, err
+				}
+				// A hold of a type that cannot capture it could only be released.
+				if _, rejection, err := captures(ctx, tx, a, m.GetTypeCode(), m.GetAmount()); err != nil || rejection != "" {
+					return prepared{rejection: rejection}, err
+				}
+				p := prepared{ledgerRequest: &ledgerv1.CreateHoldRequest{
+					Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(), Kind: ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION,
+					Amount: m.GetAmount(), ExpiresAt: m.GetExpiresAt(), ExternalRef: m.GetExternalRef(),
+				}}
+				return p, hooked(ctx, tx, &p, "CreateHold", m.GetTypeCode(), a, m.GetAmount(), m.GetDetails())
+			}()
+			p.accountID, resp.RejectionReason = &accountID, p.rejection
+			return p, err
 		})
 	if err != nil {
 		return nil, err
@@ -179,24 +214,14 @@ func (s *Service) CaptureHold(ctx context.Context, req *connect.Request[corev1.C
 	err = s.run(ctx, req.Header(), m.GetMeta(), "CaptureHold", hash, resp,
 		func(tx pgx.Tx, _ id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
 			p, err := func() (prepared, error) {
-				if reserved(m.GetTypeCode()) {
-					return prepared{rejection: "type_code_reserved"}, nil
-				}
 				// A closing account too: what is under way has to end.
 				a, rejection, err := held(ctx, tx, accountID, accounts.StatusActive, accounts.StatusClosing)
 				if err != nil || rejection != "" {
 					return prepared{rejection: rejection}, err
 				}
-				postings, rejection, err := legs(ctx, tx, m.GetTypeCode(), a.AssetID, a.EntityID, &a.LedgerAccountID, nil, m.GetAmount(), "")
+				postings, rejection, err := captures(ctx, tx, a, m.GetTypeCode(), m.GetAmount())
 				if err != nil || rejection != "" {
 					return prepared{rejection: rejection}, err
-				}
-				// The Ledger takes nothing else as a capture, and says so
-				// with an error, which would leave the command stuck.
-				for _, p := range postings {
-					if p.GetAccountId() == a.LedgerAccountID.String() && p.GetDirection() != ledgerv1.Direction_DIRECTION_DEBIT {
-						return prepared{rejection: "type_code_not_for_capture"}, nil
-					}
 				}
 				return prepared{ledgerRequest: &ledgerv1.CaptureHoldRequest{
 					Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(), HoldId: holdID.String(), Amount: m.GetAmount(),

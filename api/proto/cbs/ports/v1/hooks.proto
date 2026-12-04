@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package cbs.ports.v1;
+
+// The pre-commit hook: Core asks it about a command after it has recorded
+// the intent and before anything reaches the Ledger, and waits for the
+// answer. A veto ends the command. The tenant sets per transaction type how
+// long Core waits and what happens when no answer comes: the command goes on
+// (fail-open) or is rejected (fail-closed).
+//
+// The caller is Core with its certificate; the tenant is in the request's
+// header.
+service HookService {
+  // PreCommit decides on one command. Core may ask again with the same
+  // decision_key, after a crash or when two of its processes complete the
+  // command at once: the hook answers the same and opens no second case.
+  // Core records the first answer it stores and acts on that one.
+  rpc PreCommit(PreCommitRequest) returns (PreCommitResponse);
+}
+
+message PreCommitRequest {
+  string decision_key = 1;
+  string command_type = 2; // PostTransaction or CreateHold
+  string type_code = 3;
+  string account_id = 4; // Core's id of the customer's account
+  string asset_code = 5;
+  string amount = 6; // in the asset's smallest unit, greater than 0
+  // What the rail knows of the payment, as it gave it to Core. Each may be
+  // empty; the last three are personal data.
+  string end_to_end_ref = 7;
+  string answers_ref = 8;
+  string counterparty_name = 9;
+  string reference_text = 10;
+  string identifier = 11;
+}
+
+enum Verdict {
+  VERDICT_UNSPECIFIED = 0; // not an answer: Core applies the failure policy
+  VERDICT_ALLOW = 1;
+  VERDICT_VETO = 2;
+}
+
+message PreCommitResponse {
+  Verdict verdict = 1;
+  string reason = 2; // of a veto, such as sanctions_match; at most 255 bytes
+  string reference = 3; // the hook's own, such as its case; at most 255 bytes
+}
