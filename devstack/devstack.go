@@ -35,6 +35,8 @@ import (
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
@@ -149,18 +151,6 @@ func OpenAccount(coreAddr, maker, checker, partyID, key string) (map[string]any,
 	return account, nil
 }
 
-// IBAN is the active IBAN of an account as GetAccount returns it, or empty.
-func IBAN(account map[string]any) string {
-	identifiers, _ := account["identifiers"].([]any)
-	for _, v := range identifiers {
-		if identifier, _ := v.(map[string]any); identifier["type"] == "iban" && identifier["status"] == "active" {
-			iban, _ := identifier["value"].(string)
-			return iban
-		}
-	}
-	return ""
-}
-
 // The machine clients of Dex, for the Gateway's edge.
 const (
 	ChannelID, ChannelSecret           = "channel-a", "channel-a-dev-secret"
@@ -202,7 +192,7 @@ func ClientToken(clientID, clientSecret string) (token, subject string, err erro
 // Gateway's rail adapter with the type codes it books, and the
 // synthetic-tenant check, and the sandbox page for the scale it shows amounts in.
 const (
-	ServiceAllow     = "gateway=ResolveIdentifier,ListEntities,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem;synthetic=PostTransaction;sandbox=ListAssets"
+	ServiceAllow     = "gateway=ResolveIdentifier,ListEntities,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem;synthetic=PostTransaction;sandbox=ListAssets;onboarding=SetPartyStatus,OpenAccount"
 	ServiceTypeCodes = "gateway=SIMRAIL_;synthetic=DEPOSIT,WITHDRAWAL"
 )
 
@@ -436,16 +426,13 @@ func (s *Stack) SimRail() error {
 // AssetScale asks Core for the scale of an asset of the stack's tenant
 // (C159), as the sandbox with a certificate of its own.
 func (s *Stack) AssetScale(code string) (int, error) {
-	tlsConfig, err := mtls.DevFiles(s.dir, "sandbox").Client()
+	core, err := s.coreService("sandbox")
 	if err != nil {
 		return 0, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	core := corev1connect.NewCoreServiceClient(&http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig}}, "https://"+s.ServiceAddr)
-	req := connect.NewRequest(&corev1.ListAssetsRequest{})
-	req.Header().Set(tenant.Header, s.TenantID)
-	list, err := core.ListAssets(ctx, req)
+	list, err := core.ListAssets(ctx, connect.NewRequest(&corev1.ListAssetsRequest{}))
 	if err != nil {
 		return 0, fmt.Errorf("core ListAssets: %w", err)
 	}
@@ -455,6 +442,53 @@ func (s *Stack) AssetScale(code string) (int, error) {
 		}
 	}
 	return 0, fmt.Errorf("the tenant has no asset %s", code)
+}
+
+// coreService is a client of Core's listener for services with the
+// certificate of name, for the stack's tenant.
+func (s *Stack) coreService(name string) (corev1connect.CoreServiceClient, error) {
+	tlsConfig, err := mtls.DevFiles(s.dir, name).Client()
+	if err != nil {
+		return nil, err
+	}
+	return corev1connect.NewCoreServiceClient(&http.Client{Transport: &http.Transport{TLSClientConfig: tlsConfig}}, "https://"+s.ServiceAddr,
+		connect.WithInterceptors(connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
+			return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+				req.Header().Set(tenant.Header, s.TenantID)
+				return next(ctx, req)
+			}
+		}))), nil
+}
+
+// Onboard is the bank's onboarding system taking on a customer: it records
+// the passed identity check and opens a current account of the entity MAIN,
+// which needs no checker for it. The idempotency keys start with key. It
+// returns the account and its IBAN; the account is active.
+func (s *Stack) Onboard(partyID, key string) (accountID, iban string, err error) {
+	core, err := s.coreService("onboarding")
+	if err != nil {
+		return "", "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	meta := func(step string) *corev1.CommandMeta {
+		return &corev1.CommandMeta{IdempotencyKey: key + "-" + step, IssuedAt: timestamppb.Now()}
+	}
+	if _, err := core.SetPartyStatus(ctx, connect.NewRequest(&corev1.SetPartyStatusRequest{
+		Meta: meta("verify"), PartyId: partyID, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
+	})); err != nil {
+		return "", "", fmt.Errorf("core SetPartyStatus: %w", err)
+	}
+	opened, err := core.OpenAccount(ctx, connect.NewRequest(&corev1.OpenAccountRequest{
+		Meta: meta("open"), ProductCode: "current_account", EntityCode: "MAIN", PartyId: partyID,
+	}))
+	if err != nil {
+		return "", "", fmt.Errorf("core OpenAccount: %w", err)
+	}
+	if m := opened.Msg; m.RejectionReason != "" || m.AccountId == "" || m.Iban == "" {
+		return "", "", fmt.Errorf("core OpenAccount: %v, want an account opened at once", m)
+	}
+	return opened.Msg.AccountId, opened.Msg.Iban, nil
 }
 
 // Webhooks starts the sender of webhooks, with a wrapping key of the run
@@ -612,7 +646,7 @@ func Start(staff map[string]string, stderr io.Writer) (s *Stack, err error) {
 			s.env = append(s.env, name+"="+s.dsn[name])
 		}
 	}
-	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "gateway", "synthetic", "sandbox"); err != nil {
+	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "gateway", "synthetic", "sandbox", "onboarding"); err != nil {
 		return nil, err
 	}
 	ledgerTLS, coreTLS, gatewayTLS := mtls.DevFiles(dir, "ledger"), mtls.DevFiles(dir, "core"), mtls.DevFiles(dir, "gateway")

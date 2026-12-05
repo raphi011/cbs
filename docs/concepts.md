@@ -199,7 +199,9 @@ The working answer is always the same shape: make one write the source of truth,
 
 **Rule.** A sensitive command is requested by one person and takes effect only when a different person approves it. The rule is in the system, not in a procedure.
 
-**Here.** `core/internal/approvals`: the maker's command is stored as a pending command and changes nothing (C77). The decider must not be the maker: `own_request` in `core/internal/api/lifecycle.go` and a CHECK in the schema (C79).
+Where a system decides a case by rules (straight-through processing, as for most account openings), the second person checks the rules instead of each case: changing them needs maker-checker, each decision keeps its inputs and the rule version, and a sample is reviewed afterwards.
+
+**Here.** `core/internal/approvals`: the maker's command is stored as a pending command and changes nothing (C77). The decider must not be the maker: `own_request` in `core/internal/api/lifecycle.go` and a CHECK in the schema (C79). An opening by the onboarding service runs at once (C179).
 
 ### An audit trail on every change
 

@@ -42,6 +42,7 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G74 A replay arriving while staff resolve its intent can reach the Ledger; the truth then wins over a written `failed`. Untested.
 - G75 After a Ledger outage over about five minutes every pending intent is stuck and needs a click each; no "resolve all".
 - G92 No command changes a product's terms.
+- G205 The onboarding system is a certificate on Core's service listener: nothing limits which products, entities or parties it opens for (a business account skips the checker too), and Core keeps no reference to its decision beyond the actor. No channel at the edge reaches `OpenAccount`.
 - G145 A failed opening keeps its IBAN reserved; a failed `AddAsset` keeps the code `adding`.
 
 ## Scheduler and fees

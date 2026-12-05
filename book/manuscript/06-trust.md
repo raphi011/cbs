@@ -68,6 +68,7 @@ Every caller is one of four kinds of principal, and each kind gets its own crede
 
 **Rules.**
 
+- An account opened by the bank's onboarding system needs no checker. Its decision (identity check, sanctions and PEP screening, fraud score, a credit check if the product lends) follows rules that are versioned and changed under maker-checker, keeps its inputs and the rule version, and is sampled for review afterwards; a referred application is decided by people there. An account staff open needs a checker. Either way the account is pending until its owner is verified.
 - The end customer never authenticates to the core. The channel does that and passes the party id as on-behalf-of. Core checks the party's role on the account and logs both identities.
 - A plugin credential is scoped to contract, tenant and transaction types. A statement plugin cannot post. A rail adapter can post only its own transaction type codes and only to its own settlement accounts.
 - Hook and port calls from Core to a plugin are signed and carry a tenant. Plugin responses are validated against the contract schema; a malformed veto counts as a timeout and follows the fail policy.
@@ -88,6 +89,7 @@ Every caller is one of four kinds of principal, and each kind gets its own crede
 | Threat | Control |
 | --- | --- |
 | Insider posts money to their own account | Maker-checker on manual postings, staff cannot act on accounts where they hold a party role, daily review of adjustment postings |
+| Insider opens accounts for customers who did not ask | Customers open accounts through the onboarding system, which has their consent; an account staff open needs a checker |
 | Compromised plugin credential | Narrow scope, per-tenant credential, rate limit, anomaly alert on posting volume per credential, one-step revocation |
 | Compromised Core issues bad postings | Ledger invariants still hold; internal accounts carry posting-type allow-lists; reconciliation against nostro and custody detects the outflow |
 | Database administrator alters history | Append-only grants, hash chain, signed roots stored outside the core's control |

@@ -165,10 +165,11 @@ func run(smoke bool) error {
 	return nil
 }
 
-// openCustomers opens an account for each customer of the traffic's
-// population, as staff: the maker asks, the checker approves, and a persona
-// with an overdraft gets its limit the same way. It returns the first
-// account's id too, for a synthetic round.
+// openCustomers onboards each customer of the traffic's population through
+// the onboarding system, which opens the account without a checker. A
+// persona with an overdraft gets its limit from staff: the maker asks, the
+// checker approves. It returns the first account's id too, for a synthetic
+// round.
 func openCustomers(stack *devstack.Stack, makerEmail, checkerEmail string) (customers []traffic.Customer, accountID string, err error) {
 	if !slices.Contains(devstack.ScreeningDeny, traffic.Sanctioned) {
 		return nil, "", fmt.Errorf("the screening does not deny %q, the name the traffic expects it to", traffic.Sanctioned)
@@ -184,22 +185,18 @@ func openCustomers(stack *devstack.Stack, makerEmail, checkerEmail string) (cust
 	for _, p := range traffic.Personas {
 		for n := range p.Count {
 			name := fmt.Sprintf("traffic-%s-%d", p.Name, n+1)
-			account, err := devstack.OpenAccount(stack.CoreAddr, maker, checker, name, name)
+			account, iban, err := stack.Onboard(name, name)
 			if err != nil {
 				return nil, "", fmt.Errorf("%s: %w", name, err)
 			}
-			iban := devstack.IBAN(account)
-			if iban == "" {
-				return nil, "", fmt.Errorf("%s: the account has no IBAN: %v", name, account)
-			}
 			if accountID == "" {
-				accountID, _ = account["accountId"].(string)
+				accountID = account
 			}
 			if p.OverdraftLimit > 0 {
 				meta := func(step string) map[string]any {
 					return map[string]any{"idempotencyKey": name + "-" + step, "issuedAt": time.Now().UTC().Format(time.RFC3339Nano)}
 				}
-				asked, err := devstack.Call(stack.CoreAddr, maker, "SetOverdraftLimit", map[string]any{"meta": meta("limit"), "accountId": account["accountId"], "limit": fmt.Sprint(p.OverdraftLimit)})
+				asked, err := devstack.Call(stack.CoreAddr, maker, "SetOverdraftLimit", map[string]any{"meta": meta("limit"), "accountId": account, "limit": fmt.Sprint(p.OverdraftLimit)})
 				if err != nil {
 					return nil, "", fmt.Errorf("%s: %w", name, err)
 				}
