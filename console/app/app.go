@@ -28,7 +28,9 @@ import (
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
+	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/money"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // htmx 2.0.4, https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js
@@ -50,6 +52,8 @@ type Config struct {
 	// client ClientID. URL is the console's address as the browser sees it,
 	// for the redirect back; empty: http:// and the listen address.
 	Issuer, ClientID, ClientSecret, URL string
+
+	Clock clock.Clock // nil: the system's
 }
 
 // App is the console, listening but not yet serving.
@@ -58,6 +62,7 @@ type App struct {
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
 	listener net.Listener
+	clock    clock.Clock
 	server   *http.Server
 }
 
@@ -99,6 +104,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		},
 		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
 		listener: listener,
+		clock:    cmp.Or[clock.Clock](cfg.Clock, clock.System{}),
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(static))
@@ -274,8 +280,10 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 // twice sends the same key, and Core executes it once.
 func newKey() string { return rand.Text() }
 
-func meta(r *http.Request) *corev1.CommandMeta {
-	return &corev1.CommandMeta{IdempotencyKey: r.PostFormValue("key")}
+// meta is issued when the form is sent: the key is the form's, so sending
+// it again is a replay whatever the time.
+func (a *App) meta(r *http.Request) *corev1.CommandMeta {
+	return &corev1.CommandMeta{IdempotencyKey: r.PostFormValue("key"), IssuedAt: timestamppb.New(a.clock.Now())}
 }
 
 func render(w http.ResponseWriter, r *http.Request, status int, page templ.Component) {
@@ -375,10 +383,13 @@ func (a *App) showSuspense(w http.ResponseWriter, r *http.Request, status int, o
 // clearSuspense asks to apply an item to an account or to send it back; a
 // checker approves it.
 func (a *App) clearSuspense(w http.ResponseWriter, r *http.Request) {
-	req := &corev1.ClearSuspenseItemRequest{Meta: meta(r), ItemId: r.PathValue("id")}
+	req := &corev1.ClearSuspenseItemRequest{Meta: a.meta(r), ItemId: r.PathValue("id")}
 	req.Resolution = &corev1.ClearSuspenseItemRequest_ReturnToSender{ReturnToSender: true}
-	if r.PostFormValue("resolution") == "apply" {
+	switch r.PostFormValue("resolution") {
+	case "apply":
 		req.Resolution = &corev1.ClearSuspenseItemRequest_ApplyToAccountId{ApplyToAccountId: strings.TrimSpace(r.PostFormValue("account_id"))}
+	case "freeze":
+		req.Resolution = &corev1.ClearSuspenseItemRequest_FreezeOnAccountId{FreezeOnAccountId: strings.TrimSpace(r.PostFormValue("account_id"))}
 	}
 	rejection, _, err := send(r.Context(), a.core.ClearSuspenseItem, req)
 	switch {
@@ -408,6 +419,14 @@ func (a *App) showHooks(w http.ResponseWriter, r *http.Request, status int, outc
 	render(w, r, status, hooksPage(signedIn(r.Context()).email, outcome, failed, policies.Msg.Policies, decisions.Msg.Decisions))
 }
 
+// vetoAction is divert if the form names the type code to divert with.
+func vetoAction(divertTypeCode string) corev1.VetoAction {
+	if divertTypeCode != "" {
+		return corev1.VetoAction_VETO_ACTION_DIVERT
+	}
+	return corev1.VetoAction_VETO_ACTION_REJECT
+}
+
 // The modes the policy form offers, by the name it sends.
 var hookModes = map[string]corev1.HookMode{
 	"fail_closed": corev1.HookMode_HOOK_MODE_FAIL_CLOSED,
@@ -418,9 +437,11 @@ var hookModes = map[string]corev1.HookMode{
 // setHookPolicy asks for a type code's policy; it applies once a checker
 // approves.
 func (a *App) setHookPolicy(w http.ResponseWriter, r *http.Request) {
+	divert := strings.TrimSpace(r.PostFormValue("divert_type_code"))
 	timeout, _ := strconv.Atoi(r.PostFormValue("timeout_ms")) // not a number: 0, which Core refuses unless the mode is off
 	rejection, _, err := send(r.Context(), a.core.SetHookPolicy, &corev1.SetHookPolicyRequest{
-		Meta: meta(r), TypeCode: strings.TrimSpace(r.PostFormValue("type_code")), Mode: hookModes[r.PostFormValue("mode")], TimeoutMs: int32(timeout),
+		Meta: a.meta(r), TypeCode: strings.TrimSpace(r.PostFormValue("type_code")), Mode: hookModes[r.PostFormValue("mode")], TimeoutMs: int32(timeout),
+		VetoAction: vetoAction(divert), DivertTypeCode: divert,
 	})
 	switch {
 	case err != nil:
@@ -446,7 +467,7 @@ func (a *App) createEntity(w http.ResponseWriter, r *http.Request) {
 	digits, _ := strconv.Atoi(r.PostFormValue("account_digits")) // not a number: 0, which Core refuses
 	field := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
 	rejection, _, err := send(r.Context(), a.core.CreateEntity, &corev1.CreateEntityRequest{
-		Meta: meta(r), Code: field("code"), Name: field("name"), Country: field("country"),
+		Meta: a.meta(r), Code: field("code"), Name: field("name"), Country: field("country"),
 		FunctionalCurrency: field("functional_currency"), BankCode: field("bank_code"), AccountDigits: int32(digits),
 	})
 	switch {
@@ -462,7 +483,7 @@ func (a *App) createEntity(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) copyProduct(w http.ResponseWriter, r *http.Request) {
 	rejection, _, err := send(r.Context(), a.core.CopyProduct, &corev1.CopyProductRequest{
-		Meta: meta(r), ProductCode: strings.TrimSpace(r.PostFormValue("product_code")),
+		Meta: a.meta(r), ProductCode: strings.TrimSpace(r.PostFormValue("product_code")),
 		FromEntityCode: r.PostFormValue("from_entity_code"), ToEntityCode: r.PostFormValue("to_entity_code"),
 	})
 	switch {
@@ -504,7 +525,7 @@ func send[Req, Resp any](ctx context.Context, command func(context.Context, *con
 // open asks for an account; it exists once a checker approves.
 func (a *App) open(w http.ResponseWriter, r *http.Request) {
 	rejection, _, err := send(r.Context(), a.core.OpenAccount, &corev1.OpenAccountRequest{
-		Meta: meta(r), ProductCode: productCurrentAccount, PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
+		Meta: a.meta(r), ProductCode: productCurrentAccount, PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
 		EntityCode: r.PostFormValue("entity_code"),
 	})
 	switch {
@@ -524,7 +545,7 @@ func (a *App) partyStatus(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("status") == "verified" {
 		status = corev1.PartyStatus_PARTY_STATUS_VERIFIED
 	}
-	resp, err := a.core.SetPartyStatus(r.Context(), connect.NewRequest(&corev1.SetPartyStatusRequest{Meta: meta(r), PartyId: partyID, Status: status}))
+	resp, err := a.core.SetPartyStatus(r.Context(), connect.NewRequest(&corev1.SetPartyStatusRequest{Meta: a.meta(r), PartyId: partyID, Status: status}))
 	if err != nil {
 		status, text := problem(r.Context(), err)
 		a.showHome(w, r, status, newKey(), text, true)
@@ -626,7 +647,7 @@ func (a *App) post(w http.ResponseWriter, r *http.Request) {
 	var resp *connect.Response[corev1.PostTransactionResponse]
 	if err == nil {
 		resp, err = a.core.PostTransaction(r.Context(), connect.NewRequest(&corev1.PostTransactionRequest{
-			Meta: meta(r), TypeCode: form.TypeCode, AccountId: r.PathValue("id"), Amount: amount,
+			Meta: a.meta(r), TypeCode: form.TypeCode, AccountId: r.PathValue("id"), Amount: amount,
 		}))
 	}
 	status := http.StatusOK
@@ -653,9 +674,13 @@ func (a *App) act(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch action {
 	case "block":
-		rejection, _, err = send(ctx, a.core.BlockAccount, &corev1.BlockAccountRequest{Meta: meta(r), AccountId: accountID, Debits: debits, Credits: credits})
+		rejection, _, err = send(ctx, a.core.BlockAccount, &corev1.BlockAccountRequest{Meta: a.meta(r), AccountId: accountID, Debits: debits, Credits: credits})
 	case "unblock":
-		rejection, approvalID, err = send(ctx, a.core.UnblockAccount, &corev1.UnblockAccountRequest{Meta: meta(r), AccountId: accountID, Debits: debits, Credits: credits})
+		rejection, approvalID, err = send(ctx, a.core.UnblockAccount, &corev1.UnblockAccountRequest{Meta: a.meta(r), AccountId: accountID, Debits: debits, Credits: credits})
+	case "freeze":
+		rejection, approvalID, err = send(ctx, a.core.FreezeAccount, &corev1.FreezeAccountRequest{Meta: a.meta(r), AccountId: accountID, AuthorityRef: value("authority_ref")})
+	case "unfreeze":
+		rejection, approvalID, err = send(ctx, a.core.UnfreezeAccount, &corev1.UnfreezeAccountRequest{Meta: a.meta(r), AccountId: accountID})
 	case "limit", "adjust":
 		var u unit
 		var amount string
@@ -664,25 +689,25 @@ func (a *App) act(w http.ResponseWriter, r *http.Request) {
 		}
 		if action == "limit" {
 			if amount, err = u.read("limit", value("limit")); err == nil {
-				rejection, approvalID, err = send(ctx, a.core.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: meta(r), AccountId: accountID, Limit: amount})
+				rejection, approvalID, err = send(ctx, a.core.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: a.meta(r), AccountId: accountID, Limit: amount})
 			}
 		} else if amount, err = u.read("amount", value("amount")); err == nil {
 			rejection, approvalID, err = send(ctx, a.core.PostManualAdjustment, &corev1.PostManualAdjustmentRequest{
-				Meta: meta(r), AccountId: accountID, Direction: corev1.Direction(corev1.Direction_value[value("direction")]),
+				Meta: a.meta(r), AccountId: accountID, Direction: corev1.Direction(corev1.Direction_value[value("direction")]),
 				Amount: amount, ReasonCode: value("reason_code"), DocumentRef: value("document_ref"),
 			})
 		}
 	case "party":
 		rejection, approvalID, err = send(ctx, a.core.SetPartyRole, &corev1.SetPartyRoleRequest{
-			Meta: meta(r), AccountId: accountID, PartyId: value("party_id"),
+			Meta: a.meta(r), AccountId: accountID, PartyId: value("party_id"),
 			Role: corev1.PartyRole(corev1.PartyRole_value[value("role")]), Remove: value("role") == "remove",
 		})
 	case "close":
-		rejection, approvalID, err = send(ctx, a.core.CloseAccount, &corev1.CloseAccountRequest{Meta: meta(r), AccountId: accountID})
+		rejection, approvalID, err = send(ctx, a.core.CloseAccount, &corev1.CloseAccountRequest{Meta: a.meta(r), AccountId: accountID})
 	case "complete":
-		rejection, _, err = send(ctx, a.core.CompleteClosure, &corev1.CompleteClosureRequest{Meta: meta(r), AccountId: accountID})
+		rejection, _, err = send(ctx, a.core.CompleteClosure, &corev1.CompleteClosureRequest{Meta: a.meta(r), AccountId: accountID})
 	case "fee":
-		rejection, _, err = send(ctx, a.core.ChargeFee, &corev1.ChargeFeeRequest{Meta: meta(r), AccountId: accountID})
+		rejection, _, err = send(ctx, a.core.ChargeFee, &corev1.ChargeFeeRequest{Meta: a.meta(r), AccountId: accountID})
 	default:
 		http.NotFound(w, r)
 		return
@@ -749,10 +774,10 @@ func (a *App) decide(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if r.PostFormValue("decision") == "reject" {
 		d.Outcome = "Rejected the request."
-		rejection, _, err = send(ctx, a.core.Reject, &corev1.RejectRequest{Meta: meta(r), ApprovalId: approvalID})
+		rejection, _, err = send(ctx, a.core.Reject, &corev1.RejectRequest{Meta: a.meta(r), ApprovalId: approvalID})
 	} else {
 		var resp *connect.Response[corev1.ApproveResponse]
-		if resp, err = a.core.Approve(ctx, connect.NewRequest(&corev1.ApproveRequest{Meta: meta(r), ApprovalId: approvalID})); err == nil {
+		if resp, err = a.core.Approve(ctx, connect.NewRequest(&corev1.ApproveRequest{Meta: a.meta(r), ApprovalId: approvalID})); err == nil {
 			rejection, d.AccountID = resp.Msg.RejectionReason, resp.Msg.AccountId
 		}
 	}
@@ -810,7 +835,7 @@ func (a *App) repair(w http.ResponseWriter, r *http.Request) {
 	switch queue {
 	case "intents":
 		var resp *connect.Response[corev1.ResolveIntentResponse]
-		if resp, err = a.core.ResolveIntent(ctx, connect.NewRequest(&corev1.ResolveIntentRequest{Meta: meta(r), IntentId: target})); err == nil {
+		if resp, err = a.core.ResolveIntent(ctx, connect.NewRequest(&corev1.ResolveIntentRequest{Meta: a.meta(r), IntentId: target})); err == nil {
 			rejection = resp.Msg.RejectionReason
 			out.Outcome = "Failed: the Ledger never executed the command. It can be entered again."
 			if resp.Msg.Resolution == "confirmed" {
@@ -819,11 +844,11 @@ func (a *App) repair(w http.ResponseWriter, r *http.Request) {
 		}
 	case "jobs":
 		jobID, _ := strconv.ParseInt(target, 10, 64)
-		rejection, _, err = send(ctx, a.core.RetryJob, &corev1.RetryJobRequest{Meta: meta(r), JobId: jobID})
+		rejection, _, err = send(ctx, a.core.RetryJob, &corev1.RetryJobRequest{Meta: a.meta(r), JobId: jobID})
 		out.Outcome = "The job runs again."
 	case "calendars":
 		day, business := strings.TrimSpace(r.PostFormValue("day")), r.PostFormValue("business") == "yes"
-		rejection, _, err = send(ctx, a.core.SetCalendarDay, &corev1.SetCalendarDayRequest{Meta: meta(r), CalendarId: target, Day: day, Business: business})
+		rejection, _, err = send(ctx, a.core.SetCalendarDay, &corev1.SetCalendarDayRequest{Meta: a.meta(r), CalendarId: target, Day: day, Business: business})
 		out.Outcome = "Done: " + day + " is " + map[bool]string{true: "a business day.", false: "not a business day."}[business]
 	default:
 		http.NotFound(w, r)
@@ -904,6 +929,10 @@ func details(c *corev1.PendingCommand, u unit) string {
 			m.GetFunctionalCurrency() + ", bank code " + m.GetBankCode() + ", " + strconv.Itoa(int(m.GetAccountDigits())) + " digits"
 	case *corev1.PendingCommand_UnblockAccount:
 		return "lift the block on " + which(c.UnblockAccount.GetDebits(), c.UnblockAccount.GetCredits())
+	case *corev1.PendingCommand_FreezeAccount:
+		return "freeze the account" + map[bool]string{true: ", authority reference " + c.FreezeAccount.GetAuthorityRef()}[c.FreezeAccount.GetAuthorityRef() != ""]
+	case *corev1.PendingCommand_UnfreezeAccount:
+		return "lift the freeze"
 	case *corev1.PendingCommand_SetOverdraftLimit:
 		return "overdraft limit " + u.withCode(c.SetOverdraftLimit.GetLimit())
 	case *corev1.PendingCommand_PostManualAdjustment:
@@ -921,6 +950,9 @@ func details(c *corev1.PendingCommand, u unit) string {
 	case *corev1.PendingCommand_ClearSuspenseItem:
 		if c.ClearSuspenseItem.GetReturnToSender() {
 			return "send suspense item " + c.ClearSuspenseItem.GetItemId() + " back"
+		}
+		if c.ClearSuspenseItem.GetFreezeOnAccountId() != "" {
+			return "apply suspense item " + c.ClearSuspenseItem.GetItemId() + " to this account, frozen"
 		}
 		return "apply suspense item " + c.ClearSuspenseItem.GetItemId() + " to this account"
 	case *corev1.PendingCommand_SetHookPolicy:

@@ -43,11 +43,16 @@ func requestHash(commandType string) *chain.Encoder {
 	return chain.NewEncoder(chain.TagRequest).Str(commandType)
 }
 
-// run executes a command exactly once per idempotency key, in one database
-// transaction: advisory lock on tenant and key, lookup in commands, fn, and
-// the complete commands row. fn fills resp. A replay of the same payload
-// fills resp from the stored response without calling fn; the same key with
-// another payload is an error. If fn fails, nothing is recorded.
+// run executes a command exactly once per idempotency key within the
+// idempotency window, in one database transaction: advisory lock on tenant
+// and key, lookup of the key, fn, and the complete commands row with its
+// key. fn fills resp. A replay of the same payload fills resp from the
+// stored response without calling fn; the same key with another payload is
+// an error. If fn fails, nothing is recorded.
+//
+// The issue time is checked before anything else. A command that passes was
+// issued within the window, so it was first received no longer ago than the
+// window plus the allowed skew, and its key is among those of window plus margin.
 func (s *service) run(
 	ctx context.Context, header http.Header, meta *ledgerv1.CommandMeta, commandType string, payload *chain.Encoder,
 	resp proto.Message, fn func(q *store.Queries, tenantID id.ID) (outcome, error),
@@ -58,6 +63,11 @@ func (s *service) run(
 	}
 	if meta.GetActor() == "" {
 		return invalid("meta.actor: must be set")
+	}
+	issued := meta.GetIssuedAt()
+	now := s.clock.Now()
+	if err := s.keys.Check(now, issued); err != nil {
+		return err
 	}
 	hash := payload.Sum()
 	return s.inTx(ctx, func(q *store.Queries, tenantID id.ID) error {
@@ -71,7 +81,9 @@ func (s *service) run(
 		if err := q.LockIdempotencyKey(ctx, store.LockIdempotencyKeyParams{TenantID: tenantID, IdempotencyKey: key}); err != nil {
 			return err
 		}
-		stored, err := q.GetCommand(ctx, key)
+		stored, err := q.GetCommandOfKey(ctx, store.GetCommandOfKeyParams{
+			IdempotencyKey: key, Since: pgtype.Timestamptz{Time: s.keys.Since(now), Valid: true},
+		})
 		if err == nil {
 			if stored.CommandType != commandType || !bytes.Equal(stored.RequestHash, hash[:]) {
 				return connect.NewError(connect.CodeAlreadyExists,
@@ -95,8 +107,17 @@ func (s *service) run(
 		if out.rejection != "" {
 			outcomeText = "rejected"
 		}
+		commandID := id.NewAt(now)
+		received := pgtype.Timestamptz{Time: now, Valid: true}
+		err = q.InsertIdempotencyKey(ctx, store.InsertIdempotencyKeyParams{
+			TenantID: tenantID, IdempotencyKey: key, ReceivedAt: received, CommandID: commandID,
+		})
+		if err != nil {
+			return err
+		}
 		return q.InsertCommand(ctx, store.InsertCommandParams{
 			TenantID:        tenantID,
+			CommandID:       commandID,
 			IdempotencyKey:  key,
 			CommandType:     commandType,
 			RequestHash:     hash[:],
@@ -109,7 +130,8 @@ func (s *service) run(
 			CorrelationID:   optional(meta.GetCorrelationId()),
 			CausationID:     optional(meta.GetCausationId()),
 			Traceparent:     optional(header.Get("Traceparent")),
-			ReceivedAt:      pgtype.Timestamptz{Time: s.clock.Now(), Valid: true},
+			IssuedAt:        pgtype.Timestamptz{Time: issued.AsTime(), Valid: true},
+			ReceivedAt:      received,
 			AccountID:       out.rejectedBy,
 		})
 	})
@@ -248,12 +270,17 @@ func (s *service) OpenAccount(ctx context.Context, req *connect.Request[ledgerv1
 	if err != nil {
 		return nil, err
 	}
+	normalSide, ok := directionText(m.GetNormalSide())
+	if !ok {
+		return nil, invalid("normal_side: not set or unknown")
+	}
 	checked := int64(0)
 	if m.GetChecked() {
 		checked = 1
 	}
 	resp := &ledgerv1.OpenAccountResponse{}
-	err = s.run(ctx, req.Header(), m.GetMeta(), "OpenAccount", requestHash("OpenAccount").ID(entityID).ID(assetID).Int(checked), resp,
+	hash := requestHash("OpenAccount").ID(entityID).ID(assetID).Int(checked).Str(normalSide)
+	err = s.run(ctx, req.Header(), m.GetMeta(), "OpenAccount", hash, resp,
 		func(q *store.Queries, tenantID id.ID) (outcome, error) {
 			status, err := q.GetAssetStatusForShare(ctx, assetID)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -268,7 +295,7 @@ func (s *service) OpenAccount(ctx context.Context, req *connect.Request[ledgerv1
 			accountID := id.New(s.clock)
 			resp.AccountId = accountID.String()
 			err = q.InsertAccount(ctx, store.InsertAccountParams{
-				TenantID: tenantID, AccountID: accountID, EntityID: entityID, AssetID: assetID, Checked: m.GetChecked(),
+				TenantID: tenantID, AccountID: accountID, EntityID: entityID, AssetID: assetID, NormalSide: normalSide, Checked: m.GetChecked(),
 				CreatedAt: pgtype.Timestamptz{Time: s.clock.Now(), Valid: true},
 			})
 			if err != nil {

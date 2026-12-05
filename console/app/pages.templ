@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -22,6 +23,10 @@ func direction(d corev1.Direction) string {
 
 func blocked(a *corev1.Account) string {
 	switch {
+	case a.Frozen && a.BlockCredits:
+		return "frozen, credits too"
+	case a.Frozen:
+		return "frozen"
 	case a.BlockDebits && a.BlockCredits:
 		return "debits and credits"
 	case a.BlockDebits:
@@ -316,6 +321,9 @@ templ suspensePage(user, outcome string, failed bool, items []*corev1.SuspenseIt
 								<input type="hidden" name="key" value={ newKey() }/>
 								<input name="account_id" class="id" size="36" placeholder="account" aria-label="Account to apply the item to"/>
 								<button name="resolution" value="apply">apply</button>
+								if i.Reason == corev1.SuspenseReason_SUSPENSE_REASON_SCREENING {
+									<button name="resolution" value="freeze">apply, frozen</button>
+								}
 								<button name="resolution" value="return">send back</button>
 							</form>
 						</td>
@@ -341,6 +349,7 @@ templ hooksPage(user, outcome string, failed bool, policies []*corev1.HookPolicy
 					<tr>
 						<th>Type code</th>
 						<th>Mode</th>
+						<th>On a veto</th>
 						<th class="num">Waits, ms</th>
 						<th class="num">Version</th>
 						<th>Set at</th>
@@ -350,6 +359,7 @@ templ hooksPage(user, outcome string, failed bool, policies []*corev1.HookPolicy
 						<tr>
 							<td>{ p.TypeCode }</td>
 							<td>{ hookMode(p.Mode) }</td>
+							<td id={ "veto-" + p.TypeCode }>{ cmp.Or(p.DivertTypeCode, "reject") }</td>
 							<td class="num">{ strconv.Itoa(int(p.TimeoutMs)) }</td>
 							<td class="num">{ strconv.Itoa(int(p.Version)) }</td>
 							<td>{ timestamp(p.SetAt) }</td>
@@ -379,6 +389,10 @@ templ hooksPage(user, outcome string, failed bool, policies []*corev1.HookPolicy
 				<label>
 					Waits, ms (0 when off)
 					<input name="timeout_ms" type="number" min="0" max="10000" value="2000" required/>
+				</label>
+				<label>
+					On a veto, divert with type code (empty: reject)
+					<input name="divert_type_code" maxlength="255"/>
 				</label>
 				<button>Request the hook</button>
 			</form>
@@ -651,6 +665,7 @@ templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.
 					<th class="num">Booked</th>
 					<th class="num">Pending debit</th>
 					<th class="num">Reserved</th>
+					<th class="num">Pending credit</th>
 					<th class="num">Credit limit</th>
 					<th class="num">Available</th>
 				</tr>
@@ -658,6 +673,7 @@ templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.
 					<td class="num" id="booked">{ u.show(balance.Booked) }</td>
 					<td class="num">{ u.show(balance.PendingDebit) }</td>
 					<td class="num">{ u.show(balance.Reserved) }</td>
+					<td class="num">{ u.show(balance.PendingCredit) }</td>
 					<td class="num">{ u.show(balance.CreditLimit) }</td>
 					<td class="num" id="available">{ u.show(balance.Available) }</td>
 				</tr>
@@ -695,6 +711,15 @@ templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.
 				<label><span><input type="checkbox" name="debits" value="1"/> debits</span></label>
 				<label><span><input type="checkbox" name="credits" value="1"/> credits</span></label>
 				<button>Request to lift the block</button>
+			</form>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/freeze") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("freeze") }/>
+				<label>Authority reference <input name="authority_ref" maxlength="255"/></label>
+				<button>Request a freeze</button>
+			</form>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/unfreeze") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("unfreeze") }/>
+				<button>Request to lift the freeze</button>
 			</form>
 		</section>
 		<section>

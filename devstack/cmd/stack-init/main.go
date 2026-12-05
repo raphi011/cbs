@@ -5,7 +5,7 @@
 // the stack's volume, so a second `up` makes nothing again.
 //
 //	stack-init prepare    the dev CA with a certificate per service, the
-//	                      Ledger's root key and the webhook signing key,
+//	                      Ledger's root key and the key that wraps the endpoints' signing keys,
 //	                      then the migrations of the three databases
 //	stack-init synthetic  a tenant with its reference data and staff, an
 //	                      account and an endpoint for the synthetic-tenant
@@ -88,7 +88,7 @@ func prepare() error {
 	}); err != nil {
 		return err
 	}
-	for _, name := range []string{"root.key", "signing.key"} {
+	for _, name := range []string{"root.key", "wrapping.key"} {
 		if _, err := once(name, func() (string, error) {
 			seed := make([]byte, 32)
 			_, _ = rand.Read(seed) // never fails
@@ -154,18 +154,19 @@ func synthetic() error {
 	if err != nil {
 		return err
 	}
-	if _, err := once("synthetic.endpoint", func() (string, error) {
+	printed, err := once("synthetic.endpoint", func() (string, error) {
 		return run("gateway", "admin", "add-endpoint", "-allow-private-endpoints", tenant, "http://"+devstack.SyntheticAddr+"/")
-	}); err != nil {
-		return err
-	}
-	printed, err := run("gateway", "admin", "public-key")
+	})
 	if err != nil {
 		return err
 	}
-	_, key, _ := strings.Cut(printed, " ")
+	// The endpoint's own key signs what the check receives.
+	_, _, key, err := devstack.EndpointFields(printed)
+	if err != nil {
+		return err
+	}
 	// The first round's events are published only if the relay reads by then.
-	if err := devstack.WaitRelay(os.Getenv("GATEWAY_LEDGER_RELAY_DSN"), os.Getenv("GATEWAY_CORE_RELAY_DSN")); err != nil {
+	if err := devstack.WaitRelay(os.Getenv("GATEWAY_LEDGER_RELAY_DSN"), os.Getenv("GATEWAY_CORE_RELAY_DSN"), os.Getenv("GATEWAY_RELAY_DSN")); err != nil {
 		return err
 	}
 	return syscall.Exec("/gateway", []string{"gateway", "synthetic", "-addr", devstack.SyntheticAddr, "-tenant", tenant, "-account", account, "-webhook-key", key}, os.Environ())

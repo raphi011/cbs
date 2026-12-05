@@ -61,8 +61,9 @@ const (
 
 // WebhookServiceClient is a client for the cbs.gateway.v1.WebhookService service.
 type WebhookServiceClient interface {
-	// AddEndpoint registers an endpoint. It gets the events that are read
-	// from the tenant's topic from now on. Twice is two endpoints.
+	// AddEndpoint registers an endpoint and makes its signing key. It gets
+	// the events that are read from the tenant's topic from now on. Twice is
+	// two endpoints, each with a key.
 	AddEndpoint(context.Context, *connect.Request[v1.AddEndpointRequest]) (*connect.Response[v1.AddEndpointResponse], error)
 	ListEndpoints(context.Context, *connect.Request[v1.ListEndpointsRequest]) (*connect.Response[v1.ListEndpointsResponse], error)
 	// DisableEndpoint ends an endpoint for good: what it was still owed is
@@ -160,8 +161,9 @@ func (c *webhookServiceClient) Replay(ctx context.Context, req *connect.Request[
 
 // WebhookServiceHandler is an implementation of the cbs.gateway.v1.WebhookService service.
 type WebhookServiceHandler interface {
-	// AddEndpoint registers an endpoint. It gets the events that are read
-	// from the tenant's topic from now on. Twice is two endpoints.
+	// AddEndpoint registers an endpoint and makes its signing key. It gets
+	// the events that are read from the tenant's topic from now on. Twice is
+	// two endpoints, each with a key.
 	AddEndpoint(context.Context, *connect.Request[v1.AddEndpointRequest]) (*connect.Response[v1.AddEndpointResponse], error)
 	ListEndpoints(context.Context, *connect.Request[v1.ListEndpointsRequest]) (*connect.Response[v1.ListEndpointsResponse], error)
 	// DisableEndpoint ends an endpoint for good: what it was still owed is

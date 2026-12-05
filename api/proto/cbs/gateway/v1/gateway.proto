@@ -18,8 +18,9 @@ import "google/protobuf/timestamp.proto";
 // AddEndpoint, DisableEndpoint and Replay; webhooks:restricted, on top of
 // webhooks:write, to add a restricted endpoint. No scope includes another.
 service WebhookService {
-  // AddEndpoint registers an endpoint. It gets the events that are read
-  // from the tenant's topic from now on. Twice is two endpoints.
+  // AddEndpoint registers an endpoint and makes its signing key. It gets
+  // the events that are read from the tenant's topic from now on. Twice is
+  // two endpoints, each with a key.
   rpc AddEndpoint(AddEndpointRequest) returns (AddEndpointResponse);
   rpc ListEndpoints(ListEndpointsRequest) returns (ListEndpointsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -49,6 +50,11 @@ message AddEndpointRequest {
 
 message AddEndpointResponse {
   string endpoint_id = 1;
+  // The endpoint's own signing key, made with it: every delivery to it is
+  // signed with this key and names key_id in Webhook-Key-Id. The public
+  // half, 32 bytes of Ed25519.
+  string key_id = 2;
+  bytes public_key = 3;
 }
 
 message ListEndpointsRequest {}
@@ -62,6 +68,8 @@ message Endpoint {
   string url = 2;
   bool restricted = 3;
   bool disabled = 4;
+  string key_id = 5;
+  bytes public_key = 6;
 }
 
 message DisableEndpointRequest {

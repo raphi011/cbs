@@ -22,10 +22,12 @@ type Intent struct {
 	Actor             string
 	CorrelationID     *string
 	Traceparent       *string
+	IssuedAt          pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
 	CompletedAt       pgtype.Timestamptz
 	Attempts          int32
 	LastError         *string
 	HookRequest       []byte
 	HookPolicyVersion *int32
+	DivertRequest     []byte
 }

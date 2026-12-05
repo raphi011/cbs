@@ -6,12 +6,16 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON river_job, river_leader, river_queue, ri
 GRANT USAGE ON SEQUENCE river_job_id_seq, river_notification_id_seq TO gateway_app;
 
 -- Where a tenant's events are sent to. A restricted endpoint gets the
--- events of the tenant's restricted topic, with the personal fields.
+-- events of the tenant's restricted topic, with the personal fields. Each
+-- has an Ed25519 key of its own that signs its deliveries (ch. 6).
 CREATE TABLE webhook_endpoints (
     tenant_id   uuid NOT NULL,
     endpoint_id uuid NOT NULL,
     url         text NOT NULL,
     restricted  boolean NOT NULL,
+    key_id      text NOT NULL,
+    public_key  bytea NOT NULL,
+    signing_key bytea NOT NULL, -- the key's seed, wrapped for this endpoint
     status      text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, endpoint_id)

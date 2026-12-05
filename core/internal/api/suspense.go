@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -16,6 +17,7 @@ import (
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
+	portsv1 "github.com/raphi011/cbs/api/gen/cbs/ports/v1"
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
@@ -35,6 +37,9 @@ func (s *Service) OpenSuspenseItem(ctx context.Context, req *connect.Request[cor
 	reason := suspenseReason(m.GetReason())
 	if !slices.Contains(suspense.Reasons, reason) {
 		return nil, invalid("reason: must be set")
+	}
+	if reason == suspense.Screening {
+		return nil, invalid("reason: a screening item is opened by the veto of a hook, not by a caller")
 	}
 	if err := text("asset_code", m.GetAssetCode()); err != nil {
 		return nil, err
@@ -147,15 +152,21 @@ func (s *Service) ClearSuspenseItem(ctx context.Context, req *connect.Request[co
 		if !r.ReturnToSender {
 			return nil, invalid("return_to_sender: must be true")
 		}
+	case *corev1.ClearSuspenseItemRequest_FreezeOnAccountId:
+		a, err := parseID("freeze_on_account_id", r.FreezeOnAccountId)
+		if err != nil {
+			return nil, err
+		}
+		accountID = &a
 	default:
-		return nil, invalid("resolution: apply_to_account_id or return_to_sender must be set")
+		return nil, invalid("resolution: apply_to_account_id, return_to_sender or freeze_on_account_id must be set")
 	}
 	resp := &corev1.ClearSuspenseItemResponse{}
 	applyTo := "" // a return
 	if accountID != nil {
 		applyTo = accountID.String()
 	}
-	hash := commandlog.Hash("ClearSuspenseItem", itemID.String(), applyTo)
+	hash := commandlog.Hash("ClearSuspenseItem", itemID.String(), applyTo, strconv.FormatBool(m.GetFreezeOnAccountId() != ""))
 	err = s.request(ctx, req, m.GetMeta(), hash, resp, accountID,
 		&corev1.PendingCommand{Command: &corev1.PendingCommand_ClearSuspenseItem{ClearSuspenseItem: m}},
 		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
@@ -189,6 +200,11 @@ func checkClearing(ctx context.Context, tx pgx.Tx, c *corev1.ClearSuspenseItemRe
 		return item, "", nil
 	case a.Status != accounts.StatusActive:
 		return item, "account_not_active", nil
+	case c.GetFreezeOnAccountId() != "" && item.Reason != suspense.Screening:
+		return item, "suspense_item_not_screening", nil
+	case c.GetFreezeOnAccountId() != "" && a.FreezeHoldID == nil:
+		// The freeze is a decision of its own, with its own checker.
+		return item, "account_not_frozen", nil
 	case a.AssetID != item.AssetID:
 		return item, "asset_mismatch", nil
 	case a.EntityID != item.EntityID:
@@ -200,8 +216,10 @@ func checkClearing(ctx context.Context, tx pgx.Tx, c *corev1.ClearSuspenseItemRe
 
 // clearSuspenseItem is the approved clearing: the item is taken, and the
 // Ledger is asked for the posting out of the suspense account. a is the
-// account to apply it to, locked; nil for a return.
-func clearSuspenseItem(ctx context.Context, tx pgx.Tx, item suspense.Item, a *accounts.Account, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
+// account to apply it to, locked; nil for a return. frozen: the account is
+// frozen and the clearing asked for that, so its sweep flag puts the amount
+// into the freeze hold.
+func clearSuspenseItem(ctx context.Context, tx pgx.Tx, item suspense.Item, a *accounts.Account, frozen bool, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
 	typeCode, customer := suspense.ReturnTypeCode(item.TypeCode), (*id.ID)(nil)
 	var accountID *id.ID
 	if a != nil {
@@ -224,7 +242,7 @@ func clearSuspenseItem(ctx context.Context, tx pgx.Tx, item suspense.Item, a *ac
 	meta[MetaSuspenseItem] = item.ItemID.String()
 	return prepared{accountID: accountID, ledgerRequest: &ledgerv1.PostTransactionRequest{
 		Meta: ledgerMeta, TypeCode: typeCode, Postings: postings, Metadata: meta,
-	}}, suspense.StartClearing(ctx, tx, item.ItemID, accountID)
+	}}, suspense.StartClearing(ctx, tx, item.ItemID, accountID, frozen)
 }
 
 func applyClearSuspenseItem(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
@@ -363,4 +381,55 @@ func (s *Service) SuspenseControl(ctx context.Context, tenantID id.ID) (differen
 	}
 	slices.Sort(differences)
 	return differences, nil
+}
+
+// diverted records a vetoed credit that the Ledger booked to screening
+// suspense: the item, open from the start, and the command as rejected with
+// the item's id. A diversion the Ledger refused leaves nothing.
+func (s *Service) diverted(ctx context.Context, tx pgx.Tx, in intents.Intent, a *ledgerv1.PostTransactionResponse) (proto.Message, string, error) {
+	if r := a.GetRejectionReason(); r != "" {
+		return &corev1.PostTransactionResponse{RejectionReason: r}, r, nil
+	}
+	var divert ledgerv1.PostTransactionRequest
+	var asked portsv1.PreCommitRequest
+	if err := errors.Join(proto.Unmarshal(in.DivertRequest, &divert), proto.Unmarshal(in.HookRequest, &asked)); err != nil {
+		return nil, "", err
+	}
+	itemID, err := id.Parse(divert.GetMetadata()[MetaSuspenseItem])
+	if err != nil {
+		return nil, "", fmt.Errorf("intent %s: suspense item: %w", in.IntentID, err)
+	}
+	transactionID, err := id.Parse(a.GetTransactionId())
+	if err != nil {
+		return nil, "", err
+	}
+	amount, err := money.Parse(asked.GetAmount())
+	if err != nil {
+		return nil, "", err
+	}
+	account, err := accounts.Get(ctx, tx, *in.AccountID)
+	if err != nil {
+		return nil, "", err
+	}
+	err = suspense.Begin(ctx, tx, suspense.New{
+		TenantID: in.TenantID, ItemID: itemID, Reason: suspense.Screening, AssetID: account.AssetID, EntityID: account.EntityID, Amount: amount,
+		TypeCode: divert.GetTypeCode(), EndToEndRef: asked.GetEndToEndRef(), AnswersRef: asked.GetAnswersRef(),
+		CounterpartyName: asked.GetCounterpartyName(), ReferenceText: asked.GetReferenceText(), Identifier: asked.GetIdentifier(),
+		OpenedBy: in.Actor, OpenedAt: pgtype.Timestamptz{Time: s.clock.Now(), Valid: true},
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	if err := suspense.Opened(ctx, tx, itemID, transactionID); err != nil {
+		return nil, "", err
+	}
+	err = s.emit(ctx, tx, in.TenantID, itemID, originOf(in), func(e *eventsv1.Event) {
+		e.Payload = &eventsv1.Event_SuspenseItemOpened{SuspenseItemOpened: &eventsv1.SuspenseItemOpened{
+			ItemId: itemID.String(), Reason: suspense.Screening, AssetId: account.AssetID.String(), EntityId: account.EntityID.String(),
+			Amount: asked.GetAmount(), TransactionId: a.GetTransactionId(), EndToEndRef: asked.GetEndToEndRef(),
+		}}
+	})
+	return &corev1.PostTransactionResponse{
+		RejectionReason: screeningDiverted, TransactionId: a.GetTransactionId(), BookedAt: a.GetBookedAt(), SuspenseItemId: itemID.String(),
+	}, screeningDiverted, err
 }

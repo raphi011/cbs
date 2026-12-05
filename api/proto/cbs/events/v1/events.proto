@@ -7,8 +7,9 @@ import "google/protobuf/timestamp.proto";
 // The public event contract: business facts in the past tense. An event is
 // committed in the database transaction of the change it describes and
 // published at least once; consumers deduplicate on event_id. Order holds
-// per message key on a topic: Core's events are keyed by aggregate_id, the
-// Ledger's by the ledger account id. There is no order across keys.
+// per message key on a topic: Core's and the Gateway's events are keyed by
+// aggregate_id, the Ledger's by the ledger account id. There is no order
+// across keys.
 //
 // A tenant has two topics. cbs.<tenant_id>.events has every event without
 // personal data; cbs.<tenant_id>.events.restricted has every event, with
@@ -28,7 +29,8 @@ message Event {
   string tenant_id = 4;
   // What the event is about: an account at Core, an account at the Ledger,
   // a hold, a calendar, an asset, a suspense item, or an intent that names no account. Empty for a
-  // transaction.rejected that is about no account.
+  // transaction.rejected that is about no account. For a Gateway adapter's
+  // payment: the adapter and the payment's reference, such as simrail:<ref>.
   string aggregate_id = 5;
   // Core's events and the hold events count the events of the aggregate
   // from 1 without a gap. transaction.posted, transaction.reversed and
@@ -76,6 +78,10 @@ message Event {
     HoldCaptured hold_captured = 46; // hold.captured
     HoldReleased hold_released = 47; // hold.released
     HoldExpired hold_expired = 48; // hold.expired
+
+    // The facts of the Gateway's adapters, from the Gateway's outbox.
+    PaymentReceived payment_received = 60; // payment.received
+    PaymentReturned payment_returned = 61; // payment.returned
   }
 }
 
@@ -98,18 +104,24 @@ message AccountActivated {
   string account_id = 1;
 }
 
-// A block was set. The flags are the account's blocks after it.
+// A block was set: a flag, or a full freeze. The fields are the account's
+// blocks after it.
 message AccountBlocked {
   string account_id = 1;
   bool block_debits = 2;
   bool block_credits = 3;
+  bool frozen = 4;
+  string freeze_hold_id = 5; // the Ledger's hold that keeps the frozen money
+  string authority_ref = 6; // of the freeze this event is about, if it has one
 }
 
-// A block was lifted. The flags are the account's blocks after it.
+// A block was lifted: a flag, or a freeze. The fields are the account's
+// blocks after it.
 message AccountUnblocked {
   string account_id = 1;
   bool block_debits = 2;
   bool block_credits = 3;
+  bool frozen = 4;
 }
 
 // The closure was approved: the account takes no more customer postings
@@ -231,8 +243,8 @@ message SuspenseItemOpened {
 // The item's amount left suspense.
 message SuspenseItemCleared {
   string item_id = 1;
-  string resolution = 2; // applied, returned
-  string account_id = 3; // Core's account it was applied to; empty for a return
+  string resolution = 2; // applied, returned, frozen
+  string account_id = 3; // Core's account it was applied to or frozen on; empty for a return
   string transaction_id = 4; // at the Ledger
   string end_to_end_ref = 5;
 }
@@ -335,6 +347,7 @@ message Balance {
   string available = 6;
   int64 last_seq = 7; // the seq of the account's newest posting
   string asset_id = 8; // of the account: its amounts are in this asset's smallest unit
+  string pending_credit = 9; // open incoming holds: detected, not booked, never spendable
 }
 
 // A hold as it is after the event.
@@ -363,4 +376,32 @@ message ScreeningDecisionRecorded {
   string outcome = 4;
   string reason = 5; // the hook's, of a veto; may be empty
   string reference = 6; // the hook's own, such as its case; may be empty
+}
+
+// A rail delivered a payment for an account of the bank. Nothing is booked
+// yet: the Ledger's and Core's events say what became of it, with the
+// reference as their correlation_id.
+message PaymentReceived {
+  string rail = 1; // the adapter, such as simrail
+  string ref = 2; // the rail's end-to-end reference
+  string asset_code = 3;
+  string amount = 4;
+  string identifier_type = 5; // of the account the payment names
+  // Personal data, on the restricted topic only.
+  string identifier = 6;
+  string counterparty_name = 7;
+  string reference_text = 8;
+}
+
+// A payment went back the way it came: one the rail delivered was refused
+// or returned to its sender, or one the bank sent came back.
+message PaymentReturned {
+  string rail = 1;
+  string ref = 2;
+  string direction = 3; // of the payment: in or out
+  string asset_code = 4;
+  string amount = 5;
+  // Why, where the adapter knows: its reason for refusing a payment in.
+  string reason = 6;
+  string account_id = 7; // Core's, if the payment reached an account
 }

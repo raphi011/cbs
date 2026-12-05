@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/commandlog"
@@ -150,6 +152,7 @@ func (s *Service) InternalAccounts(ctx context.Context, job scheduler.OpenIntern
 	ctx = tenant.With(ctx, tenantID)
 	var unfinished []id.ID
 	var accounts []postingrules.InternalAccountRow
+	var sides []string
 	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
 		// The entities first: what is missing is then read with them in it.
 		if unfinished, err = entities.Unfinished(ctx, tx); err != nil {
@@ -158,6 +161,7 @@ func (s *Service) InternalAccounts(ctx context.Context, job scheduler.OpenIntern
 		missing, err := postingrules.Missing(ctx, tx)
 		for _, m := range missing {
 			accounts = append(accounts, postingrules.InternalAccountRow{TenantID: tenantID, Code: m.Code, AssetID: m.AssetID, EntityID: m.EntityID})
+			sides = append(sides, m.NormalSide)
 		}
 		return err
 	})
@@ -169,8 +173,9 @@ func (s *Service) InternalAccounts(ctx context.Context, job scheduler.OpenIntern
 		resp, err := s.ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
 			Meta: &ledgerv1.CommandMeta{
 				IdempotencyKey: "core:internal-account:" + a.EntityID.String() + ":" + a.AssetID.String() + ":" + a.Code, Actor: schedulerActor,
+				IssuedAt: timestamppb.New(s.clock.Now()),
 			},
-			EntityId: a.EntityID.String(), AssetId: a.AssetID.String(),
+			EntityId: a.EntityID.String(), AssetId: a.AssetID.String(), NormalSide: postingrules.LedgerSide(sides[i]),
 		}))
 		if err != nil {
 			return fmt.Errorf("ledger: %s: %w", a.Code, err)

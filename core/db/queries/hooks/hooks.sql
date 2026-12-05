@@ -7,10 +7,10 @@ SELECT * FROM hook_policies WHERE type_code = $1 AND version = $2;
 -- The next version of the type code. Two at once: the second fails on the
 -- key, and its Approve can be sent again.
 -- name: Set :exec
-INSERT INTO hook_policies (tenant_id, type_code, version, mode, timeout_ms, approval_id, set_at)
+INSERT INTO hook_policies (tenant_id, type_code, version, mode, timeout_ms, veto_action, divert_type_code, approval_id, set_at)
 SELECT sqlc.arg(tenant_id), sqlc.arg(type_code),
     (SELECT coalesce(max(version), 0) + 1 FROM hook_policies WHERE type_code = sqlc.arg(type_code)),
-    sqlc.arg(mode), sqlc.arg(timeout_ms), sqlc.arg(approval_id), sqlc.arg(set_at);
+    sqlc.arg(mode), sqlc.arg(timeout_ms), sqlc.arg(veto_action), sqlc.narg(divert_type_code), sqlc.arg(approval_id), sqlc.arg(set_at);
 
 -- name: Decided :one
 SELECT * FROM hook_decisions WHERE intent_id = $1;

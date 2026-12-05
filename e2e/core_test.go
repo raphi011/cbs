@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -12,6 +13,8 @@ import (
 	"github.com/raphi011/cbs/devstack"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/idempotency"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestOpenAndPost(t *testing.T) {
@@ -114,7 +117,8 @@ func TestRejectionsAndErrors(t *testing.T) {
 		"decimal amount":  e.post(coreapp.TypeDeposit, account, "1.00"),
 		"no type code":    e.post("", account, "1"),
 		"bad account id":  e.post(coreapp.TypeDeposit, "x", "1"),
-		"no key":          {Meta: &corev1.CommandMeta{}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
+		"no key":          {Meta: &corev1.CommandMeta{IssuedAt: timestamppb.New(e.clock.Now())}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
+		"no issue time":   {Meta: &corev1.CommandMeta{IdempotencyKey: "no-issue-time"}, TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1"},
 		"bad value date":  {Meta: e.meta(), TypeCode: coreapp.TypeDeposit, AccountId: account, Amount: "1", ValueDate: "15.01.2026"},
 	} {
 		if code := codeOf(e.c.PostTransaction, req); code != connect.CodeInvalidArgument {
@@ -225,5 +229,57 @@ func TestConcurrentSameKey(t *testing.T) {
 	e.wantBooked(account, "1000")
 	if n := len(e.entries(account)); n != 1 {
 		t.Errorf("%d entries, want 1", n)
+	}
+}
+
+// A command is taken only inside the idempotency window, and its key
+// answers for as long as it is kept (ch. 10).
+func TestIdempotencyWindow(t *testing.T) {
+	e := newEnv(t)
+	account := e.open()
+	window := idempotency.Default
+	at := func(d time.Duration) *corev1.PostTransactionRequest {
+		req := e.post(coreapp.TypeDeposit, account, "10")
+		req.Meta.IssuedAt = timestamppb.New(e.clock.Now().Add(d))
+		return req
+	}
+	for name, d := range map[string]time.Duration{
+		"longer ago than the window": -window.Window - time.Second, "further ahead than the skew": window.Skew + time.Second,
+	} {
+		if code := codeOf(e.c.PostTransaction, at(d)); code != connect.CodeOutOfRange {
+			t.Errorf("issued %s: %v, want out_of_range", name, code)
+		}
+	}
+	e.wantBooked(account, "0")
+
+	// Issued at the edge of the window: taken, and replayed from the store.
+	deposit := at(-window.Window)
+	first := call(t, e.c.PostTransaction, deposit)
+	if again := call(t, e.c.PostTransaction, deposit); first.TransactionId == "" || again.TransactionId != first.TransactionId {
+		t.Fatalf("replay: %v, first %v", again, first)
+	}
+	// Later, the same request is too old; stamped anew it still finds its
+	// key, which is kept for the margin too.
+	e.clock.Advance(window.Window)
+	if code := codeOf(e.c.PostTransaction, deposit); code != connect.CodeOutOfRange {
+		t.Errorf("replay past the window: %v, want out_of_range", code)
+	}
+	deposit.Meta.IssuedAt = timestamppb.New(e.clock.Now())
+	if again := call(t, e.c.PostTransaction, deposit); again.TransactionId != first.TransactionId {
+		t.Errorf("replay stamped anew inside the margin: %v, want the stored %v", again, first)
+	}
+	e.wantBooked(account, "10")
+
+	// Past window and margin the key is gone, with or without its
+	// partition: the same key is a new command. The log keeps both.
+	e.clock.Advance(window.Margin + time.Second)
+	deposit.Meta.IssuedAt = timestamppb.New(e.clock.Now())
+	if second := call(t, e.c.PostTransaction, deposit); second.TransactionId == "" || second.TransactionId == first.TransactionId {
+		t.Errorf("the key after window and margin: %v, want a new transaction", second)
+	}
+	e.wantBooked(account, "20")
+	type n struct{ N int }
+	if got := query[n](e, "SELECT count(*) FROM command_log WHERE idempotency_key = '"+deposit.Meta.IdempotencyKey+"'")[0].N; got != 2 {
+		t.Errorf("%d log rows of the key, want 2", got)
 	}
 }

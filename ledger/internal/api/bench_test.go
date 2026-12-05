@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/ledger/internal/api"
@@ -35,7 +36,7 @@ func benchFixture(b *testing.B) *fixture {
 	b.Cleanup(pool.Close)
 	router := &tenant.Router{Default: pool}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}))
+	mux.Handle(api.NewHandler(router, db.Clock, testWindow, tenant.HeaderResolver{}))
 	srv := httptest.NewServer(mux)
 	b.Cleanup(srv.Close)
 	// The default keeps 2 idle connections per host; the writers would
@@ -58,7 +59,7 @@ func transfers(b *testing.B, f *fixture, writers int, debit, credit, asset []str
 					return &ledgerv1.PostingInput{AccountId: account, EntityId: f.entity, AssetId: asset[w], Direction: direction, Amount: "1"}
 				}
 				resp, err := f.c.PostTransaction(context.Background(), connect.NewRequest(&ledgerv1.PostTransactionRequest{
-					Meta:     &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("bench-%d", benchKey.Add(1)), Actor: "bench"},
+					Meta:     &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("bench-%d", benchKey.Add(1)), Actor: "bench", IssuedAt: timestamppb.Now()},
 					TypeCode: "TRANSFER",
 					Postings: []*ledgerv1.PostingInput{
 						posting(debit[w], ledgerv1.Direction_DIRECTION_DEBIT), posting(credit[w], ledgerv1.Direction_DIRECTION_CREDIT),
@@ -96,7 +97,7 @@ func BenchmarkPostTransaction(b *testing.B) {
 	accounts := func(asset []string, checked bool) []string {
 		out := make([]string, len(asset))
 		for i := range out {
-			out[i] = call(b, f.c.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: f.meta(), EntityId: f.entity, AssetId: asset[i], Checked: checked}).AccountId
+			out[i] = call(b, f.c.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: f.meta(), EntityId: f.entity, AssetId: asset[i], Checked: checked, NormalSide: ledgerv1.Direction_DIRECTION_CREDIT}).AccountId
 		}
 		return out
 	}

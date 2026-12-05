@@ -13,14 +13,15 @@ import (
 )
 
 const get = `-- name: Get :one
-SELECT tenant_id, idempotency_key, command_type, request_hash, outcome, rejection_reason, response, account_id, intent_id, actor, correlation_id, traceparent, received_at FROM command_log WHERE idempotency_key = $1
+SELECT tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, rejection_reason, response, account_id, intent_id, actor, correlation_id, traceparent, issued_at, received_at FROM command_log WHERE command_id = $1
 `
 
-func (q *Queries) Get(ctx context.Context, idempotencyKey string) (CommandLog, error) {
-	row := q.db.QueryRow(ctx, get, idempotencyKey)
+func (q *Queries) Get(ctx context.Context, commandID id.ID) (CommandLog, error) {
+	row := q.db.QueryRow(ctx, get, commandID)
 	var i CommandLog
 	err := row.Scan(
 		&i.TenantID,
+		&i.CommandID,
 		&i.IdempotencyKey,
 		&i.CommandType,
 		&i.RequestHash,
@@ -32,19 +33,21 @@ func (q *Queries) Get(ctx context.Context, idempotencyKey string) (CommandLog, e
 		&i.Actor,
 		&i.CorrelationID,
 		&i.Traceparent,
+		&i.IssuedAt,
 		&i.ReceivedAt,
 	)
 	return i, err
 }
 
 const insert = `-- name: Insert :exec
-INSERT INTO command_log (tenant_id, idempotency_key, command_type, request_hash, outcome, rejection_reason, response,
-    account_id, intent_id, actor, correlation_id, traceparent, received_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO command_log (tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, rejection_reason, response,
+    account_id, intent_id, actor, correlation_id, traceparent, issued_at, received_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 `
 
 type InsertParams struct {
 	TenantID        id.ID
+	CommandID       id.ID
 	IdempotencyKey  string
 	CommandType     string
 	RequestHash     []byte
@@ -56,12 +59,14 @@ type InsertParams struct {
 	Actor           string
 	CorrelationID   *string
 	Traceparent     *string
+	IssuedAt        pgtype.Timestamptz
 	ReceivedAt      pgtype.Timestamptz
 }
 
 func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 	_, err := q.db.Exec(ctx, insert,
 		arg.TenantID,
+		arg.CommandID,
 		arg.IdempotencyKey,
 		arg.CommandType,
 		arg.RequestHash,
@@ -73,7 +78,29 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 		arg.Actor,
 		arg.CorrelationID,
 		arg.Traceparent,
+		arg.IssuedAt,
 		arg.ReceivedAt,
+	)
+	return err
+}
+
+const insertKey = `-- name: InsertKey :exec
+INSERT INTO idempotency_keys (tenant_id, idempotency_key, received_at, command_id) VALUES ($1, $2, $3, $4)
+`
+
+type InsertKeyParams struct {
+	TenantID       id.ID
+	IdempotencyKey string
+	ReceivedAt     pgtype.Timestamptz
+	CommandID      id.ID
+}
+
+func (q *Queries) InsertKey(ctx context.Context, arg InsertKeyParams) error {
+	_, err := q.db.Exec(ctx, insertKey,
+		arg.TenantID,
+		arg.IdempotencyKey,
+		arg.ReceivedAt,
+		arg.CommandID,
 	)
 	return err
 }
@@ -90,4 +117,23 @@ type LockParams struct {
 func (q *Queries) Lock(ctx context.Context, arg LockParams) error {
 	_, err := q.db.Exec(ctx, lock, arg.TenantID, arg.IdempotencyKey)
 	return err
+}
+
+const ofKey = `-- name: OfKey :one
+SELECT command_id FROM idempotency_keys
+WHERE idempotency_key = $1 AND received_at >= $2::timestamptz
+ORDER BY received_at DESC LIMIT 1
+`
+
+type OfKeyParams struct {
+	IdempotencyKey string
+	Since          pgtype.Timestamptz
+}
+
+// The command the key answers with, among the keys received since then.
+func (q *Queries) OfKey(ctx context.Context, arg OfKeyParams) (id.ID, error) {
+	row := q.db.QueryRow(ctx, ofKey, arg.IdempotencyKey, arg.Since)
+	var command_id id.ID
+	err := row.Scan(&command_id)
+	return command_id, err
 }

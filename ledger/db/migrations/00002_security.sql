@@ -10,7 +10,7 @@ DECLARE
 BEGIN
     FOREACH t IN ARRAY ARRAY[
         'calendars', 'day_closes', 'assets', 'entities', 'metadata_fields',
-        'accounts', 'balances', 'commands', 'transactions', 'postings',
+        'accounts', 'balances', 'commands', 'idempotency_keys', 'transactions', 'postings',
         'transaction_pii', 'hold_events', 'open_holds', 'chain_roots'
     ] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
@@ -35,7 +35,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON open_holds TO ledger_app;
 -- of their own, so all access goes through the parent and its policy. Two
 -- registry tables are among them: an entity never changes, and the chain's
 -- verification relies on the classification of a metadata field.
-GRANT SELECT, INSERT ON entities, metadata_fields, day_closes, commands, transactions, postings, transaction_pii,
+GRANT SELECT, INSERT ON entities, metadata_fields, day_closes, commands, idempotency_keys, transactions, postings, transaction_pii,
     hold_events, chain_roots TO ledger_app;
 
 -- ledger_redaction deletes personal data and nothing else. The column grant
@@ -44,4 +44,4 @@ GRANT DELETE ON transaction_pii TO ledger_redaction;
 GRANT SELECT (tenant_id, transaction_id, field) ON transaction_pii TO ledger_redaction;
 
 -- ledger_relay reads the published tables only.
-GRANT SELECT ON transactions, postings, hold_events, commands, balances, transaction_pii TO ledger_relay;
+GRANT SELECT ON transactions, postings, hold_events, commands, transaction_pii TO ledger_relay;

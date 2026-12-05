@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"pgregory.net/rapid"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
@@ -25,6 +26,7 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
 )
@@ -53,7 +55,7 @@ func newEnv(t testing.TB) *env {
 	db := ledgertest.New(t)
 	router := &tenant.Router{Default: db.App}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, db.Clock, tenant.HeaderResolver{}))
+	mux.Handle(api.NewHandler(router, db.Clock, testWindow, tenant.HeaderResolver{}))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return &env{db: db, router: router, url: srv.URL}
@@ -223,15 +225,18 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 	// Holds: event_seq per hold is 1 to n starting with created; an open hold
 	// carries the amount and seq of its last event; a hold without a row has
 	// ended; pending_debit and reserved are the sums of the open holds.
-	type held struct{ pendingDebit, reserved money.Amount }
+	type held struct{ pendingDebit, reserved, pendingCredit money.Amount }
 	sums := map[id.ID]held{}
 	open := map[id.ID]store.OpenHold{}
 	for _, h := range query[store.OpenHold](t, tx, "SELECT * FROM open_holds") {
 		open[h.HoldID] = h
 		sum := sums[h.AccountID]
-		if h.HoldKind == "authorisation" {
+		switch h.HoldKind {
+		case "authorisation":
 			sum.pendingDebit = sum.pendingDebit.Add(h.Amount)
-		} else {
+		case "incoming":
+			sum.pendingCredit = sum.pendingCredit.Add(h.Amount)
+		default:
 			sum.reserved = sum.reserved.Add(h.Amount)
 		}
 		sums[h.AccountID] = sum
@@ -265,7 +270,7 @@ func checkIntegrity(t rapid.TB, tx pgx.Tx) {
 	var accountIDs []id.ID
 	for _, b := range query[store.Balance](t, tx, "SELECT * FROM balances") {
 		accountIDs = append(accountIDs, b.AccountID)
-		if sum := sums[b.AccountID]; !b.PendingDebit.Equal(sum.pendingDebit) || !b.Reserved.Equal(sum.reserved) {
+		if sum := sums[b.AccountID]; !b.PendingDebit.Equal(sum.pendingDebit) || !b.Reserved.Equal(sum.reserved) || !b.PendingCredit.Equal(sum.pendingCredit) {
 			t.Fatalf("account %s: pending_debit %s and reserved %s, open holds sum to %s and %s",
 				b.AccountID, b.PendingDebit, b.Reserved, sum.pendingDebit, sum.reserved)
 		}
@@ -318,9 +323,13 @@ func (e *env) seed(t testing.TB) *fixture {
 }
 
 // meta returns a fresh idempotency key.
+// testWindow is the idempotency window of the tests: a command may be a day
+// old, and its key is kept a day longer.
+var testWindow = idempotency.Default
+
 func (f *fixture) meta() *ledgerv1.CommandMeta {
 	f.keys++
-	return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("key-%d", f.keys), Actor: "test"}
+	return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("key-%d", f.keys), Actor: "test", IssuedAt: timestamppb.New(f.db.Clock.Now())}
 }
 
 func (f *fixture) newEntity(code string) string {
@@ -333,10 +342,19 @@ func (f *fixture) account(checked bool) string {
 	return f.accountOf(f.entity, checked)
 }
 
+// accountOf opens a credit-normal account.
 func (f *fixture) accountOf(entity string, checked bool) string {
 	f.t.Helper()
 	return call(f.t, f.c.OpenAccount, &ledgerv1.OpenAccountRequest{
-		Meta: f.meta(), EntityId: entity, AssetId: f.asset, Checked: checked,
+		Meta: f.meta(), EntityId: entity, AssetId: f.asset, Checked: checked, NormalSide: ledgerv1.Direction_DIRECTION_CREDIT,
+	}).AccountId
+}
+
+// debitNormal opens a checked debit-normal account, as a loan's.
+func (f *fixture) debitNormal() string {
+	f.t.Helper()
+	return call(f.t, f.c.OpenAccount, &ledgerv1.OpenAccountRequest{
+		Meta: f.meta(), EntityId: f.entity, AssetId: f.asset, Checked: true, NormalSide: ledgerv1.Direction_DIRECTION_DEBIT,
 	}).AccountId
 }
 

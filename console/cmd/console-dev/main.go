@@ -80,18 +80,13 @@ func run() error {
 	if err := stack.Webhooks(); err != nil {
 		return err
 	}
-	endpointID, err := stack.Gateway("admin", "add-endpoint", "-allow-private-endpoints", stack.TenantID, "http://"+receiverAddr+"/")
+	endpointID, keyID, webhookKey, err := stack.AddEndpoint("http://" + receiverAddr + "/")
 	if err != nil {
 		return err
 	}
-	printed, err := stack.Gateway("admin", "public-key")
-	if err != nil {
-		return err
-	}
-	keyID, webhookKey, _ := strings.Cut(printed, " ")
 	publicKey, err := base64.StdEncoding.DecodeString(webhookKey)
 	if err != nil {
-		return fmt.Errorf("gateway admin public-key printed %q: %w", printed, err)
+		return fmt.Errorf("gateway admin add-endpoint printed the key %q: %w", webhookKey, err)
 	}
 
 	devstack.Step("build the console binary")
@@ -117,7 +112,7 @@ func run() error {
 		},
 		Deny: devstack.ScreeningDeny,
 		Synthetic: func(accountID string) (string, error) {
-			return syntheticRound(stack, accountID, webhookKey)
+			return syntheticRound(stack, accountID)
 		},
 		EndpointID: endpointID, KeyID: keyID, PublicKey: publicKey, Clock: clock.System{},
 		Admin: func(args ...string) (string, error) { return stack.Gateway(append([]string{"admin"}, args...)...) },
@@ -153,8 +148,8 @@ func serve(handler http.Handler, l net.Listener) (shutdown func()) {
 // syntheticRound runs one round with an endpoint at the check's address for
 // the round alone: one left behind would fail, park, and hold back the
 // events of the next round's account.
-func syntheticRound(stack *devstack.Stack, accountID, webhookKey string) (string, error) {
-	endpointID, err := stack.Gateway("admin", "add-endpoint", "-allow-private-endpoints", stack.TenantID, "http://"+devstack.SyntheticAddr+"/")
+func syntheticRound(stack *devstack.Stack, accountID string) (string, error) {
+	endpointID, _, webhookKey, err := stack.AddEndpoint("http://" + devstack.SyntheticAddr + "/")
 	if err != nil {
 		return "", fmt.Errorf("add the check's endpoint: %w", err)
 	}

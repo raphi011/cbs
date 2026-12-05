@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +29,7 @@ type core struct {
 	resolve func() (*corev1.ResolveIdentifierResponse, error)
 	lose    bool     // the next booking is made, and its answer lost
 	calls   []string // the bookings: idempotency key and account
+	divert  string   // set: Core's hook vetoes a credit and diverts it to this item
 }
 
 var errLost = errors.New("the answer was lost")
@@ -47,7 +49,11 @@ func (c *core) ResolveIdentifier(context.Context, *connect.Request[corev1.Resolv
 }
 
 func (c *core) PostTransaction(_ context.Context, r *connect.Request[corev1.PostTransactionRequest]) (*connect.Response[corev1.PostTransactionResponse], error) {
-	return connect.NewResponse(&corev1.PostTransactionResponse{}), c.booked(r.Msg.Meta.IdempotencyKey, r.Msg.AccountId)
+	resp := &corev1.PostTransactionResponse{}
+	if c.divert != "" {
+		resp.RejectionReason, resp.SuspenseItemId = "screening_diverted", c.divert
+	}
+	return connect.NewResponse(resp), c.booked(r.Msg.Meta.IdempotencyKey, r.Msg.AccountId)
 }
 
 func (c *core) OpenSuspenseItem(_ context.Context, r *connect.Request[corev1.OpenSuspenseItemRequest]) (*connect.Response[corev1.OpenSuspenseItemResponse], error) {
@@ -83,6 +89,9 @@ func TestRetryRepeatsTheDecision(t *testing.T) {
 			[]string{"simrail:credit:" + first.String() + ":p " + first.String(), "simrail:credit:" + first.String() + ":p " + first.String()}},
 		{"in, then the identifier moves", in, "received", "posted", (*service).in, names(second, "active"),
 			[]string{"simrail:credit:" + first.String() + ":p " + first.String(), "simrail:credit:" + first.String() + ":p " + first.String()}},
+		// Vetoed and diverted by Core: in suspense, with Core's item.
+		{"in, diverted to screening suspense", in, "received", "suspense", (*service).in, names(first, "active"),
+			[]string{"simrail:credit:" + first.String() + ":p " + first.String(), "simrail:credit:" + first.String() + ":p " + first.String()}},
 		{"in to suspense, then the identifier is assigned", in, "received", "suspense", (*service).in, names(second, "active"),
 			[]string{"simrail:suspense:p suspense", "simrail:suspense:p suspense"}},
 		{"out, then the account closes", out, "requested", "held", (*service).hold, names(first, "closing"),
@@ -90,7 +99,10 @@ func TestRetryRepeatsTheDecision(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &core{resolve: names(first, "active"), lose: true}
-			if tc.end == "suspense" {
+			if strings.Contains(tc.name, "diverted") {
+				fake.divert = second.String()
+			}
+			if tc.end == "suspense" && fake.divert == "" {
 				fake.resolve = func() (*corev1.ResolveIdentifierResponse, error) {
 					return nil, connect.NewError(connect.CodeNotFound, errors.New("no such identifier"))
 				}
@@ -134,8 +146,12 @@ func TestRetryRepeatsTheDecision(t *testing.T) {
 			if !slices.Equal(fake.calls, tc.want) {
 				t.Errorf("booked %q, want %q", fake.calls, tc.want)
 			}
-			if p := read(); p.Status != tc.end {
+			p := read()
+			if p.Status != tc.end {
 				t.Errorf("the payment is %s, want %s", p.Status, tc.end)
+			}
+			if fake.divert != "" && (p.SuspenseItemID == nil || p.SuspenseItemID.String() != fake.divert) {
+				t.Errorf("the diverted payment's item is %v, want %s", p.SuspenseItemID, fake.divert)
 			}
 		})
 	}

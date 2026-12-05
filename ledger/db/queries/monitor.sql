@@ -22,19 +22,22 @@ LIMIT 10;
 -- name: SampleAccounts :many
 SELECT account_id FROM balances ORDER BY random() LIMIT $1;
 
--- Accounts whose pending_debit or reserved is not the sum of their open holds.
+-- Accounts whose pending_debit, reserved or pending_credit is not the sum of
+-- their open holds of its kinds.
 -- name: ListHoldSumMismatches :many
 SELECT b.account_id
 FROM balances b
 LEFT JOIN (
     SELECT tenant_id, account_id,
         coalesce(sum(amount) FILTER (WHERE hold_kind = 'authorisation'), 0) AS pending_debit,
-        coalesce(sum(amount) FILTER (WHERE hold_kind <> 'authorisation'), 0) AS reserved
+        coalesce(sum(amount) FILTER (WHERE hold_kind NOT IN ('authorisation', 'incoming')), 0) AS reserved,
+        coalesce(sum(amount) FILTER (WHERE hold_kind = 'incoming'), 0) AS pending_credit
     FROM open_holds
     GROUP BY tenant_id, account_id
 ) h ON h.tenant_id = b.tenant_id AND h.account_id = b.account_id
 WHERE b.account_id = ANY(sqlc.arg(account_ids)::uuid[])
-  AND (b.pending_debit <> coalesce(h.pending_debit, 0) OR b.reserved <> coalesce(h.reserved, 0));
+  AND (b.pending_debit <> coalesce(h.pending_debit, 0) OR b.reserved <> coalesce(h.reserved, 0)
+       OR b.pending_credit <> coalesce(h.pending_credit, 0));
 
 -- Open holds whose row is not what their newest event says, or whose stream
 -- has ended.

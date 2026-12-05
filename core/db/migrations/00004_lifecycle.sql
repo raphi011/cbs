@@ -6,7 +6,10 @@
 ALTER TABLE accounts
     ADD COLUMN block_debits  boolean NOT NULL DEFAULT false,
     ADD COLUMN block_credits boolean NOT NULL DEFAULT false,
-    ADD COLUMN credit_limit  numeric(38,0) NOT NULL DEFAULT 0 CHECK (credit_limit >= 0);
+    ADD COLUMN credit_limit  numeric(38,0) NOT NULL DEFAULT 0 CHECK (credit_limit >= 0),
+    -- Set while the account is frozen: the Ledger's hold that the account's
+    -- sweep flag points at. A frozen account blocks debits.
+    ADD COLUMN freeze_hold_id uuid CHECK (freeze_hold_id IS NULL OR block_debits);
 
 CREATE INDEX intents_account_pending ON intents (tenant_id, account_id) WHERE status = 'pending';
 

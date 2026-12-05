@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -64,25 +65,27 @@ func TestAuthorisation(t *testing.T) {
 	for i := range pending {
 		pending[i] = call(t, e.c.SetOverdraftLimit, &corev1.SetOverdraftLimitRequest{Meta: e.meta(), AccountId: account, Limit: "7"}).ApprovalId
 	}
-	on := `{"meta": {"idempotencyKey": "KEY"}, "accountId": "` + account + `"`
+	on := `{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "accountId": "` + account + `"`
 	iban := e.account(account).Identifiers[0].Value
 	operations := map[string]operation{
-		"OpenAccount":           {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "entityCode": "MAIN", "partyId": "p"}`, true, false},
+		"OpenAccount":           {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "productCode": "current_account", "entityCode": "MAIN", "partyId": "p"}`, true, false},
 		"PostTransaction":       {on + `, "typeCode": "DEPOSIT", "amount": "5"}`, true, false},
-		"SetPartyStatus":        {`{"meta": {"idempotencyKey": "KEY"}, "partyId": "p", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
+		"SetPartyStatus":        {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "partyId": "p", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
 		"BlockAccount":          {on + `, "debits": true}`, true, false},
 		"UnblockAccount":        {on + `, "debits": true}`, true, false},
+		"FreezeAccount":         {on + `}`, true, false},
+		"UnfreezeAccount":       {on + `}`, true, false},
 		"SetOverdraftLimit":     {on + `, "limit": "10"}`, true, false},
 		"PostManualAdjustment":  {on + `, "direction": "DIRECTION_CREDIT", "amount": "1", "reasonCode": "r", "documentRef": "d"}`, true, false},
 		"SetPartyRole":          {on + `, "partyId": "q", "role": "PARTY_ROLE_SIGNATORY"}`, true, false},
 		"CloseAccount":          {on + `}`, true, false},
 		"CompleteClosure":       {on + `}`, true, false},
-		"ResolveIntent":         {`{"meta": {"idempotencyKey": "KEY"}, "intentId": "` + account + `"}`, true, false},
-		"RetryJob":              {`{"meta": {"idempotencyKey": "KEY"}, "jobId": "1"}`, true, false},
-		"SetCalendarDay":        {`{"meta": {"idempotencyKey": "KEY"}, "calendarId": "` + account + `", "day": "2026-02-02"}`, true, false},
+		"ResolveIntent":         {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "intentId": "` + account + `"}`, true, false},
+		"RetryJob":              {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "jobId": "1"}`, true, false},
+		"SetCalendarDay":        {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "calendarId": "` + account + `", "day": "2026-02-02"}`, true, false},
 		"ChargeFee":             {on + `}`, true, false},
-		"Approve":               {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[0] + `"}`, false, true},
-		"Reject":                {`{"meta": {"idempotencyKey": "KEY"}, "approvalId": "` + pending[1] + `"}`, false, true},
+		"Approve":               {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "approvalId": "` + pending[0] + `"}`, false, true},
+		"Reject":                {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "approvalId": "` + pending[1] + `"}`, false, true},
 		"GetAccount":            {`{"accountId": "` + account + `"}`, true, true},
 		"ListAccounts":          {`{}`, true, true},
 		"GetBalance":            {`{"accountId": "` + account + `"}`, true, true},
@@ -92,27 +95,27 @@ func TestAuthorisation(t *testing.T) {
 		"ListFailedJobs":        {`{}`, true, true},
 		"ListCalendars":         {`{}`, true, true},
 		"AssignIdentifier":      {on + `, "type": "iban"}`, true, false},
-		"RetireIdentifier":      {`{"meta": {"idempotencyKey": "KEY"}, "type": "legacy", "value": "x"}`, true, false},
-		"MoveIdentifier":        {`{"meta": {"idempotencyKey": "KEY"}, "type": "legacy", "value": "x", "toAccountId": "` + account + `"}`, true, false},
-		"AddAsset":              {`{"meta": {"idempotencyKey": "KEY"}, "code": "USD", "class": "ASSET_CLASS_FIAT", "scale": 2, "calendarId": "` + account + `"}`, true, false},
-		"SetAssetStatus":        {`{"meta": {"idempotencyKey": "KEY"}, "assetId": "` + account + `", "status": "ASSET_STATUS_DELISTED"}`, true, false},
+		"RetireIdentifier":      {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "type": "legacy", "value": "x"}`, true, false},
+		"MoveIdentifier":        {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "type": "legacy", "value": "x", "toAccountId": "` + account + `"}`, true, false},
+		"AddAsset":              {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "code": "USD", "class": "ASSET_CLASS_FIAT", "scale": 2, "calendarId": "` + account + `"}`, true, false},
+		"SetAssetStatus":        {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "assetId": "` + account + `", "status": "ASSET_STATUS_DELISTED"}`, true, false},
 		"ResolveIdentifier":     {`{"type": "iban", "value": "` + iban + `"}`, true, true},
 		"ListIdentifierHistory": {`{"type": "iban", "value": "` + iban + `"}`, true, true},
-		"CreateEntity":          {`{"meta": {"idempotencyKey": "KEY"}, "code": "DE", "name": "n", "country": "DE", "functionalCurrency": "EUR", "bankCode": "1", "accountDigits": 10}`, true, false},
-		"CopyProduct":           {`{"meta": {"idempotencyKey": "KEY"}, "productCode": "current_account", "fromEntityCode": "MAIN", "toEntityCode": "MAIN"}`, true, false},
+		"CreateEntity":          {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "code": "DE", "name": "n", "country": "DE", "functionalCurrency": "EUR", "bankCode": "1", "accountDigits": 10}`, true, false},
+		"CopyProduct":           {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "productCode": "current_account", "fromEntityCode": "MAIN", "toEntityCode": "MAIN"}`, true, false},
 		"ListEntities":          {`{}`, true, true},
 		"ListAssets":            {`{}`, true, true},
-		"ClearSuspenseItem":     {`{"meta": {"idempotencyKey": "KEY"}, "itemId": "` + account + `", "returnToSender": true}`, true, false},
+		"ClearSuspenseItem":     {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "itemId": "` + account + `", "returnToSender": true}`, true, false},
 		"ListSuspenseItems":     {`{}`, true, true},
-		"SetHookPolicy":         {`{"meta": {"idempotencyKey": "KEY"}, "typeCode": "DEPOSIT", "mode": "HOOK_MODE_FAIL_CLOSED", "timeoutMs": 100}`, true, false},
+		"SetHookPolicy":         {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "typeCode": "DEPOSIT", "mode": "HOOK_MODE_FAIL_CLOSED", "timeoutMs": 100}`, true, false},
 		"ListHookPolicies":      {`{}`, true, true},
 		"ListHookDecisions":     {`{}`, true, true},
 		// A rail's: no member of staff.
 		"CreateHold":              {on + `, "amount": "1"}`, false, false},
 		"CaptureHold":             {on + `, "holdId": "` + account + `", "amount": "1", "typeCode": "SIMRAIL_DEBIT"}`, false, false},
 		"ReleaseHold":             {on + `, "holdId": "` + account + `"}`, false, false},
-		"PostInternalTransaction": {`{"meta": {"idempotencyKey": "KEY"}, "typeCode": "SIMRAIL_SETTLE_IN", "assetCode": "EUR", "entityCode": "MAIN", "amount": "1"}`, false, false},
-		"OpenSuspenseItem":        {`{"meta": {"idempotencyKey": "KEY"}, "reason": "SUSPENSE_REASON_UNKNOWN_ACCOUNT", "typeCode": "SIMRAIL_SUSPENSE_UNKNOWN_ACCOUNT", "assetCode": "EUR", "entityCode": "MAIN", "amount": "1", "details": {"endToEndRef": "r"}}`, false, false},
+		"PostInternalTransaction": {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "typeCode": "SIMRAIL_SETTLE_IN", "assetCode": "EUR", "entityCode": "MAIN", "amount": "1"}`, false, false},
+		"OpenSuspenseItem":        {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "reason": "SUSPENSE_REASON_UNKNOWN_ACCOUNT", "typeCode": "SIMRAIL_SUSPENSE_UNKNOWN_ACCOUNT", "assetCode": "EUR", "entityCode": "MAIN", "amount": "1", "details": {"endToEndRef": "r"}}`, false, false},
 	}
 	methods := corev1.File_cbs_core_v1_core_proto.Services().ByName("CoreService").Methods()
 	if methods.Len() != len(operations) {
@@ -123,7 +126,7 @@ func TestAuthorisation(t *testing.T) {
 	status := func(method, request, token string) int {
 		keys++
 		req, _ := http.NewRequest(http.MethodPost, "http://"+e.core.Addr()+"/cbs.core.v1.CoreService/"+method,
-			strings.NewReader(strings.Replace(request, "KEY", "matrix-"+strconv.Itoa(keys), 1)))
+			strings.NewReader(strings.NewReplacer("KEY", "matrix-"+strconv.Itoa(keys), "ISSUED", e.clock.Now().UTC().Format(time.RFC3339Nano)).Replace(request)))
 		req.Header.Set("Content-Type", "application/json")
 		// What chunk 1 trusted. It names no caller any more.
 		req.Header.Set(tenant.Header, e.tenant.String())
@@ -180,9 +183,9 @@ func TestAuthorisation(t *testing.T) {
 	got := query[command](e, "SELECT command_type, actor, count(*) FROM command_log GROUP BY 1, 2 ORDER BY 1, 2")
 	want := []command{
 		{"AddAsset", maker, 1}, {"Approve", checker, 2}, {"AssignIdentifier", maker, 1}, {"BlockAccount", maker, 1}, {"ChargeFee", maker, 1}, {"ClearSuspenseItem", maker, 1}, {"CloseAccount", maker, 1}, {"CompleteClosure", maker, 1},
-		{"CopyProduct", maker, 1}, {"CreateEntity", maker, 1},
+		{"CopyProduct", maker, 1}, {"CreateEntity", maker, 1}, {"FreezeAccount", maker, 1},
 		{"MoveIdentifier", maker, 1}, {"OpenAccount", maker, 2}, {"PostManualAdjustment", maker, 1}, {"PostTransaction", maker, 1}, {"Reject", checker, 1},
-		{"ResolveIntent", maker, 1}, {"RetireIdentifier", maker, 1}, {"RetryJob", maker, 1}, {"SetAssetStatus", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetHookPolicy", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1},
+		{"ResolveIntent", maker, 1}, {"RetireIdentifier", maker, 1}, {"RetryJob", maker, 1}, {"SetAssetStatus", maker, 1}, {"SetCalendarDay", maker, 1}, {"SetHookPolicy", maker, 1}, {"SetOverdraftLimit", maker, 3}, {"SetPartyRole", maker, 1}, {"SetPartyStatus", maker, 2}, {"UnblockAccount", maker, 1}, {"UnfreezeAccount", maker, 1},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("command log: %v, want %v", got, want)

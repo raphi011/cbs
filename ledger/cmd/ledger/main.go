@@ -19,6 +19,7 @@ import (
 	"github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/db"
 	"github.com/raphi011/cbs/platform/clock"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
@@ -44,9 +45,14 @@ const usage = `usage: ledger <command>
                                   the invariant monitor reads, a replica; optional
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 
-  maintain   apply migrations and create the monthly partitions for the
-             current month and the next 6. Run at deploy and daily.
+  maintain   apply migrations, create the partitions for the current month
+             and the next 6, and drop the idempotency keys that are past
+             the window and its margin. Run at deploy and daily.
              Needs LEDGER_OWNER_DSN, a connection string for ledger_owner.
+
+  serve and maintain take the same two durations from the environment:
+    LEDGER_IDEMPOTENCY_WINDOW  how long ago a command may have been issued (24h)
+    LEDGER_IDEMPOTENCY_MARGIN  how much longer its key is kept (24h)
 
   admin create-tenant
              register a new tenant and print its id.
@@ -72,7 +78,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return maintain(ctx, dsn, clock.System{})
+		keys, err := idempotency.FromEnv("LEDGER")
+		if err != nil {
+			return err
+		}
+		return maintain(ctx, dsn, clock.System{}, keys.Kept())
 	case len(args) == 2 && args[0] == "admin" && args[1] == "create-tenant":
 		dsn, err := env("LEDGER_OWNER_DSN")
 		if err != nil {
@@ -121,6 +131,9 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg := app.Config{DSN: dsn, Addr: *addr, RootKeyFile: *rootKeyFile, RootDir: *rootDir, MonitorDSN: os.Getenv("LEDGER_MONITOR_DSN")}
+	if cfg.Idempotency, err = idempotency.FromEnv("LEDGER"); err != nil {
+		return err
+	}
 	if cfg.TLS, err = mtls.Optional(*tlsCA, *tlsCert, *tlsKey); err != nil {
 		return err
 	}
@@ -140,7 +153,9 @@ func serve(ctx context.Context, args []string) error {
 	return errors.Join(err, shutdown(flush))
 }
 
-func maintain(ctx context.Context, ownerDSN string, c clock.Clock) error {
+// maintain keeps the idempotency keys of the last keepKeys: the window and
+// its margin.
+func maintain(ctx context.Context, ownerDSN string, c clock.Clock, keepKeys time.Duration) error {
 	if err := db.Migrate(ctx, ownerDSN); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
@@ -150,5 +165,12 @@ func maintain(ctx context.Context, ownerDSN string, c clock.Clock) error {
 	}
 	defer conn.Close(ctx)
 	now := c.Now()
-	return db.EnsurePartitions(ctx, conn, now, now.AddDate(0, db.MonthsAhead, 0))
+	if err := db.EnsurePartitions(ctx, conn, now, now.AddDate(0, db.MonthsAhead, 0)); err != nil {
+		return err
+	}
+	dropped, err := db.DropKeyPartitions(ctx, conn, now.Add(-keepKeys))
+	if len(dropped) > 0 {
+		slog.InfoContext(ctx, "maintain: dropped idempotency keys", "partitions", len(dropped), "last", dropped[len(dropped)-1])
+	}
+	return err
 }

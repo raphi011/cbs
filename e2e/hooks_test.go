@@ -442,3 +442,110 @@ func TestHookHost(t *testing.T) {
 		t.Errorf("a stranger asking the hook host: %v", code)
 	}
 }
+
+// A veto under a policy that diverts (ch. 4): the money is at the bank, so
+// it is booked to screening suspense and waits there as an item, which
+// staff apply to the account or return.
+func TestVetoDiverts(t *testing.T) {
+	h := &hook{answer: veto}
+	e := newEnv(t, withHook(t, h))
+	account := e.open()
+	rail := e.service("gateway")
+	divert := coreapp.TypeRailSuspense + "SCREENING"
+	policy := func(typeCode string, mode corev1.HookMode, timeoutMs int32, action corev1.VetoAction, divertTypeCode string) *corev1.SetHookPolicyRequest {
+		return &corev1.SetHookPolicyRequest{Meta: e.meta(), TypeCode: typeCode, Mode: mode, TimeoutMs: timeoutMs, VetoAction: action, DivertTypeCode: divertTypeCode}
+	}
+	for name, req := range map[string]*corev1.SetHookPolicyRequest{
+		"divert without a type code":    policy(coreapp.TypeRailCredit, corev1.HookMode_HOOK_MODE_FAIL_CLOSED, 100, corev1.VetoAction_VETO_ACTION_DIVERT, ""),
+		"a type code without divert":    policy(coreapp.TypeRailCredit, corev1.HookMode_HOOK_MODE_FAIL_CLOSED, 100, corev1.VetoAction_VETO_ACTION_REJECT, divert),
+		"divert for a hook that is off": policy(coreapp.TypeRailCredit, corev1.HookMode_HOOK_MODE_OFF, 0, corev1.VetoAction_VETO_ACTION_DIVERT, divert),
+	} {
+		if code := codeOf(e.c.SetHookPolicy, req); code != connect.CodeInvalidArgument {
+			t.Errorf("a policy with %s: %v", name, code)
+		}
+	}
+	set := func(divertTypeCode string) {
+		t.Helper()
+		resp := call(t, e.c.SetHookPolicy, policy(coreapp.TypeRailCredit, corev1.HookMode_HOOK_MODE_FAIL_CLOSED, 2000, corev1.VetoAction_VETO_ACTION_DIVERT, divertTypeCode))
+		if d := e.decide(resp.ApprovalId); resp.RejectionReason != "" || d.RejectionReason != "" {
+			t.Fatalf("set the policy: %v, %v", resp, d)
+		}
+	}
+	credit := func(amount, ref string) *corev1.PostTransactionRequest {
+		req := e.post(coreapp.TypeRailCredit, account, amount)
+		req.Details = &corev1.PaymentDetails{EndToEndRef: ref, CounterpartyName: "Evil Corp", ReferenceText: "invoice", Identifier: "L-1"}
+		return req
+	}
+
+	// A policy that diverts with a type code that has no rule takes no
+	// payment at all: a veto would have nowhere to put the money.
+	set("NO_SUCH_RULE")
+	if resp := call(t, rail.PostTransaction, credit("50", "E2E-0")); resp.RejectionReason != "divert_type_code_unknown" || h.count() != 0 {
+		t.Fatalf("a credit under a policy that cannot divert: %v, hook asked %d times", resp, h.count())
+	}
+	set(divert)
+	if got := call(t, e.c.ListHookPolicies, &corev1.ListHookPoliciesRequest{}).Policies; len(got) != 1 ||
+		got[0].VetoAction != corev1.VetoAction_VETO_ACTION_DIVERT || got[0].DivertTypeCode != divert {
+		t.Errorf("the policy: %v", got)
+	}
+
+	// Vetoed: nothing on the account, the money in screening suspense, the
+	// item open with the payment's details, and the answer names it. The
+	// same key again is the same answer and books nothing more.
+	in := credit("50", "E2E-1")
+	resp := call(t, rail.PostTransaction, in)
+	if resp.RejectionReason != "screening_diverted" || resp.SuspenseItemId == "" || resp.TransactionId == "" {
+		t.Fatalf("a vetoed credit: %v", resp)
+	}
+	if again := call(t, rail.PostTransaction, in); again.SuspenseItemId != resp.SuspenseItemId || again.TransactionId != resp.TransactionId || h.count() != 1 {
+		t.Errorf("the vetoed credit again: %v, want %v; hook asked %d times", again, resp, h.count())
+	}
+	e.wantPostings("the diversion", resp.TransactionId, "SIMRAIL_SUSPENSE_SCREENING: simrail_settlement D 50, suspense_screening C 50")
+	e.wantBooked(account, "0")
+	items := e.items("open")
+	if len(items) != 1 || items[0].ItemId != resp.SuspenseItemId || items[0].Reason != corev1.SuspenseReason_SUSPENSE_REASON_SCREENING ||
+		items[0].Amount != "50" || items[0].OpenedTransactionId != resp.TransactionId || items[0].Details.GetEndToEndRef() != "E2E-1" ||
+		items[0].Details.GetCounterpartyName() != "Evil Corp" {
+		t.Fatalf("open items: %v", items)
+	}
+	opened := &eventsv1.Event{Type: "suspense.item_opened", CorrelationId: "corr", CausationId: in.Meta.IdempotencyKey, Actor: "service:gateway"}
+	opened.Payload = &eventsv1.Event_SuspenseItemOpened{SuspenseItemOpened: &eventsv1.SuspenseItemOpened{
+		ItemId: resp.SuspenseItemId, Reason: "screening", AssetId: items[0].AssetId, EntityId: items[0].EntityId, Amount: "50",
+		TransactionId: resp.TransactionId, EndToEndRef: "E2E-1",
+	}}
+	e.wantEvents("the item", resp.SuspenseItemId, opened)
+	e.control(0)
+	type logged struct{ Outcome, RejectionReason string }
+	if got := query[logged](e, "SELECT outcome, rejection_reason FROM command_log WHERE idempotency_key = $1", in.Meta.IdempotencyKey); len(got) != 1 ||
+		got[0] != (logged{"rejected", "screening_diverted"}) {
+		t.Errorf("the command's log: %v", got)
+	}
+	// No caller opens a screening item.
+	if code := codeOf(rail.OpenSuspenseItem, &corev1.OpenSuspenseItemRequest{
+		Meta: e.meta(), Reason: corev1.SuspenseReason_SUSPENSE_REASON_SCREENING, TypeCode: divert, AssetCode: "EUR", EntityCode: coreapp.EntityMain, Amount: "1",
+		Details: &corev1.PaymentDetails{EndToEndRef: "E2E-9"},
+	}); code != connect.CodeInvalidArgument {
+		t.Errorf("OpenSuspenseItem with the reason screening: %v", code)
+	}
+
+	// The case decides: one item is applied to the account, the next goes
+	// back where it came from.
+	if d := e.decide(e.clear(resp.SuspenseItemId, account).ApprovalId); d.RejectionReason != "" {
+		t.Fatalf("apply the item: %v", d)
+	}
+	e.wantBooked(account, "50")
+	second := call(t, rail.PostTransaction, credit("20", "E2E-2"))
+	if d := e.decide(e.clear(second.SuspenseItemId, "").ApprovalId); second.SuspenseItemId == "" || d.RejectionReason != "" {
+		t.Fatalf("return the second item: %v, %v", second, d)
+	}
+	e.wantBooked(account, "50")
+	e.wantInternal(map[string]string{"simrail_settlement": "-50", "suspense_screening": "0"})
+	e.control(0)
+
+	// A hook that allows books on the account as before.
+	h.set(allow)
+	if paid := call(t, rail.PostTransaction, credit("5", "E2E-3")); paid.RejectionReason != "" || paid.SuspenseItemId != "" {
+		t.Errorf("an allowed credit under the policy: %v", paid)
+	}
+	e.wantBooked(account, "55")
+}

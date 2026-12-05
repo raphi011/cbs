@@ -31,8 +31,8 @@ import (
 // "<Webhook-Id>.<Webhook-Timestamp>.<body>", in base64 after "v1a,". An
 // answer with a 2xx status confirms the event; any other, a redirect too,
 // is a failed attempt. An attempt that is repeated has the same id and a
-// new timestamp: a receiver deduplicates by the id. One platform key signs
-// for all tenants; gateway admin public-key prints it.
+// new timestamp: a receiver deduplicates by the id. Each endpoint has a key
+// of its own; AddEndpoint and ListEndpoints give its public half.
 const (
 	HeaderID        = "Webhook-Id"        // the event id
 	HeaderTimestamp = "Webhook-Timestamp" // of the attempt, in seconds since the Unix epoch
@@ -83,13 +83,12 @@ func checkURL(raw string, allowPrivate bool) error {
 }
 
 type sender struct {
-	signer       signing.Signer
 	clock        clock.Clock
 	allowPrivate bool
 	client       *http.Client
 }
 
-func newSender(signer signing.Signer, c clock.Clock, timeout time.Duration, allowPrivate bool) *sender {
+func newSender(c clock.Clock, timeout time.Duration, allowPrivate bool) *sender {
 	dialer := &net.Dialer{
 		Timeout: timeout,
 		// The address the connection is made to, after the name is resolved:
@@ -104,7 +103,7 @@ func newSender(signer signing.Signer, c clock.Clock, timeout time.Duration, allo
 			return nil
 		},
 	}
-	return &sender{signer: signer, clock: c, allowPrivate: allowPrivate, client: &http.Client{
+	return &sender{clock: c, allowPrivate: allowPrivate, client: &http.Client{
 		Timeout: timeout,
 		// No proxy from the environment: the dialer would check the proxy's address.
 		Transport: &http.Transport{DialContext: dialer.DialContext, TLSHandshakeTimeout: timeout, ForceAttemptHTTP2: true, MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute},
@@ -113,8 +112,9 @@ func newSender(signer signing.Signer, c clock.Clock, timeout time.Duration, allo
 	}}
 }
 
-// send makes one attempt. The error is what staff read on a parked stream.
-func (s *sender) send(ctx context.Context, endpoint string, eventID id.ID, event []byte) error {
+// send makes one attempt, signed with the endpoint's key. The error is what
+// staff read on a parked stream.
+func (s *sender) send(ctx context.Context, signer signing.Signer, endpoint string, eventID id.ID, event []byte) error {
 	if err := checkURL(endpoint, s.allowPrivate); err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func (s *sender) send(ctx context.Context, endpoint string, eventID id.ID, event
 		return err
 	}
 	timestamp := strconv.FormatInt(s.clock.Now().Unix(), 10)
-	signature, keyID, err := s.signer.Sign(ctx, signed(eventID.String(), timestamp, body))
+	signature, keyID, err := signer.Sign(ctx, signed(eventID.String(), timestamp, body))
 	if err != nil {
 		return fmt.Errorf("webhooks: sign: %w", err)
 	}

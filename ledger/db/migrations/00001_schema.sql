@@ -60,6 +60,11 @@ CREATE TABLE accounts (
     account_id          uuid NOT NULL,
     entity_id           uuid NOT NULL,
     asset_id            uuid NOT NULL,
+    -- The side its balance is expected on. With checked, the side the
+    -- account must not cross zero from: a deposit (C) rejects a debit that
+    -- takes available below zero, a loan or receivable (D) a credit that
+    -- takes booked above zero.
+    normal_side         text NOT NULL CHECK (normal_side IN ('D', 'C')),
     checked             boolean NOT NULL,
     block_debits        boolean NOT NULL DEFAULT false,
     block_credits       boolean NOT NULL DEFAULT false,
@@ -79,6 +84,7 @@ CREATE TABLE balances (
     booked        numeric(38,0) NOT NULL DEFAULT 0, -- credits minus debits, signed
     pending_debit numeric(38,0) NOT NULL DEFAULT 0 CHECK (pending_debit >= 0),
     reserved      numeric(38,0) NOT NULL DEFAULT 0 CHECK (reserved >= 0),
+    pending_credit numeric(38,0) NOT NULL DEFAULT 0 CHECK (pending_credit >= 0), -- open incoming holds: shown, never spendable
     credit_limit  numeric(38,0) NOT NULL DEFAULT 0 CHECK (credit_limit >= 0),
     last_seq      bigint NOT NULL DEFAULT 0 CHECK (last_seq >= 0),
     last_hash     bytea NOT NULL DEFAULT decode(repeat('00', 32), 'hex') CHECK (octet_length(last_hash) = 32),
@@ -86,10 +92,13 @@ CREATE TABLE balances (
     FOREIGN KEY (tenant_id, account_id) REFERENCES accounts
 );
 
--- Idempotency store and command log. Written once, complete, at the end of
--- the command. Not partitioned: its primary key must be unique on its own.
+-- The command log: every command that was answered, accepted or rejected,
+-- with its stored response. Written once, complete, at the end of the
+-- command, and kept: idempotency_keys is what is dropped. A key may return
+-- once it is past the idempotency window, so it is not unique here.
 CREATE TABLE commands (
     tenant_id        uuid NOT NULL,
+    command_id       uuid NOT NULL,
     idempotency_key  text NOT NULL,
     command_type     text NOT NULL,
     request_hash     bytea NOT NULL CHECK (octet_length(request_hash) = 32),
@@ -97,15 +106,39 @@ CREATE TABLE commands (
     transaction_id   uuid,
     hold_id          uuid,
     rejection_reason text,
+    -- The account a rejection is about: the one that lacks the funds, is
+    -- blocked, closed or not found. NULL for an accepted command and for a
+    -- rejection that names no account. The relay publishes
+    -- transaction.rejected to that account's stream.
+    account_id       uuid,
     response         bytea NOT NULL,
     actor            text NOT NULL,
     correlation_id   text,
     causation_id     text,
     traceparent      text,
+    issued_at        timestamptz NOT NULL, -- by the caller (ch. 10)
     received_at      timestamptz NOT NULL,
-    PRIMARY KEY (tenant_id, idempotency_key),
+    PRIMARY KEY (tenant_id, command_id),
     CHECK ((outcome = 'rejected') = (rejection_reason IS NOT NULL))
 );
+
+CREATE INDEX commands_key ON commands (tenant_id, idempotency_key, received_at);
+
+-- The idempotency store: the keys of the commands received within the
+-- idempotency window plus a margin, each with the commands row that answers
+-- a replay. Partitioned by day of receipt; ledger maintain drops the days
+-- that are past window and margin, whole. A command issued longer ago than
+-- the window is refused on its issue time before this table is read, so a
+-- dropped key is never taken for a new one. A key is unique within the kept
+-- days because it is written under the advisory lock of tenant and key; the
+-- database enforces it only within a day.
+CREATE TABLE idempotency_keys (
+    tenant_id       uuid NOT NULL,
+    idempotency_key text NOT NULL,
+    received_at     timestamptz NOT NULL,
+    command_id      uuid NOT NULL,
+    PRIMARY KEY (tenant_id, idempotency_key, received_at)
+) PARTITION BY RANGE (received_at);
 
 CREATE TABLE transactions (
     tenant_id               uuid NOT NULL,
@@ -147,7 +180,14 @@ CREATE TABLE postings (
     booked_at      timestamptz NOT NULL,
     business_date  date NOT NULL,
     value_date     date NOT NULL,
-    balance_after  numeric(38,0) NOT NULL,
+    balance_after  numeric(38,0) NOT NULL, -- booked
+    -- The rest of the account's stored balance as this posting left it, so
+    -- that an event's balance needs no read of the mutable balances row
+    -- (ch. 5). Derived, so not in the hash.
+    pending_debit_after  numeric(38,0) NOT NULL,
+    reserved_after       numeric(38,0) NOT NULL,
+    pending_credit_after numeric(38,0) NOT NULL,
+    credit_limit_after   numeric(38,0) NOT NULL,
     hash_version   smallint NOT NULL,
     hash           bytea NOT NULL CHECK (octet_length(hash) = 32),
     PRIMARY KEY (tenant_id, account_id, seq, booked_at)
@@ -175,8 +215,16 @@ CREATE TABLE hold_events (
     account_id     uuid NOT NULL,
     entity_id      uuid NOT NULL,
     asset_id       uuid NOT NULL,
-    hold_kind      text NOT NULL CHECK (hold_kind IN ('authorisation', 'earmark', 'seizure', 'collateral')),
+    hold_kind      text NOT NULL CHECK (hold_kind IN ('authorisation', 'earmark', 'seizure', 'collateral', 'incoming')),
     amount_after   numeric(38,0) NOT NULL CHECK (amount_after >= 0),
+    -- The account's stored balance as this event left it, as on a posting.
+    -- account_seq is the seq of the account's newest posting then.
+    account_seq          bigint NOT NULL CHECK (account_seq >= 0),
+    booked_after         numeric(38,0) NOT NULL,
+    pending_debit_after  numeric(38,0) NOT NULL,
+    reserved_after       numeric(38,0) NOT NULL,
+    pending_credit_after numeric(38,0) NOT NULL,
+    credit_limit_after   numeric(38,0) NOT NULL,
     expires_at     timestamptz,
     rank           integer,
     reason         text,
@@ -196,7 +244,7 @@ CREATE TABLE open_holds (
     tenant_id      uuid NOT NULL,
     hold_id        uuid NOT NULL,
     account_id     uuid NOT NULL,
-    hold_kind      text NOT NULL CHECK (hold_kind IN ('authorisation', 'earmark', 'seizure', 'collateral')),
+    hold_kind      text NOT NULL CHECK (hold_kind IN ('authorisation', 'earmark', 'seizure', 'collateral', 'incoming')),
     amount         numeric(38,0) NOT NULL CHECK (amount >= 0),
     expires_at     timestamptz,
     rank           integer,

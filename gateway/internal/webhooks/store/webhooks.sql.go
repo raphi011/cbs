@@ -108,7 +108,7 @@ func (q *Queries) GetDelivery(ctx context.Context, arg GetDeliveryParams) (Webho
 }
 
 const getEndpoint = `-- name: GetEndpoint :one
-SELECT tenant_id, endpoint_id, url, restricted, status, created_at FROM webhook_endpoints WHERE tenant_id = $1 AND endpoint_id = $2
+SELECT tenant_id, endpoint_id, url, restricted, key_id, public_key, signing_key, status, created_at FROM webhook_endpoints WHERE tenant_id = $1 AND endpoint_id = $2
 `
 
 type GetEndpointParams struct {
@@ -124,6 +124,9 @@ func (q *Queries) GetEndpoint(ctx context.Context, arg GetEndpointParams) (Webho
 		&i.EndpointID,
 		&i.Url,
 		&i.Restricted,
+		&i.KeyID,
+		&i.PublicKey,
+		&i.SigningKey,
 		&i.Status,
 		&i.CreatedAt,
 	)
@@ -187,7 +190,8 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 }
 
 const insertEndpoint = `-- name: InsertEndpoint :exec
-INSERT INTO webhook_endpoints (tenant_id, endpoint_id, url, restricted) VALUES ($1, $2, $3, $4)
+INSERT INTO webhook_endpoints (tenant_id, endpoint_id, url, restricted, key_id, public_key, signing_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertEndpointParams struct {
@@ -195,6 +199,9 @@ type InsertEndpointParams struct {
 	EndpointID id.ID
 	Url        string
 	Restricted bool
+	KeyID      string
+	PublicKey  []byte
+	SigningKey []byte
 }
 
 func (q *Queries) InsertEndpoint(ctx context.Context, arg InsertEndpointParams) error {
@@ -203,12 +210,15 @@ func (q *Queries) InsertEndpoint(ctx context.Context, arg InsertEndpointParams) 
 		arg.EndpointID,
 		arg.Url,
 		arg.Restricted,
+		arg.KeyID,
+		arg.PublicKey,
+		arg.SigningKey,
 	)
 	return err
 }
 
 const listEndpoints = `-- name: ListEndpoints :many
-SELECT tenant_id, endpoint_id, url, restricted, status, created_at FROM webhook_endpoints WHERE tenant_id = $1 ORDER BY endpoint_id
+SELECT tenant_id, endpoint_id, url, restricted, key_id, public_key, signing_key, status, created_at FROM webhook_endpoints WHERE tenant_id = $1 ORDER BY endpoint_id
 `
 
 func (q *Queries) ListEndpoints(ctx context.Context, tenantID id.ID) ([]WebhookEndpoint, error) {
@@ -225,6 +235,9 @@ func (q *Queries) ListEndpoints(ctx context.Context, tenantID id.ID) ([]WebhookE
 			&i.EndpointID,
 			&i.Url,
 			&i.Restricted,
+			&i.KeyID,
+			&i.PublicKey,
+			&i.SigningKey,
 			&i.Status,
 			&i.CreatedAt,
 		); err != nil {

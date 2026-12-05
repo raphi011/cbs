@@ -12,11 +12,18 @@ CREATE TABLE hook_policies (
     -- rejected, or it goes on. off: the type has no hook from here on.
     mode        text NOT NULL CHECK (mode IN ('fail_closed', 'fail_open', 'off')),
     timeout_ms  integer NOT NULL CHECK (timeout_ms BETWEEN 0 AND 10000),
+    -- What a veto does (ch. 4): the command is rejected, or, for a credit
+    -- that is already at the bank, the money is booked with the transaction
+    -- of divert_type_code to the screening suspense account.
+    veto_action      text NOT NULL CHECK (veto_action IN ('reject', 'divert')),
+    divert_type_code text,
     approval_id uuid NOT NULL,
     set_at      timestamptz NOT NULL,
     PRIMARY KEY (tenant_id, type_code, version),
     FOREIGN KEY (tenant_id, approval_id) REFERENCES approvals,
-    CHECK ((mode = 'off') = (timeout_ms = 0))
+    CHECK ((mode = 'off') = (timeout_ms = 0)),
+    CHECK ((veto_action = 'divert') = (divert_type_code IS NOT NULL)),
+    CHECK (mode <> 'off' OR veto_action = 'reject')
 );
 
 -- What the hook said about a command, or that it said nothing: one per
@@ -44,6 +51,9 @@ CREATE INDEX hook_decisions_newest ON hook_decisions (tenant_id, decided_at DESC
 ALTER TABLE intents
     ADD COLUMN hook_request        bytea, -- a serialised cbs.ports.v1.PreCommitRequest
     ADD COLUMN hook_policy_version integer,
+    -- Under a policy that diverts: the serialised Ledger request that books
+    -- the money to screening suspense instead, sent if the hook vetoes.
+    ADD COLUMN divert_request      bytea CHECK (divert_request IS NULL OR hook_request IS NOT NULL),
     ADD CONSTRAINT intents_hook_check CHECK ((hook_request IS NULL) = (hook_policy_version IS NULL));
 
 ALTER TABLE hook_policies ENABLE ROW LEVEL SECURITY;

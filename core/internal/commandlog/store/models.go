@@ -11,6 +11,7 @@ import (
 
 type CommandLog struct {
 	TenantID        id.ID
+	CommandID       id.ID
 	IdempotencyKey  string
 	CommandType     string
 	RequestHash     []byte
@@ -22,5 +23,6 @@ type CommandLog struct {
 	Actor           string
 	CorrelationID   *string
 	Traceparent     *string
+	IssuedAt        pgtype.Timestamptz
 	ReceivedAt      pgtype.Timestamptz
 }

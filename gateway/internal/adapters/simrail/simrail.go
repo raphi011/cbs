@@ -39,11 +39,13 @@ import (
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
 	"github.com/raphi011/cbs/gateway/internal/adapters/simrail/store"
 	"github.com/raphi011/cbs/gateway/internal/identcache"
+	"github.com/raphi011/cbs/gateway/internal/outbox"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/telemetry"
 	"github.com/raphi011/cbs/platform/tenant"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // The type codes the rail books with: the tenant has a posting rule for
@@ -364,8 +366,30 @@ func (s *service) add(ctx context.Context, tx pgx.Tx, p store.InsertPaymentParam
 	if err != nil || n == 0 {
 		return false, err
 	}
+	if p.Direction == in {
+		err := s.emit(ctx, tx, p.TenantID, p.Ref, func(e *eventsv1.Event) {
+			e.Payload = &eventsv1.Event_PaymentReceived{PaymentReceived: &eventsv1.PaymentReceived{
+				Rail: rail, Ref: p.Ref, AssetCode: s.cfg.Asset, Amount: p.Amount.String(), IdentifierType: text(p.IdentifierType),
+				Identifier: text(p.Identifier), CounterpartyName: text(p.CounterpartyName), ReferenceText: text(p.ReferenceText),
+			}}
+		})
+		if err != nil {
+			return false, err
+		}
+	}
 	_, err = s.river.InsertTx(ctx, tx, step{TenantID: p.TenantID, Step: first, Ref: p.Ref}, nil)
 	return true, err
+}
+
+// rail names the adapter in its events.
+const rail = "simrail"
+
+// emit writes a fact about a payment to the Gateway's outbox, in the
+// transaction that changes the payment. Its events are keyed by the
+// payment and carry its reference as the correlation id, as the commands
+// the rail sends Core do.
+func (s *service) emit(ctx context.Context, tx pgx.Tx, tenantID id.ID, ref string, payload func(*eventsv1.Event)) error {
+	return outbox.Append(ctx, tx, s.cfg.Clock, tenantID, rail+":"+ref, "gateway:"+rail, ref, payload)
 }
 
 func (s *service) SendPayment(ctx context.Context, req *connect.Request[gatewayv1.SendPaymentRequest]) (*connect.Response[gatewayv1.SendPaymentResponse], error) {
@@ -467,8 +491,9 @@ func (s *service) work(ctx context.Context, job *river.Job[step]) error {
 	return river.JobSnooze(s.cfg.StepRetry)
 }
 
-func meta(step, ref string) *corev1.CommandMeta {
-	return &corev1.CommandMeta{IdempotencyKey: "simrail:" + step + ":" + ref, CorrelationId: ref}
+// meta stamps a step with the time of the attempt (G197).
+func (s *service) meta(step, ref string) *corev1.CommandMeta {
+	return &corev1.CommandMeta{IdempotencyKey: "simrail:" + step + ":" + ref, CorrelationId: ref, IssuedAt: timestamppb.New(s.cfg.Clock.Now())}
 }
 
 func text(s *string) string {
@@ -492,6 +517,21 @@ func (s *service) advance(ctx context.Context, p store.SimrailPayment, to store.
 		}
 		if n == 0 {
 			return errMoved
+		}
+		// The payment goes back the way it came: one the rail delivered is
+		// not taken, or returned out of suspense; one the bank sent comes
+		// back after its capture.
+		if to.Status == "returned" || (p.Direction == in && to.Status == "rejected") {
+			err := s.emit(ctx, tx, p.TenantID, p.Ref, func(e *eventsv1.Event) {
+				returned := &eventsv1.PaymentReturned{Rail: rail, Ref: p.Ref, Direction: p.Direction, AssetCode: s.cfg.Asset, Amount: p.Amount.String(), Reason: to.Reason}
+				if to.Status == "returned" && p.AccountID != nil {
+					returned.AccountId = p.AccountID.String()
+				}
+				e.Payload = &eventsv1.Event_PaymentReturned{PaymentReturned: returned}
+			})
+			if err != nil {
+				return err
+			}
 		}
 		if leg == "" {
 			return nil
@@ -591,10 +631,19 @@ func (s *service) in(ctx context.Context, p store.SimrailPayment) error {
 			return s.suspend(ctx, p, *p.SuspenseReason, details)
 		case p.AccountID != nil && refused == "":
 			resp, err := s.cfg.Core.PostTransaction(ctx, connect.NewRequest(&corev1.PostTransactionRequest{
-				Meta: meta("credit:"+p.AccountID.String(), p.Ref), TypeCode: TypeCredit, AccountId: p.AccountID.String(), Amount: p.Amount.String(), Details: details,
+				Meta: s.meta("credit:"+p.AccountID.String(), p.Ref), TypeCode: TypeCredit, AccountId: p.AccountID.String(), Amount: p.Amount.String(), Details: details,
 			}))
 			if err != nil {
 				return err
+			}
+			// Vetoed and diverted: Core booked the money to screening
+			// suspense and opened the item, as the rail's own suspend does.
+			if item := resp.Msg.SuspenseItemId; item != "" {
+				itemID, err := id.Parse(item)
+				if err != nil {
+					return fmt.Errorf("simrail: suspense item of %s: %w", p.Ref, err)
+				}
+				return s.advance(ctx, p, store.AdvanceParams{Status: "suspense", SuspenseItemID: &itemID}, in)
 			}
 			if refused = resp.Msg.RejectionReason; refused == "" {
 				return s.advance(ctx, p, store.AdvanceParams{Status: "posted"}, in)
@@ -629,7 +678,7 @@ func (s *service) in(ctx context.Context, p store.SimrailPayment) error {
 // suspense account of the reason.
 func (s *service) suspend(ctx context.Context, p store.SimrailPayment, reason string, details *corev1.PaymentDetails) error {
 	resp, err := s.cfg.Core.OpenSuspenseItem(ctx, connect.NewRequest(&corev1.OpenSuspenseItemRequest{
-		Meta: meta("suspense", p.Ref), Reason: suspenseReasons[reason], TypeCode: typeSuspense + strings.ToUpper(reason),
+		Meta: s.meta("suspense", p.Ref), Reason: suspenseReasons[reason], TypeCode: typeSuspense + strings.ToUpper(reason),
 		AssetCode: s.cfg.Asset, EntityCode: s.cfg.Entity, Amount: p.Amount.String(), Details: details,
 	}))
 	if err != nil {
@@ -667,7 +716,7 @@ func (s *service) hold(ctx context.Context, p store.SimrailPayment) error {
 		}
 	}
 	resp, err := s.cfg.Core.CreateHold(ctx, connect.NewRequest(&corev1.CreateHoldRequest{
-		Meta: meta("hold", p.Ref), AccountId: p.AccountID.String(), Amount: p.Amount.String(), ExternalRef: p.Ref, TypeCode: TypeDebit,
+		Meta: s.meta("hold", p.Ref), AccountId: p.AccountID.String(), Amount: p.Amount.String(), ExternalRef: p.Ref, TypeCode: TypeDebit,
 		Details: &corev1.PaymentDetails{EndToEndRef: p.Ref, CounterpartyName: text(p.CounterpartyName), ReferenceText: text(p.ReferenceText), Identifier: text(p.Identifier)},
 	}))
 	if err != nil {
@@ -693,7 +742,7 @@ func (s *service) accept(ctx context.Context, p store.SimrailPayment) error {
 		return nil // done before, or never held
 	}
 	resp, err := s.cfg.Core.CaptureHold(ctx, connect.NewRequest(&corev1.CaptureHoldRequest{
-		Meta: meta("capture", p.Ref), AccountId: p.AccountID.String(), HoldId: p.HoldID.String(), Amount: p.Amount.String(), TypeCode: TypeDebit,
+		Meta: s.meta("capture", p.Ref), AccountId: p.AccountID.String(), HoldId: p.HoldID.String(), Amount: p.Amount.String(), TypeCode: TypeDebit,
 		Details: &corev1.PaymentDetails{EndToEndRef: p.Ref, CounterpartyName: text(p.CounterpartyName), ReferenceText: text(p.ReferenceText), Identifier: text(p.Identifier)},
 	}))
 	if err != nil {
@@ -716,7 +765,7 @@ func (s *service) undo(ctx context.Context, p store.SimrailPayment) error {
 	case "requested":
 		return errWait
 	case "held":
-		resp, err := s.cfg.Core.ReleaseHold(ctx, connect.NewRequest(&corev1.ReleaseHoldRequest{Meta: meta("release", p.Ref), AccountId: p.AccountID.String(), HoldId: p.HoldID.String()}))
+		resp, err := s.cfg.Core.ReleaseHold(ctx, connect.NewRequest(&corev1.ReleaseHoldRequest{Meta: s.meta("release", p.Ref), AccountId: p.AccountID.String(), HoldId: p.HoldID.String()}))
 		if err != nil {
 			return err
 		}
@@ -726,7 +775,7 @@ func (s *service) undo(ctx context.Context, p store.SimrailPayment) error {
 		return s.advance(ctx, p, store.AdvanceParams{Status: "released"}, "")
 	case "captured":
 		resp, err := s.cfg.Core.PostTransaction(ctx, connect.NewRequest(&corev1.PostTransactionRequest{
-			Meta: meta("return", p.Ref), TypeCode: TypeReturn, AccountId: p.AccountID.String(), Amount: p.Amount.String(),
+			Meta: s.meta("return", p.Ref), TypeCode: TypeReturn, AccountId: p.AccountID.String(), Amount: p.Amount.String(),
 			Details: &corev1.PaymentDetails{AnswersRef: p.Ref},
 		}))
 		if err != nil {
@@ -749,7 +798,7 @@ func (s *service) cleared(ctx context.Context, p store.SimrailPayment, a step) e
 	if p.Status != "suspense" || p.SuspenseItemID.String() != a.ItemID {
 		return nil
 	}
-	if a.Resolution != "applied" {
+	if a.Resolution == "returned" {
 		return s.advance(ctx, p, store.AdvanceParams{Status: "returned"}, out)
 	}
 	accountID, err := id.Parse(a.AccountID)
@@ -790,7 +839,7 @@ func (s *service) settle(ctx context.Context, tenantID id.ID, cycle string) erro
 			typeCode = TypeSettleOut
 		}
 		resp, err := s.cfg.Core.PostInternalTransaction(ctx, connect.NewRequest(&corev1.PostInternalTransactionRequest{
-			Meta: meta("settle-"+t.Direction, cycle), TypeCode: typeCode, AssetCode: s.cfg.Asset, EntityCode: s.cfg.Entity, Amount: t.Total.String(),
+			Meta: s.meta("settle-"+t.Direction, cycle), TypeCode: typeCode, AssetCode: s.cfg.Asset, EntityCode: s.cfg.Entity, Amount: t.Total.String(),
 		}))
 		if err != nil {
 			return err

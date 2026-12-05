@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
@@ -415,7 +416,7 @@ func TestSuspense(t *testing.T) {
 			return &ledgerv1.PostingInput{AccountId: accounts[code], EntityId: entity, AssetId: asset, Direction: d, Amount: "3"}
 		}
 		resp := call(t, e.ledger.PostTransaction, &ledgerv1.PostTransactionRequest{
-			Meta: &ledgerv1.CommandMeta{IdempotencyKey: "stray:" + from, Actor: "test"}, TypeCode: "STRAY",
+			Meta: &ledgerv1.CommandMeta{IdempotencyKey: "stray:" + from, Actor: "test", IssuedAt: timestamppb.New(e.clock.Now())}, TypeCode: "STRAY",
 			Postings: []*ledgerv1.PostingInput{posting(from, ledgerv1.Direction_DIRECTION_DEBIT), posting(to, ledgerv1.Direction_DIRECTION_CREDIT)},
 		})
 		if resp.RejectionReason != "" {

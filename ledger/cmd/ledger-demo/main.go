@@ -112,7 +112,9 @@ func run() (err error) {
 	call := func(method string, request map[string]any, command bool) (map[string]any, error) {
 		if command {
 			keys++
-			request["meta"] = map[string]any{"idempotencyKey": fmt.Sprintf("demo-%d", keys), "actor": "demo"}
+			request["meta"] = map[string]any{
+				"idempotencyKey": fmt.Sprintf("demo-%d", keys), "actor": "demo", "issuedAt": time.Now().UTC().Format(time.RFC3339Nano),
+			}
 		}
 		body, _ := json.Marshal(request)
 		req, _ := http.NewRequest(http.MethodPost, "http://"+addr+"/cbs.ledger.v1.LedgerService/"+method, bytes.NewReader(body))
@@ -167,7 +169,7 @@ func run() (err error) {
 	}
 	entityID, assetID := str(entity, "entityId"), str(asset, "assetId")
 	open := func(checked bool) (string, error) {
-		account, err := call("OpenAccount", map[string]any{"entityId": entityID, "assetId": assetID, "checked": checked}, true)
+		account, err := call("OpenAccount", map[string]any{"entityId": entityID, "assetId": assetID, "checked": checked, "normalSide": "DIRECTION_CREDIT"}, true)
 		return str(account, "accountId"), err
 	}
 	internal, err := open(false)

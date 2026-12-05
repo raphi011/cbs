@@ -11,13 +11,17 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
 	gatewayv1 "github.com/raphi011/cbs/api/gen/cbs/gateway/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	coreapp "github.com/raphi011/cbs/core/app"
+	gatewaydb "github.com/raphi011/cbs/gateway/db"
 	"github.com/raphi011/cbs/gateway/gatewaytest"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/mtls"
 )
 
@@ -37,6 +41,13 @@ func (r *rail) idle() {
 	})
 }
 
+// wallClock lets Core, on the test clock, take the commands of the rail,
+// which runs as a binary on the system's clock, months ahead.
+func wallClock(cfg *coreapp.Config) {
+	const year = 365 * 24 * time.Hour
+	cfg.Idempotency = idempotency.Window{Window: 24 * time.Hour, Margin: 100 * year, Skew: 50 * year}
+}
+
 func startRail(e *env) *rail {
 	t := e.t
 	t.Helper()
@@ -49,7 +60,11 @@ func startRail(e *env) *rail {
 	addr := listener.Addr().String()
 	_ = listener.Close()
 	files := mtls.DevFiles(e.certs, "gateway")
-	database := gatewaytest.New(t)
+	// The rail runs on the system's clock: its outbox needs today.
+	database := e.gatewayDatabase()
+	if err := gatewaydb.EnsurePartitions(ctx, gatewaytest.DSN(database, "gateway_owner"), time.Now().AddDate(0, 0, -1), time.Now().AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
 	var stderr bytes.Buffer
 	cmd := exec.Command(gatewayBinary(t), "simrail", "-addr", addr, "-brokers", broker, "-core-url", "https://"+e.core.ServiceAddr(),
 		"-core-tls-ca", files.CA, "-core-tls-cert", files.Cert, "-core-tls-key", files.Key,
@@ -164,7 +179,7 @@ func (e *env) named(number string) string {
 // delivered twice books once, and the suspense accounts hold exactly their
 // open items throughout (the control runs when the test ends, too).
 func TestRailPaymentsIn(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, wallClock, withHook(t, &hook{answer: veto}))
 	account := e.named("L-1")
 	gone := e.named("L-2")
 	e.closeAccount(gone)
@@ -271,6 +286,42 @@ func TestRailPaymentsIn(t *testing.T) {
 	e.decide(e.clear(late.SuspenseItemId, "").ApprovalId)
 	r.want("in-6", "returned")
 
+	// The rail's own facts, from the Gateway's outbox: a payment is
+	// received once however often its file arrives, and one that goes back
+	// says so. What the rail said of the parties is on the restricted
+	// topic only.
+	public, restricted := "cbs."+e.tenant.String()+".events", "cbs."+e.tenant.String()+".events.restricted"
+	topics := consume(t, func(got map[string]*published) bool {
+		for _, topic := range got {
+			if len(topic.byKey["simrail:in-1"]) < 1 || len(topic.byKey["simrail:in-3"]) < 2 || len(topic.byKey["simrail:in-4"]) < 2 {
+				return false
+			}
+		}
+		return true
+	}, public, restricted)
+	for topic, personal := range map[string]bool{public: false, restricted: true} {
+		got := topics[topic].byKey
+		received := got["simrail:in-1"][0]
+		want := &eventsv1.PaymentReceived{Rail: "simrail", Ref: "in-1", AssetCode: "EUR", Amount: "100", IdentifierType: "legacy"}
+		if personal {
+			want.Identifier, want.CounterpartyName, want.ReferenceText = "L-1", "Ada Payer", "invoice in-1"
+		}
+		if len(got["simrail:in-1"]) != 1 || received.Type != "payment.received" || received.Sequence != 1 || received.CorrelationId != "in-1" ||
+			received.Actor != "gateway:simrail" || !proto.Equal(received.GetPaymentReceived(), want) {
+			t.Errorf("%s: events of in-1: %v, want one payment.received with %v", topic, got["simrail:in-1"], want)
+		}
+		for ref, want := range map[string]*eventsv1.PaymentReturned{
+			"in-3": {Rail: "simrail", Ref: "in-3", Direction: "in", AssetCode: "EUR", Amount: "20"},
+			"in-4": {Rail: "simrail", Ref: "in-4", Direction: "in", AssetCode: "EUR", Amount: "7", Reason: "account_not_active"},
+		} {
+			events := got["simrail:"+ref]
+			if len(events) != 2 || events[0].Type != "payment.received" || events[1].Type != "payment.returned" || events[1].Sequence != 2 ||
+				!proto.Equal(events[1].GetPaymentReturned(), want) {
+				t.Errorf("%s: events of %s: %v, want payment.received and payment.returned with %v", topic, ref, events, want)
+			}
+		}
+	}
+
 	// The scheme settles, and says so twice. In: 100 and the n to L-1, 50,
 	// 20 and 9 into suspense. Out: the 20 and the 9 that went back.
 	total := 100 + n + 50 + 20 + 9
@@ -287,13 +338,39 @@ func TestRailPaymentsIn(t *testing.T) {
 	e.wantInternal(map[string]string{"simrail_settlement": "-3", "simrail_nostro": "-" + strconv.Itoa(total-29)})
 	r.deliver(settle("c2"))
 	e.wantInternal(map[string]string{"simrail_settlement": "0", "simrail_nostro": "-" + strconv.Itoa(total-26)})
+
+	// A payment the screening hook vetoes waits in screening suspense. Its
+	// case ends frozen: the money is on the frozen account, so for the rail
+	// the payment is applied, not sent back.
+	policy := call(t, e.c.SetHookPolicy, &corev1.SetHookPolicyRequest{
+		Meta: e.meta(), TypeCode: coreapp.TypeRailCredit, Mode: corev1.HookMode_HOOK_MODE_FAIL_CLOSED, TimeoutMs: 2000,
+		VetoAction: corev1.VetoAction_VETO_ACTION_DIVERT, DivertTypeCode: coreapp.TypeRailSuspense + "SCREENING",
+	})
+	e.decide(policy.ApprovalId)
+	e.assign(account, "legacy", "L-10") // L-1 has moved to the second account
+	r.deliver(paymentIn("in-8", "L-10", "4"))
+	vetoed := r.want("in-8", "suspense")
+	e.approve(e.freeze(account).ApprovalId)
+	frozen := call(t, e.c.ClearSuspenseItem, &corev1.ClearSuspenseItemRequest{
+		Meta: e.meta(), ItemId: vetoed.SuspenseItemId, Resolution: &corev1.ClearSuspenseItemRequest_FreezeOnAccountId{FreezeOnAccountId: account},
+	})
+	if frozen.RejectionReason != "" {
+		t.Fatalf("freeze the item of %v: %v, open items %v", vetoed, frozen, e.items("open"))
+	}
+	e.decide(frozen.ApprovalId)
+	if p := r.want("in-8", "applied"); p.AccountId != account {
+		t.Errorf("the frozen payment: %v", p)
+	}
+	if b := e.balance(account); b.Reserved != b.Booked || b.Available != "0" {
+		t.Errorf("the frozen account: %v", b)
+	}
 }
 
 // Payments out on the simulated rail: a hold, then the scheme's answer,
 // which may come before the payment, twice, or long after. A payment that
 // comes back when its account is closed is held in suspense.
 func TestRailPaymentsOut(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, wallClock)
 	account := e.named("L-1")
 	if got := e.posted(coreapp.TypeDeposit, account, "100"); got != "" {
 		t.Fatalf("deposit: %s", got)

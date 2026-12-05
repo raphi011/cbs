@@ -13,7 +13,7 @@ import (
 )
 
 const current = `-- name: Current :one
-SELECT tenant_id, type_code, version, mode, timeout_ms, approval_id, set_at FROM hook_policies WHERE type_code = $1 ORDER BY version DESC LIMIT 1
+SELECT tenant_id, type_code, version, mode, timeout_ms, veto_action, divert_type_code, approval_id, set_at FROM hook_policies WHERE type_code = $1 ORDER BY version DESC LIMIT 1
 `
 
 func (q *Queries) Current(ctx context.Context, typeCode string) (HookPolicy, error) {
@@ -25,6 +25,8 @@ func (q *Queries) Current(ctx context.Context, typeCode string) (HookPolicy, err
 		&i.Version,
 		&i.Mode,
 		&i.TimeoutMs,
+		&i.VetoAction,
+		&i.DivertTypeCode,
 		&i.ApprovalID,
 		&i.SetAt,
 	)
@@ -108,7 +110,7 @@ func (q *Queries) Decisions(ctx context.Context, accountID *id.ID) ([]DecisionsR
 }
 
 const get = `-- name: Get :one
-SELECT tenant_id, type_code, version, mode, timeout_ms, approval_id, set_at FROM hook_policies WHERE type_code = $1 AND version = $2
+SELECT tenant_id, type_code, version, mode, timeout_ms, veto_action, divert_type_code, approval_id, set_at FROM hook_policies WHERE type_code = $1 AND version = $2
 `
 
 type GetParams struct {
@@ -125,6 +127,8 @@ func (q *Queries) Get(ctx context.Context, arg GetParams) (HookPolicy, error) {
 		&i.Version,
 		&i.Mode,
 		&i.TimeoutMs,
+		&i.VetoAction,
+		&i.DivertTypeCode,
 		&i.ApprovalID,
 		&i.SetAt,
 	)
@@ -132,7 +136,7 @@ func (q *Queries) Get(ctx context.Context, arg GetParams) (HookPolicy, error) {
 }
 
 const policies = `-- name: Policies :many
-SELECT DISTINCT ON (type_code) tenant_id, type_code, version, mode, timeout_ms, approval_id, set_at FROM hook_policies ORDER BY type_code, version DESC
+SELECT DISTINCT ON (type_code) tenant_id, type_code, version, mode, timeout_ms, veto_action, divert_type_code, approval_id, set_at FROM hook_policies ORDER BY type_code, version DESC
 `
 
 // The policy of every type code that has one, off included.
@@ -151,6 +155,8 @@ func (q *Queries) Policies(ctx context.Context) ([]HookPolicy, error) {
 			&i.Version,
 			&i.Mode,
 			&i.TimeoutMs,
+			&i.VetoAction,
+			&i.DivertTypeCode,
 			&i.ApprovalID,
 			&i.SetAt,
 		); err != nil {
@@ -197,19 +203,21 @@ func (q *Queries) Record(ctx context.Context, arg RecordParams) error {
 }
 
 const set = `-- name: Set :exec
-INSERT INTO hook_policies (tenant_id, type_code, version, mode, timeout_ms, approval_id, set_at)
+INSERT INTO hook_policies (tenant_id, type_code, version, mode, timeout_ms, veto_action, divert_type_code, approval_id, set_at)
 SELECT $1, $2,
     (SELECT coalesce(max(version), 0) + 1 FROM hook_policies WHERE type_code = $2),
-    $3, $4, $5, $6
+    $3, $4, $5, $6, $7, $8
 `
 
 type SetParams struct {
-	TenantID   id.ID
-	TypeCode   string
-	Mode       string
-	TimeoutMs  int32
-	ApprovalID id.ID
-	SetAt      pgtype.Timestamptz
+	TenantID       id.ID
+	TypeCode       string
+	Mode           string
+	TimeoutMs      int32
+	VetoAction     string
+	DivertTypeCode *string
+	ApprovalID     id.ID
+	SetAt          pgtype.Timestamptz
 }
 
 // The next version of the type code. Two at once: the second fails on the
@@ -220,6 +228,8 @@ func (q *Queries) Set(ctx context.Context, arg SetParams) error {
 		arg.TypeCode,
 		arg.Mode,
 		arg.TimeoutMs,
+		arg.VetoAction,
+		arg.DivertTypeCode,
 		arg.ApprovalID,
 		arg.SetAt,
 	)

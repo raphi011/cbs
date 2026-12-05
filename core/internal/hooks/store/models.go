@@ -22,11 +22,13 @@ type HookDecision struct {
 }
 
 type HookPolicy struct {
-	TenantID   id.ID
-	TypeCode   string
-	Version    int32
-	Mode       string
-	TimeoutMs  int32
-	ApprovalID id.ID
-	SetAt      pgtype.Timestamptz
+	TenantID       id.ID
+	TypeCode       string
+	Version        int32
+	Mode           string
+	TimeoutMs      int32
+	VetoAction     string
+	DivertTypeCode *string
+	ApprovalID     id.ID
+	SetAt          pgtype.Timestamptz
 }

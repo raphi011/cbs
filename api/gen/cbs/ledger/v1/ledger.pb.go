@@ -348,6 +348,11 @@ const (
 	HoldKind_HOLD_KIND_EARMARK       HoldKind = 2 // these three count in reserved
 	HoldKind_HOLD_KIND_SEIZURE       HoldKind = 3
 	HoldKind_HOLD_KIND_COLLATERAL    HoldKind = 4
+	// Funds detected and not booked yet. It reserves nothing and is not
+	// checked against available: it counts in pending_credit. Its capture
+	// credits the account. block_credits rejects it, its raise and its
+	// capture, as block_debits does for the other kinds.
+	HoldKind_HOLD_KIND_INCOMING HoldKind = 5
 )
 
 // Enum value maps for HoldKind.
@@ -358,6 +363,7 @@ var (
 		2: "HOLD_KIND_EARMARK",
 		3: "HOLD_KIND_SEIZURE",
 		4: "HOLD_KIND_COLLATERAL",
+		5: "HOLD_KIND_INCOMING",
 	}
 	HoldKind_value = map[string]int32{
 		"HOLD_KIND_UNSPECIFIED":   0,
@@ -365,6 +371,7 @@ var (
 		"HOLD_KIND_EARMARK":       2,
 		"HOLD_KIND_SEIZURE":       3,
 		"HOLD_KIND_COLLATERAL":    4,
+		"HOLD_KIND_INCOMING":      5,
 	}
 )
 
@@ -504,8 +511,14 @@ type CommandMeta struct {
 	Actor          string                 `protobuf:"bytes,2,opt,name=actor,proto3" json:"actor,omitempty"`
 	CorrelationId  string                 `protobuf:"bytes,3,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"` // optional
 	CausationId    string                 `protobuf:"bytes,4,opt,name=causation_id,json=causationId,proto3" json:"causation_id,omitempty"`       // optional
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// When the caller issued the command; a retry carries the time of the
+	// first send. A command issued longer ago than the idempotency window, or
+	// further ahead than a minute, is refused with out_of_range before
+	// anything else: its key may have been dropped, so it could not be told
+	// from a new command. Keys are kept for the window plus a margin.
+	IssuedAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CommandMeta) Reset() {
@@ -564,6 +577,13 @@ func (x *CommandMeta) GetCausationId() string {
 		return x.CausationId
 	}
 	return ""
+}
+
+func (x *CommandMeta) GetIssuedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.IssuedAt
+	}
+	return nil
 }
 
 type CreateCalendarRequest struct {
@@ -1085,8 +1105,14 @@ type OpenAccountRequest struct {
 	Meta     *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
 	EntityId string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
 	AssetId  string                 `protobuf:"bytes,3,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
-	// A checked account rejects a debit that would make available negative.
-	Checked       bool `protobuf:"varint,4,opt,name=checked,proto3" json:"checked,omitempty"`
+	// A checked account rejects a debit that would make available negative
+	// and, if its normal side is debit, a credit that would make booked
+	// positive (credit_exceeds_balance).
+	Checked bool `protobuf:"varint,4,opt,name=checked,proto3" json:"checked,omitempty"`
+	// The side the balance is expected on: credit for what the bank owes (a
+	// deposit, income, suspense), debit for what it is owed or holds (a loan,
+	// a receivable, a nostro mirror). Never changes.
+	NormalSide    Direction `protobuf:"varint,5,opt,name=normal_side,json=normalSide,proto3,enum=cbs.ledger.v1.Direction" json:"normal_side,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1147,6 +1173,13 @@ func (x *OpenAccountRequest) GetChecked() bool {
 		return x.Checked
 	}
 	return false
+}
+
+func (x *OpenAccountRequest) GetNormalSide() Direction {
+	if x != nil {
+		return x.NormalSide
+	}
+	return Direction_DIRECTION_UNSPECIFIED
 }
 
 type OpenAccountResponse struct {
@@ -1251,9 +1284,18 @@ type SetAccountConstraintsRequest struct {
 	// Optional: an open hold of this account, not an authorisation. A net
 	// credit to the account raises it by the credit in the same transaction.
 	// The flag ends with the hold.
-	SweepHoldId   string `protobuf:"bytes,7,opt,name=sweep_hold_id,json=sweepHoldId,proto3" json:"sweep_hold_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SweepHoldId string `protobuf:"bytes,7,opt,name=sweep_hold_id,json=sweepHoldId,proto3" json:"sweep_hold_id,omitempty"`
+	// Instead of sweep_hold_id: opens the sweep hold in the same transaction,
+	// so that no credit lands between the block and the flag. The hold has no
+	// expiry and takes the account's own money that is free: booked less the
+	// open holds, never the credit limit, 0 if that is negative. It is the
+	// constraint's own hold: block_debits does not stop it.
+	OpenSweepHold *NewSweepHold `protobuf:"bytes,8,opt,name=open_sweep_hold,json=openSweepHold,proto3" json:"open_sweep_hold,omitempty"`
+	// Releases the hold the sweep flag points at, if there is one, before the
+	// new constraints apply. Not together with open_sweep_hold.
+	ReleaseSweepHold bool `protobuf:"varint,9,opt,name=release_sweep_hold,json=releaseSweepHold,proto3" json:"release_sweep_hold,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SetAccountConstraintsRequest) Reset() {
@@ -1335,17 +1377,92 @@ func (x *SetAccountConstraintsRequest) GetSweepHoldId() string {
 	return ""
 }
 
+func (x *SetAccountConstraintsRequest) GetOpenSweepHold() *NewSweepHold {
+	if x != nil {
+		return x.OpenSweepHold
+	}
+	return nil
+}
+
+func (x *SetAccountConstraintsRequest) GetReleaseSweepHold() bool {
+	if x != nil {
+		return x.ReleaseSweepHold
+	}
+	return false
+}
+
+type NewSweepHold struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          HoldKind               `protobuf:"varint,1,opt,name=kind,proto3,enum=cbs.ledger.v1.HoldKind" json:"kind,omitempty"`     // earmark, seizure or collateral
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`                              // optional
+	ExternalRef   string                 `protobuf:"bytes,3,opt,name=external_ref,json=externalRef,proto3" json:"external_ref,omitempty"` // optional
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NewSweepHold) Reset() {
+	*x = NewSweepHold{}
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NewSweepHold) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NewSweepHold) ProtoMessage() {}
+
+func (x *NewSweepHold) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NewSweepHold.ProtoReflect.Descriptor instead.
+func (*NewSweepHold) Descriptor() ([]byte, []int) {
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *NewSweepHold) GetKind() HoldKind {
+	if x != nil {
+		return x.Kind
+	}
+	return HoldKind_HOLD_KIND_UNSPECIFIED
+}
+
+func (x *NewSweepHold) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *NewSweepHold) GetExternalRef() string {
+	if x != nil {
+		return x.ExternalRef
+	}
+	return ""
+}
+
 type SetAccountConstraintsResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"`
 	Balance         *Balance               `protobuf:"bytes,2,opt,name=balance,proto3" json:"balance,omitempty"`
+	SweepHold       *Hold                  `protobuf:"bytes,3,opt,name=sweep_hold,json=sweepHold,proto3" json:"sweep_hold,omitempty"` // the hold open_sweep_hold opened
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SetAccountConstraintsResponse) Reset() {
 	*x = SetAccountConstraintsResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[15]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1357,7 +1474,7 @@ func (x *SetAccountConstraintsResponse) String() string {
 func (*SetAccountConstraintsResponse) ProtoMessage() {}
 
 func (x *SetAccountConstraintsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[15]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1370,7 +1487,7 @@ func (x *SetAccountConstraintsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAccountConstraintsResponse.ProtoReflect.Descriptor instead.
 func (*SetAccountConstraintsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{15}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetAccountConstraintsResponse) GetRejectionReason() string {
@@ -1387,7 +1504,15 @@ func (x *SetAccountConstraintsResponse) GetBalance() *Balance {
 	return nil
 }
 
-// Needs zero in booked, pending_debit and reserved and no open hold. A closed
+func (x *SetAccountConstraintsResponse) GetSweepHold() *Hold {
+	if x != nil {
+		return x.SweepHold
+	}
+	return nil
+}
+
+// Needs zero in booked, pending_debit, reserved and pending_credit and no
+// open hold. A closed
 // account is read-only and never reopens.
 type CloseAccountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1399,7 +1524,7 @@ type CloseAccountRequest struct {
 
 func (x *CloseAccountRequest) Reset() {
 	*x = CloseAccountRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[16]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1411,7 +1536,7 @@ func (x *CloseAccountRequest) String() string {
 func (*CloseAccountRequest) ProtoMessage() {}
 
 func (x *CloseAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[16]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1424,7 +1549,7 @@ func (x *CloseAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseAccountRequest.ProtoReflect.Descriptor instead.
 func (*CloseAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{16}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CloseAccountRequest) GetMeta() *CommandMeta {
@@ -1451,7 +1576,7 @@ type CloseAccountResponse struct {
 
 func (x *CloseAccountResponse) Reset() {
 	*x = CloseAccountResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[17]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1463,7 +1588,7 @@ func (x *CloseAccountResponse) String() string {
 func (*CloseAccountResponse) ProtoMessage() {}
 
 func (x *CloseAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[17]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1476,7 +1601,7 @@ func (x *CloseAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseAccountResponse.ProtoReflect.Descriptor instead.
 func (*CloseAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{17}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CloseAccountResponse) GetRejectionReason() string {
@@ -1510,7 +1635,7 @@ type PostingInput struct {
 
 func (x *PostingInput) Reset() {
 	*x = PostingInput{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[18]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1522,7 +1647,7 @@ func (x *PostingInput) String() string {
 func (*PostingInput) ProtoMessage() {}
 
 func (x *PostingInput) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[18]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1535,7 +1660,7 @@ func (x *PostingInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostingInput.ProtoReflect.Descriptor instead.
 func (*PostingInput) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{18}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PostingInput) GetAccountId() string {
@@ -1604,7 +1729,7 @@ type PostTransactionRequest struct {
 
 func (x *PostTransactionRequest) Reset() {
 	*x = PostTransactionRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[19]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1616,7 +1741,7 @@ func (x *PostTransactionRequest) String() string {
 func (*PostTransactionRequest) ProtoMessage() {}
 
 func (x *PostTransactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[19]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1629,7 +1754,7 @@ func (x *PostTransactionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostTransactionRequest.ProtoReflect.Descriptor instead.
 func (*PostTransactionRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{19}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PostTransactionRequest) GetMeta() *CommandMeta {
@@ -1682,7 +1807,7 @@ type PostTransactionResponse struct {
 
 func (x *PostTransactionResponse) Reset() {
 	*x = PostTransactionResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[20]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1694,7 +1819,7 @@ func (x *PostTransactionResponse) String() string {
 func (*PostTransactionResponse) ProtoMessage() {}
 
 func (x *PostTransactionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[20]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1707,7 +1832,7 @@ func (x *PostTransactionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostTransactionResponse.ProtoReflect.Descriptor instead.
 func (*PostTransactionResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{20}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PostTransactionResponse) GetRejectionReason() string {
@@ -1759,7 +1884,7 @@ type ReverseTransactionRequest struct {
 
 func (x *ReverseTransactionRequest) Reset() {
 	*x = ReverseTransactionRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[21]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1771,7 +1896,7 @@ func (x *ReverseTransactionRequest) String() string {
 func (*ReverseTransactionRequest) ProtoMessage() {}
 
 func (x *ReverseTransactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[21]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1784,7 +1909,7 @@ func (x *ReverseTransactionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReverseTransactionRequest.ProtoReflect.Descriptor instead.
 func (*ReverseTransactionRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{21}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ReverseTransactionRequest) GetMeta() *CommandMeta {
@@ -1821,7 +1946,7 @@ type ReverseTransactionResponse struct {
 
 func (x *ReverseTransactionResponse) Reset() {
 	*x = ReverseTransactionResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[22]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1833,7 +1958,7 @@ func (x *ReverseTransactionResponse) String() string {
 func (*ReverseTransactionResponse) ProtoMessage() {}
 
 func (x *ReverseTransactionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[22]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1846,7 +1971,7 @@ func (x *ReverseTransactionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReverseTransactionResponse.ProtoReflect.Descriptor instead.
 func (*ReverseTransactionResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{22}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ReverseTransactionResponse) GetRejectionReason() string {
@@ -1901,7 +2026,7 @@ type Hold struct {
 
 func (x *Hold) Reset() {
 	*x = Hold{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[23]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1913,7 +2038,7 @@ func (x *Hold) String() string {
 func (*Hold) ProtoMessage() {}
 
 func (x *Hold) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[23]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1926,7 +2051,7 @@ func (x *Hold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hold.ProtoReflect.Descriptor instead.
 func (*Hold) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{23}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Hold) GetHoldId() string {
@@ -2011,7 +2136,7 @@ type CreateHoldRequest struct {
 
 func (x *CreateHoldRequest) Reset() {
 	*x = CreateHoldRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[24]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2023,7 +2148,7 @@ func (x *CreateHoldRequest) String() string {
 func (*CreateHoldRequest) ProtoMessage() {}
 
 func (x *CreateHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[24]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2036,7 +2161,7 @@ func (x *CreateHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateHoldRequest.ProtoReflect.Descriptor instead.
 func (*CreateHoldRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{24}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CreateHoldRequest) GetMeta() *CommandMeta {
@@ -2113,7 +2238,7 @@ type CreateHoldResponse struct {
 
 func (x *CreateHoldResponse) Reset() {
 	*x = CreateHoldResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[25]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2125,7 +2250,7 @@ func (x *CreateHoldResponse) String() string {
 func (*CreateHoldResponse) ProtoMessage() {}
 
 func (x *CreateHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[25]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2138,7 +2263,7 @@ func (x *CreateHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateHoldResponse.ProtoReflect.Descriptor instead.
 func (*CreateHoldResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{25}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CreateHoldResponse) GetRejectionReason() string {
@@ -2176,7 +2301,7 @@ type AdjustHoldRequest struct {
 
 func (x *AdjustHoldRequest) Reset() {
 	*x = AdjustHoldRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[26]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2188,7 +2313,7 @@ func (x *AdjustHoldRequest) String() string {
 func (*AdjustHoldRequest) ProtoMessage() {}
 
 func (x *AdjustHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[26]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2201,7 +2326,7 @@ func (x *AdjustHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdjustHoldRequest.ProtoReflect.Descriptor instead.
 func (*AdjustHoldRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{26}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AdjustHoldRequest) GetMeta() *CommandMeta {
@@ -2250,7 +2375,7 @@ type AdjustHoldResponse struct {
 
 func (x *AdjustHoldResponse) Reset() {
 	*x = AdjustHoldResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[27]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2262,7 +2387,7 @@ func (x *AdjustHoldResponse) String() string {
 func (*AdjustHoldResponse) ProtoMessage() {}
 
 func (x *AdjustHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[27]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2275,7 +2400,7 @@ func (x *AdjustHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdjustHoldResponse.ProtoReflect.Descriptor instead.
 func (*AdjustHoldResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{27}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AdjustHoldResponse) GetRejectionReason() string {
@@ -2317,7 +2442,7 @@ type CaptureHoldRequest struct {
 
 func (x *CaptureHoldRequest) Reset() {
 	*x = CaptureHoldRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[28]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2329,7 +2454,7 @@ func (x *CaptureHoldRequest) String() string {
 func (*CaptureHoldRequest) ProtoMessage() {}
 
 func (x *CaptureHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[28]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2342,7 +2467,7 @@ func (x *CaptureHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureHoldRequest.ProtoReflect.Descriptor instead.
 func (*CaptureHoldRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{28}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CaptureHoldRequest) GetMeta() *CommandMeta {
@@ -2415,7 +2540,7 @@ type CaptureHoldResponse struct {
 
 func (x *CaptureHoldResponse) Reset() {
 	*x = CaptureHoldResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[29]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2427,7 +2552,7 @@ func (x *CaptureHoldResponse) String() string {
 func (*CaptureHoldResponse) ProtoMessage() {}
 
 func (x *CaptureHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[29]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2440,7 +2565,7 @@ func (x *CaptureHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureHoldResponse.ProtoReflect.Descriptor instead.
 func (*CaptureHoldResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{29}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CaptureHoldResponse) GetRejectionReason() string {
@@ -2497,7 +2622,7 @@ type ReleaseHoldRequest struct {
 
 func (x *ReleaseHoldRequest) Reset() {
 	*x = ReleaseHoldRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[30]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2509,7 +2634,7 @@ func (x *ReleaseHoldRequest) String() string {
 func (*ReleaseHoldRequest) ProtoMessage() {}
 
 func (x *ReleaseHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[30]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2522,7 +2647,7 @@ func (x *ReleaseHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHoldRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseHoldRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{30}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ReleaseHoldRequest) GetMeta() *CommandMeta {
@@ -2557,7 +2682,7 @@ type ReleaseHoldResponse struct {
 
 func (x *ReleaseHoldResponse) Reset() {
 	*x = ReleaseHoldResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[31]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2569,7 +2694,7 @@ func (x *ReleaseHoldResponse) String() string {
 func (*ReleaseHoldResponse) ProtoMessage() {}
 
 func (x *ReleaseHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[31]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2582,7 +2707,7 @@ func (x *ReleaseHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHoldResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseHoldResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{31}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ReleaseHoldResponse) GetRejectionReason() string {
@@ -2617,13 +2742,14 @@ type Balance struct {
 	CreditLimit   string                 `protobuf:"bytes,5,opt,name=credit_limit,json=creditLimit,proto3" json:"credit_limit,omitempty"`
 	Available     string                 `protobuf:"bytes,6,opt,name=available,proto3" json:"available,omitempty"`
 	LastSeq       int64                  `protobuf:"varint,7,opt,name=last_seq,json=lastSeq,proto3" json:"last_seq,omitempty"`
+	PendingCredit string                 `protobuf:"bytes,8,opt,name=pending_credit,json=pendingCredit,proto3" json:"pending_credit,omitempty"` // open incoming holds; not part of available
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Balance) Reset() {
 	*x = Balance{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[32]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2635,7 +2761,7 @@ func (x *Balance) String() string {
 func (*Balance) ProtoMessage() {}
 
 func (x *Balance) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[32]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2648,7 +2774,7 @@ func (x *Balance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Balance.ProtoReflect.Descriptor instead.
 func (*Balance) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{32}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Balance) GetAccountId() string {
@@ -2700,6 +2826,13 @@ func (x *Balance) GetLastSeq() int64 {
 	return 0
 }
 
+func (x *Balance) GetPendingCredit() string {
+	if x != nil {
+		return x.PendingCredit
+	}
+	return ""
+}
+
 type Posting struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
@@ -2721,7 +2854,7 @@ type Posting struct {
 
 func (x *Posting) Reset() {
 	*x = Posting{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[33]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2733,7 +2866,7 @@ func (x *Posting) String() string {
 func (*Posting) ProtoMessage() {}
 
 func (x *Posting) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[33]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2746,7 +2879,7 @@ func (x *Posting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Posting.ProtoReflect.Descriptor instead.
 func (*Posting) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{33}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Posting) GetAccountId() string {
@@ -2849,7 +2982,7 @@ type GetBalancesRequest struct {
 
 func (x *GetBalancesRequest) Reset() {
 	*x = GetBalancesRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[34]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2861,7 +2994,7 @@ func (x *GetBalancesRequest) String() string {
 func (*GetBalancesRequest) ProtoMessage() {}
 
 func (x *GetBalancesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[34]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2874,7 +3007,7 @@ func (x *GetBalancesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBalancesRequest.ProtoReflect.Descriptor instead.
 func (*GetBalancesRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{34}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetBalancesRequest) GetAccountIds() []string {
@@ -2893,7 +3026,7 @@ type GetBalancesResponse struct {
 
 func (x *GetBalancesResponse) Reset() {
 	*x = GetBalancesResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[35]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2905,7 +3038,7 @@ func (x *GetBalancesResponse) String() string {
 func (*GetBalancesResponse) ProtoMessage() {}
 
 func (x *GetBalancesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[35]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2918,7 +3051,7 @@ func (x *GetBalancesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBalancesResponse.ProtoReflect.Descriptor instead.
 func (*GetBalancesResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{35}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetBalancesResponse) GetBalances() []*Balance {
@@ -2939,7 +3072,7 @@ type ListPostingsRequest struct {
 
 func (x *ListPostingsRequest) Reset() {
 	*x = ListPostingsRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[36]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2951,7 +3084,7 @@ func (x *ListPostingsRequest) String() string {
 func (*ListPostingsRequest) ProtoMessage() {}
 
 func (x *ListPostingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[36]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2964,7 +3097,7 @@ func (x *ListPostingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPostingsRequest.ProtoReflect.Descriptor instead.
 func (*ListPostingsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{36}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListPostingsRequest) GetAccountId() string {
@@ -2998,7 +3131,7 @@ type ListPostingsResponse struct {
 
 func (x *ListPostingsResponse) Reset() {
 	*x = ListPostingsResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[37]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3010,7 +3143,7 @@ func (x *ListPostingsResponse) String() string {
 func (*ListPostingsResponse) ProtoMessage() {}
 
 func (x *ListPostingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[37]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3023,7 +3156,7 @@ func (x *ListPostingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPostingsResponse.ProtoReflect.Descriptor instead.
 func (*ListPostingsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{37}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListPostingsResponse) GetPostings() []*Posting {
@@ -3052,7 +3185,7 @@ type TransactionHeader struct {
 
 func (x *TransactionHeader) Reset() {
 	*x = TransactionHeader{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[38]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3064,7 +3197,7 @@ func (x *TransactionHeader) String() string {
 func (*TransactionHeader) ProtoMessage() {}
 
 func (x *TransactionHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[38]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3077,7 +3210,7 @@ func (x *TransactionHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransactionHeader.ProtoReflect.Descriptor instead.
 func (*TransactionHeader) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{38}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *TransactionHeader) GetTypeCode() string {
@@ -3117,7 +3250,7 @@ type ListHoldsRequest struct {
 
 func (x *ListHoldsRequest) Reset() {
 	*x = ListHoldsRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[39]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3129,7 +3262,7 @@ func (x *ListHoldsRequest) String() string {
 func (*ListHoldsRequest) ProtoMessage() {}
 
 func (x *ListHoldsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[39]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3142,7 +3275,7 @@ func (x *ListHoldsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHoldsRequest.ProtoReflect.Descriptor instead.
 func (*ListHoldsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{39}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListHoldsRequest) GetAccountId() string {
@@ -3161,7 +3294,7 @@ type ListHoldsResponse struct {
 
 func (x *ListHoldsResponse) Reset() {
 	*x = ListHoldsResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[40]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3173,7 +3306,7 @@ func (x *ListHoldsResponse) String() string {
 func (*ListHoldsResponse) ProtoMessage() {}
 
 func (x *ListHoldsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[40]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3186,7 +3319,7 @@ func (x *ListHoldsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHoldsResponse.ProtoReflect.Descriptor instead.
 func (*ListHoldsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{40}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListHoldsResponse) GetHolds() []*Hold {
@@ -3205,7 +3338,7 @@ type GetTransactionRequest struct {
 
 func (x *GetTransactionRequest) Reset() {
 	*x = GetTransactionRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[41]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3217,7 +3350,7 @@ func (x *GetTransactionRequest) String() string {
 func (*GetTransactionRequest) ProtoMessage() {}
 
 func (x *GetTransactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[41]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3230,7 +3363,7 @@ func (x *GetTransactionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTransactionRequest.ProtoReflect.Descriptor instead.
 func (*GetTransactionRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{41}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetTransactionRequest) GetTransactionId() string {
@@ -3262,7 +3395,7 @@ type GetTransactionResponse struct {
 
 func (x *GetTransactionResponse) Reset() {
 	*x = GetTransactionResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[42]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3274,7 +3407,7 @@ func (x *GetTransactionResponse) String() string {
 func (*GetTransactionResponse) ProtoMessage() {}
 
 func (x *GetTransactionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[42]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3287,7 +3420,7 @@ func (x *GetTransactionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTransactionResponse.ProtoReflect.Descriptor instead.
 func (*GetTransactionResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{42}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GetTransactionResponse) GetTransactionId() string {
@@ -3397,7 +3530,7 @@ type GetCommandRequest struct {
 
 func (x *GetCommandRequest) Reset() {
 	*x = GetCommandRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[43]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3409,7 +3542,7 @@ func (x *GetCommandRequest) String() string {
 func (*GetCommandRequest) ProtoMessage() {}
 
 func (x *GetCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[43]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3422,7 +3555,7 @@ func (x *GetCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommandRequest.ProtoReflect.Descriptor instead.
 func (*GetCommandRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{43}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetCommandRequest) GetIdempotencyKey() string {
@@ -3448,7 +3581,7 @@ type GetCommandResponse struct {
 
 func (x *GetCommandResponse) Reset() {
 	*x = GetCommandResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[44]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3460,7 +3593,7 @@ func (x *GetCommandResponse) String() string {
 func (*GetCommandResponse) ProtoMessage() {}
 
 func (x *GetCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[44]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3473,7 +3606,7 @@ func (x *GetCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommandResponse.ProtoReflect.Descriptor instead.
 func (*GetCommandResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{44}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetCommandResponse) GetCommandType() string {
@@ -3546,7 +3679,7 @@ type CloseDayRequest struct {
 
 func (x *CloseDayRequest) Reset() {
 	*x = CloseDayRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[45]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3558,7 +3691,7 @@ func (x *CloseDayRequest) String() string {
 func (*CloseDayRequest) ProtoMessage() {}
 
 func (x *CloseDayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[45]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3571,7 +3704,7 @@ func (x *CloseDayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseDayRequest.ProtoReflect.Descriptor instead.
 func (*CloseDayRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{45}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CloseDayRequest) GetMeta() *CommandMeta {
@@ -3612,7 +3745,7 @@ type CloseDayResponse struct {
 
 func (x *CloseDayResponse) Reset() {
 	*x = CloseDayResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[46]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3624,7 +3757,7 @@ func (x *CloseDayResponse) String() string {
 func (*CloseDayResponse) ProtoMessage() {}
 
 func (x *CloseDayResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[46]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3637,7 +3770,7 @@ func (x *CloseDayResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseDayResponse.ProtoReflect.Descriptor instead.
 func (*CloseDayResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{46}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CloseDayResponse) GetRejectionReason() string {
@@ -3667,7 +3800,7 @@ type VerifyChainRequest struct {
 
 func (x *VerifyChainRequest) Reset() {
 	*x = VerifyChainRequest{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[47]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3679,7 +3812,7 @@ func (x *VerifyChainRequest) String() string {
 func (*VerifyChainRequest) ProtoMessage() {}
 
 func (x *VerifyChainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[47]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3692,7 +3825,7 @@ func (x *VerifyChainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyChainRequest.ProtoReflect.Descriptor instead.
 func (*VerifyChainRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{47}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *VerifyChainRequest) GetAccountId() string {
@@ -3713,7 +3846,7 @@ type VerifyChainResponse struct {
 
 func (x *VerifyChainResponse) Reset() {
 	*x = VerifyChainResponse{}
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[48]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3725,7 +3858,7 @@ func (x *VerifyChainResponse) String() string {
 func (*VerifyChainResponse) ProtoMessage() {}
 
 func (x *VerifyChainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[48]
+	mi := &file_cbs_ledger_v1_ledger_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3738,7 +3871,7 @@ func (x *VerifyChainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyChainResponse.ProtoReflect.Descriptor instead.
 func (*VerifyChainResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{48}
+	return file_cbs_ledger_v1_ledger_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *VerifyChainResponse) GetValid() bool {
@@ -3766,12 +3899,13 @@ var File_cbs_ledger_v1_ledger_proto protoreflect.FileDescriptor
 
 const file_cbs_ledger_v1_ledger_proto_rawDesc = "" +
 	"\n" +
-	"\x1acbs/ledger/v1/ledger.proto\x12\rcbs.ledger.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x96\x01\n" +
+	"\x1acbs/ledger/v1/ledger.proto\x12\rcbs.ledger.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcf\x01\n" +
 	"\vCommandMeta\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12\x14\n" +
 	"\x05actor\x18\x02 \x01(\tR\x05actor\x12%\n" +
 	"\x0ecorrelation_id\x18\x03 \x01(\tR\rcorrelationId\x12!\n" +
-	"\fcausation_id\x18\x04 \x01(\tR\vcausationId\"{\n" +
+	"\fcausation_id\x18\x04 \x01(\tR\vcausationId\x127\n" +
+	"\tissued_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"{\n" +
 	"\x15CreateCalendarRequest\x12.\n" +
 	"\x04meta\x18\x01 \x01(\v2\x1a.cbs.ledger.v1.CommandMetaR\x04meta\x122\n" +
 	"\x15current_business_date\x18\x02 \x01(\tR\x13currentBusinessDate\"9\n" +
@@ -3802,18 +3936,20 @@ const file_cbs_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x05field\x18\x02 \x01(\tR\x05field\x12/\n" +
 	"\x04type\x18\x03 \x01(\x0e2\x1b.cbs.ledger.v1.MetadataTypeR\x04type\x12E\n" +
 	"\x0eclassification\x18\x04 \x01(\x0e2\x1d.cbs.ledger.v1.ClassificationR\x0eclassification\"\x1d\n" +
-	"\x1bDefineMetadataFieldResponse\"\x96\x01\n" +
+	"\x1bDefineMetadataFieldResponse\"\xd1\x01\n" +
 	"\x12OpenAccountRequest\x12.\n" +
 	"\x04meta\x18\x01 \x01(\v2\x1a.cbs.ledger.v1.CommandMetaR\x04meta\x12\x1b\n" +
 	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x19\n" +
 	"\basset_id\x18\x03 \x01(\tR\aassetId\x12\x18\n" +
-	"\achecked\x18\x04 \x01(\bR\achecked\"4\n" +
+	"\achecked\x18\x04 \x01(\bR\achecked\x129\n" +
+	"\vnormal_side\x18\x05 \x01(\x0e2\x18.cbs.ledger.v1.DirectionR\n" +
+	"normalSide\"4\n" +
 	"\x13OpenAccountResponse\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\"2\n" +
 	"\x11TypeCodeAllowlist\x12\x1d\n" +
 	"\n" +
-	"type_codes\x18\x01 \x03(\tR\ttypeCodes\"\xce\x02\n" +
+	"type_codes\x18\x01 \x03(\tR\ttypeCodes\"\xc1\x03\n" +
 	"\x1cSetAccountConstraintsRequest\x12.\n" +
 	"\x04meta\x18\x01 \x01(\v2\x1a.cbs.ledger.v1.CommandMetaR\x04meta\x12\x1d\n" +
 	"\n" +
@@ -3822,10 +3958,18 @@ const file_cbs_ledger_v1_ledger_proto_rawDesc = "" +
 	"\rblock_credits\x18\x04 \x01(\bR\fblockCredits\x12P\n" +
 	"\x13type_code_allowlist\x18\x05 \x01(\v2 .cbs.ledger.v1.TypeCodeAllowlistR\x11typeCodeAllowlist\x12!\n" +
 	"\fcredit_limit\x18\x06 \x01(\tR\vcreditLimit\x12\"\n" +
-	"\rsweep_hold_id\x18\a \x01(\tR\vsweepHoldId\"|\n" +
+	"\rsweep_hold_id\x18\a \x01(\tR\vsweepHoldId\x12C\n" +
+	"\x0fopen_sweep_hold\x18\b \x01(\v2\x1b.cbs.ledger.v1.NewSweepHoldR\ropenSweepHold\x12,\n" +
+	"\x12release_sweep_hold\x18\t \x01(\bR\x10releaseSweepHold\"v\n" +
+	"\fNewSweepHold\x12+\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x17.cbs.ledger.v1.HoldKindR\x04kind\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12!\n" +
+	"\fexternal_ref\x18\x03 \x01(\tR\vexternalRef\"\xb0\x01\n" +
 	"\x1dSetAccountConstraintsResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x120\n" +
-	"\abalance\x18\x02 \x01(\v2\x16.cbs.ledger.v1.BalanceR\abalance\"d\n" +
+	"\abalance\x18\x02 \x01(\v2\x16.cbs.ledger.v1.BalanceR\abalance\x122\n" +
+	"\n" +
+	"sweep_hold\x18\x03 \x01(\v2\x13.cbs.ledger.v1.HoldR\tsweepHold\"d\n" +
 	"\x13CloseAccountRequest\x12.\n" +
 	"\x04meta\x18\x01 \x01(\v2\x1a.cbs.ledger.v1.CommandMetaR\x04meta\x12\x1d\n" +
 	"\n" +
@@ -3937,7 +4081,7 @@ const file_cbs_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x13ReleaseHoldResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12'\n" +
 	"\x04hold\x18\x02 \x01(\v2\x13.cbs.ledger.v1.HoldR\x04hold\x120\n" +
-	"\abalance\x18\x03 \x01(\v2\x16.cbs.ledger.v1.BalanceR\abalance\"\xdd\x01\n" +
+	"\abalance\x18\x03 \x01(\v2\x16.cbs.ledger.v1.BalanceR\abalance\"\x84\x02\n" +
 	"\aBalance\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x16\n" +
@@ -3946,7 +4090,8 @@ const file_cbs_ledger_v1_ledger_proto_rawDesc = "" +
 	"\breserved\x18\x04 \x01(\tR\breserved\x12!\n" +
 	"\fcredit_limit\x18\x05 \x01(\tR\vcreditLimit\x12\x1c\n" +
 	"\tavailable\x18\x06 \x01(\tR\tavailable\x12\x19\n" +
-	"\blast_seq\x18\a \x01(\x03R\alastSeq\"\xc2\x03\n" +
+	"\blast_seq\x18\a \x01(\x03R\alastSeq\x12%\n" +
+	"\x0epending_credit\x18\b \x01(\tR\rpendingCredit\"\xc2\x03\n" +
 	"\aPosting\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x10\n" +
@@ -4074,13 +4219,14 @@ const file_cbs_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x0eCommandOutcome\x12\x1f\n" +
 	"\x1bCOMMAND_OUTCOME_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18COMMAND_OUTCOME_ACCEPTED\x10\x01\x12\x1c\n" +
-	"\x18COMMAND_OUTCOME_REJECTED\x10\x02*\x8a\x01\n" +
+	"\x18COMMAND_OUTCOME_REJECTED\x10\x02*\xa2\x01\n" +
 	"\bHoldKind\x12\x19\n" +
 	"\x15HOLD_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17HOLD_KIND_AUTHORISATION\x10\x01\x12\x15\n" +
 	"\x11HOLD_KIND_EARMARK\x10\x02\x12\x15\n" +
 	"\x11HOLD_KIND_SEIZURE\x10\x03\x12\x18\n" +
-	"\x14HOLD_KIND_COLLATERAL\x10\x04*M\n" +
+	"\x14HOLD_KIND_COLLATERAL\x10\x04\x12\x16\n" +
+	"\x12HOLD_KIND_INCOMING\x10\x05*M\n" +
 	"\bOverdraw\x12\x18\n" +
 	"\x14OVERDRAW_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fOVERDRAW_REJECT\x10\x01\x12\x12\n" +
@@ -4129,7 +4275,7 @@ func file_cbs_ledger_v1_ledger_proto_rawDescGZIP() []byte {
 }
 
 var file_cbs_ledger_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_cbs_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_cbs_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
 var file_cbs_ledger_v1_ledger_proto_goTypes = []any{
 	(AssetClass)(0),                       // 0: cbs.ledger.v1.AssetClass
 	(AssetStatus)(0),                      // 1: cbs.ledger.v1.AssetStatus
@@ -4155,158 +4301,164 @@ var file_cbs_ledger_v1_ledger_proto_goTypes = []any{
 	(*OpenAccountResponse)(nil),           // 21: cbs.ledger.v1.OpenAccountResponse
 	(*TypeCodeAllowlist)(nil),             // 22: cbs.ledger.v1.TypeCodeAllowlist
 	(*SetAccountConstraintsRequest)(nil),  // 23: cbs.ledger.v1.SetAccountConstraintsRequest
-	(*SetAccountConstraintsResponse)(nil), // 24: cbs.ledger.v1.SetAccountConstraintsResponse
-	(*CloseAccountRequest)(nil),           // 25: cbs.ledger.v1.CloseAccountRequest
-	(*CloseAccountResponse)(nil),          // 26: cbs.ledger.v1.CloseAccountResponse
-	(*PostingInput)(nil),                  // 27: cbs.ledger.v1.PostingInput
-	(*PostTransactionRequest)(nil),        // 28: cbs.ledger.v1.PostTransactionRequest
-	(*PostTransactionResponse)(nil),       // 29: cbs.ledger.v1.PostTransactionResponse
-	(*ReverseTransactionRequest)(nil),     // 30: cbs.ledger.v1.ReverseTransactionRequest
-	(*ReverseTransactionResponse)(nil),    // 31: cbs.ledger.v1.ReverseTransactionResponse
-	(*Hold)(nil),                          // 32: cbs.ledger.v1.Hold
-	(*CreateHoldRequest)(nil),             // 33: cbs.ledger.v1.CreateHoldRequest
-	(*CreateHoldResponse)(nil),            // 34: cbs.ledger.v1.CreateHoldResponse
-	(*AdjustHoldRequest)(nil),             // 35: cbs.ledger.v1.AdjustHoldRequest
-	(*AdjustHoldResponse)(nil),            // 36: cbs.ledger.v1.AdjustHoldResponse
-	(*CaptureHoldRequest)(nil),            // 37: cbs.ledger.v1.CaptureHoldRequest
-	(*CaptureHoldResponse)(nil),           // 38: cbs.ledger.v1.CaptureHoldResponse
-	(*ReleaseHoldRequest)(nil),            // 39: cbs.ledger.v1.ReleaseHoldRequest
-	(*ReleaseHoldResponse)(nil),           // 40: cbs.ledger.v1.ReleaseHoldResponse
-	(*Balance)(nil),                       // 41: cbs.ledger.v1.Balance
-	(*Posting)(nil),                       // 42: cbs.ledger.v1.Posting
-	(*GetBalancesRequest)(nil),            // 43: cbs.ledger.v1.GetBalancesRequest
-	(*GetBalancesResponse)(nil),           // 44: cbs.ledger.v1.GetBalancesResponse
-	(*ListPostingsRequest)(nil),           // 45: cbs.ledger.v1.ListPostingsRequest
-	(*ListPostingsResponse)(nil),          // 46: cbs.ledger.v1.ListPostingsResponse
-	(*TransactionHeader)(nil),             // 47: cbs.ledger.v1.TransactionHeader
-	(*ListHoldsRequest)(nil),              // 48: cbs.ledger.v1.ListHoldsRequest
-	(*ListHoldsResponse)(nil),             // 49: cbs.ledger.v1.ListHoldsResponse
-	(*GetTransactionRequest)(nil),         // 50: cbs.ledger.v1.GetTransactionRequest
-	(*GetTransactionResponse)(nil),        // 51: cbs.ledger.v1.GetTransactionResponse
-	(*GetCommandRequest)(nil),             // 52: cbs.ledger.v1.GetCommandRequest
-	(*GetCommandResponse)(nil),            // 53: cbs.ledger.v1.GetCommandResponse
-	(*CloseDayRequest)(nil),               // 54: cbs.ledger.v1.CloseDayRequest
-	(*CloseDayResponse)(nil),              // 55: cbs.ledger.v1.CloseDayResponse
-	(*VerifyChainRequest)(nil),            // 56: cbs.ledger.v1.VerifyChainRequest
-	(*VerifyChainResponse)(nil),           // 57: cbs.ledger.v1.VerifyChainResponse
-	nil,                                   // 58: cbs.ledger.v1.PostTransactionRequest.MetadataEntry
-	nil,                                   // 59: cbs.ledger.v1.CaptureHoldRequest.MetadataEntry
-	nil,                                   // 60: cbs.ledger.v1.ListPostingsResponse.TransactionsEntry
-	nil,                                   // 61: cbs.ledger.v1.TransactionHeader.MetadataEntry
-	nil,                                   // 62: cbs.ledger.v1.GetTransactionResponse.MetadataEntry
-	(*timestamppb.Timestamp)(nil),         // 63: google.protobuf.Timestamp
+	(*NewSweepHold)(nil),                  // 24: cbs.ledger.v1.NewSweepHold
+	(*SetAccountConstraintsResponse)(nil), // 25: cbs.ledger.v1.SetAccountConstraintsResponse
+	(*CloseAccountRequest)(nil),           // 26: cbs.ledger.v1.CloseAccountRequest
+	(*CloseAccountResponse)(nil),          // 27: cbs.ledger.v1.CloseAccountResponse
+	(*PostingInput)(nil),                  // 28: cbs.ledger.v1.PostingInput
+	(*PostTransactionRequest)(nil),        // 29: cbs.ledger.v1.PostTransactionRequest
+	(*PostTransactionResponse)(nil),       // 30: cbs.ledger.v1.PostTransactionResponse
+	(*ReverseTransactionRequest)(nil),     // 31: cbs.ledger.v1.ReverseTransactionRequest
+	(*ReverseTransactionResponse)(nil),    // 32: cbs.ledger.v1.ReverseTransactionResponse
+	(*Hold)(nil),                          // 33: cbs.ledger.v1.Hold
+	(*CreateHoldRequest)(nil),             // 34: cbs.ledger.v1.CreateHoldRequest
+	(*CreateHoldResponse)(nil),            // 35: cbs.ledger.v1.CreateHoldResponse
+	(*AdjustHoldRequest)(nil),             // 36: cbs.ledger.v1.AdjustHoldRequest
+	(*AdjustHoldResponse)(nil),            // 37: cbs.ledger.v1.AdjustHoldResponse
+	(*CaptureHoldRequest)(nil),            // 38: cbs.ledger.v1.CaptureHoldRequest
+	(*CaptureHoldResponse)(nil),           // 39: cbs.ledger.v1.CaptureHoldResponse
+	(*ReleaseHoldRequest)(nil),            // 40: cbs.ledger.v1.ReleaseHoldRequest
+	(*ReleaseHoldResponse)(nil),           // 41: cbs.ledger.v1.ReleaseHoldResponse
+	(*Balance)(nil),                       // 42: cbs.ledger.v1.Balance
+	(*Posting)(nil),                       // 43: cbs.ledger.v1.Posting
+	(*GetBalancesRequest)(nil),            // 44: cbs.ledger.v1.GetBalancesRequest
+	(*GetBalancesResponse)(nil),           // 45: cbs.ledger.v1.GetBalancesResponse
+	(*ListPostingsRequest)(nil),           // 46: cbs.ledger.v1.ListPostingsRequest
+	(*ListPostingsResponse)(nil),          // 47: cbs.ledger.v1.ListPostingsResponse
+	(*TransactionHeader)(nil),             // 48: cbs.ledger.v1.TransactionHeader
+	(*ListHoldsRequest)(nil),              // 49: cbs.ledger.v1.ListHoldsRequest
+	(*ListHoldsResponse)(nil),             // 50: cbs.ledger.v1.ListHoldsResponse
+	(*GetTransactionRequest)(nil),         // 51: cbs.ledger.v1.GetTransactionRequest
+	(*GetTransactionResponse)(nil),        // 52: cbs.ledger.v1.GetTransactionResponse
+	(*GetCommandRequest)(nil),             // 53: cbs.ledger.v1.GetCommandRequest
+	(*GetCommandResponse)(nil),            // 54: cbs.ledger.v1.GetCommandResponse
+	(*CloseDayRequest)(nil),               // 55: cbs.ledger.v1.CloseDayRequest
+	(*CloseDayResponse)(nil),              // 56: cbs.ledger.v1.CloseDayResponse
+	(*VerifyChainRequest)(nil),            // 57: cbs.ledger.v1.VerifyChainRequest
+	(*VerifyChainResponse)(nil),           // 58: cbs.ledger.v1.VerifyChainResponse
+	nil,                                   // 59: cbs.ledger.v1.PostTransactionRequest.MetadataEntry
+	nil,                                   // 60: cbs.ledger.v1.CaptureHoldRequest.MetadataEntry
+	nil,                                   // 61: cbs.ledger.v1.ListPostingsResponse.TransactionsEntry
+	nil,                                   // 62: cbs.ledger.v1.TransactionHeader.MetadataEntry
+	nil,                                   // 63: cbs.ledger.v1.GetTransactionResponse.MetadataEntry
+	(*timestamppb.Timestamp)(nil),         // 64: google.protobuf.Timestamp
 }
 var file_cbs_ledger_v1_ledger_proto_depIdxs = []int32{
-	9,  // 0: cbs.ledger.v1.CreateCalendarRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	9,  // 1: cbs.ledger.v1.CreateAssetRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	0,  // 2: cbs.ledger.v1.CreateAssetRequest.class:type_name -> cbs.ledger.v1.AssetClass
-	9,  // 3: cbs.ledger.v1.SetAssetStatusRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	1,  // 4: cbs.ledger.v1.SetAssetStatusRequest.status:type_name -> cbs.ledger.v1.AssetStatus
-	9,  // 5: cbs.ledger.v1.CreateEntityRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	9,  // 6: cbs.ledger.v1.DefineMetadataFieldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	2,  // 7: cbs.ledger.v1.DefineMetadataFieldRequest.type:type_name -> cbs.ledger.v1.MetadataType
-	3,  // 8: cbs.ledger.v1.DefineMetadataFieldRequest.classification:type_name -> cbs.ledger.v1.Classification
-	9,  // 9: cbs.ledger.v1.OpenAccountRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	9,  // 10: cbs.ledger.v1.SetAccountConstraintsRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	22, // 11: cbs.ledger.v1.SetAccountConstraintsRequest.type_code_allowlist:type_name -> cbs.ledger.v1.TypeCodeAllowlist
-	41, // 12: cbs.ledger.v1.SetAccountConstraintsResponse.balance:type_name -> cbs.ledger.v1.Balance
-	9,  // 13: cbs.ledger.v1.CloseAccountRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	41, // 14: cbs.ledger.v1.CloseAccountResponse.balance:type_name -> cbs.ledger.v1.Balance
-	4,  // 15: cbs.ledger.v1.PostingInput.direction:type_name -> cbs.ledger.v1.Direction
-	9,  // 16: cbs.ledger.v1.PostTransactionRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	27, // 17: cbs.ledger.v1.PostTransactionRequest.postings:type_name -> cbs.ledger.v1.PostingInput
-	58, // 18: cbs.ledger.v1.PostTransactionRequest.metadata:type_name -> cbs.ledger.v1.PostTransactionRequest.MetadataEntry
-	7,  // 19: cbs.ledger.v1.PostTransactionRequest.overdraw:type_name -> cbs.ledger.v1.Overdraw
-	63, // 20: cbs.ledger.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	42, // 21: cbs.ledger.v1.PostTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
-	41, // 22: cbs.ledger.v1.PostTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
-	9,  // 23: cbs.ledger.v1.ReverseTransactionRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	7,  // 24: cbs.ledger.v1.ReverseTransactionRequest.overdraw:type_name -> cbs.ledger.v1.Overdraw
-	63, // 25: cbs.ledger.v1.ReverseTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	42, // 26: cbs.ledger.v1.ReverseTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
-	41, // 27: cbs.ledger.v1.ReverseTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
-	6,  // 28: cbs.ledger.v1.Hold.kind:type_name -> cbs.ledger.v1.HoldKind
-	63, // 29: cbs.ledger.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 30: cbs.ledger.v1.CreateHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	6,  // 31: cbs.ledger.v1.CreateHoldRequest.kind:type_name -> cbs.ledger.v1.HoldKind
-	63, // 32: cbs.ledger.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
-	32, // 33: cbs.ledger.v1.CreateHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	41, // 34: cbs.ledger.v1.CreateHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
-	9,  // 35: cbs.ledger.v1.AdjustHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	32, // 36: cbs.ledger.v1.AdjustHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	41, // 37: cbs.ledger.v1.AdjustHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
-	9,  // 38: cbs.ledger.v1.CaptureHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	8,  // 39: cbs.ledger.v1.CaptureHoldRequest.remainder:type_name -> cbs.ledger.v1.Remainder
-	27, // 40: cbs.ledger.v1.CaptureHoldRequest.postings:type_name -> cbs.ledger.v1.PostingInput
-	59, // 41: cbs.ledger.v1.CaptureHoldRequest.metadata:type_name -> cbs.ledger.v1.CaptureHoldRequest.MetadataEntry
-	63, // 42: cbs.ledger.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
-	42, // 43: cbs.ledger.v1.CaptureHoldResponse.postings:type_name -> cbs.ledger.v1.Posting
-	41, // 44: cbs.ledger.v1.CaptureHoldResponse.balances:type_name -> cbs.ledger.v1.Balance
-	32, // 45: cbs.ledger.v1.CaptureHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	9,  // 46: cbs.ledger.v1.ReleaseHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	32, // 47: cbs.ledger.v1.ReleaseHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
-	41, // 48: cbs.ledger.v1.ReleaseHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
-	4,  // 49: cbs.ledger.v1.Posting.direction:type_name -> cbs.ledger.v1.Direction
-	63, // 50: cbs.ledger.v1.Posting.booked_at:type_name -> google.protobuf.Timestamp
-	41, // 51: cbs.ledger.v1.GetBalancesResponse.balances:type_name -> cbs.ledger.v1.Balance
-	42, // 52: cbs.ledger.v1.ListPostingsResponse.postings:type_name -> cbs.ledger.v1.Posting
-	60, // 53: cbs.ledger.v1.ListPostingsResponse.transactions:type_name -> cbs.ledger.v1.ListPostingsResponse.TransactionsEntry
-	61, // 54: cbs.ledger.v1.TransactionHeader.metadata:type_name -> cbs.ledger.v1.TransactionHeader.MetadataEntry
-	32, // 55: cbs.ledger.v1.ListHoldsResponse.holds:type_name -> cbs.ledger.v1.Hold
-	63, // 56: cbs.ledger.v1.GetTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	62, // 57: cbs.ledger.v1.GetTransactionResponse.metadata:type_name -> cbs.ledger.v1.GetTransactionResponse.MetadataEntry
-	42, // 58: cbs.ledger.v1.GetTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
-	5,  // 59: cbs.ledger.v1.GetCommandResponse.outcome:type_name -> cbs.ledger.v1.CommandOutcome
-	63, // 60: cbs.ledger.v1.GetCommandResponse.received_at:type_name -> google.protobuf.Timestamp
-	9,  // 61: cbs.ledger.v1.CloseDayRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
-	47, // 62: cbs.ledger.v1.ListPostingsResponse.TransactionsEntry.value:type_name -> cbs.ledger.v1.TransactionHeader
-	10, // 63: cbs.ledger.v1.LedgerService.CreateCalendar:input_type -> cbs.ledger.v1.CreateCalendarRequest
-	12, // 64: cbs.ledger.v1.LedgerService.CreateAsset:input_type -> cbs.ledger.v1.CreateAssetRequest
-	14, // 65: cbs.ledger.v1.LedgerService.SetAssetStatus:input_type -> cbs.ledger.v1.SetAssetStatusRequest
-	16, // 66: cbs.ledger.v1.LedgerService.CreateEntity:input_type -> cbs.ledger.v1.CreateEntityRequest
-	18, // 67: cbs.ledger.v1.LedgerService.DefineMetadataField:input_type -> cbs.ledger.v1.DefineMetadataFieldRequest
-	20, // 68: cbs.ledger.v1.LedgerService.OpenAccount:input_type -> cbs.ledger.v1.OpenAccountRequest
-	23, // 69: cbs.ledger.v1.LedgerService.SetAccountConstraints:input_type -> cbs.ledger.v1.SetAccountConstraintsRequest
-	25, // 70: cbs.ledger.v1.LedgerService.CloseAccount:input_type -> cbs.ledger.v1.CloseAccountRequest
-	28, // 71: cbs.ledger.v1.LedgerService.PostTransaction:input_type -> cbs.ledger.v1.PostTransactionRequest
-	30, // 72: cbs.ledger.v1.LedgerService.ReverseTransaction:input_type -> cbs.ledger.v1.ReverseTransactionRequest
-	33, // 73: cbs.ledger.v1.LedgerService.CreateHold:input_type -> cbs.ledger.v1.CreateHoldRequest
-	35, // 74: cbs.ledger.v1.LedgerService.AdjustHold:input_type -> cbs.ledger.v1.AdjustHoldRequest
-	37, // 75: cbs.ledger.v1.LedgerService.CaptureHold:input_type -> cbs.ledger.v1.CaptureHoldRequest
-	39, // 76: cbs.ledger.v1.LedgerService.ReleaseHold:input_type -> cbs.ledger.v1.ReleaseHoldRequest
-	54, // 77: cbs.ledger.v1.LedgerService.CloseDay:input_type -> cbs.ledger.v1.CloseDayRequest
-	43, // 78: cbs.ledger.v1.LedgerService.GetBalances:input_type -> cbs.ledger.v1.GetBalancesRequest
-	45, // 79: cbs.ledger.v1.LedgerService.ListPostings:input_type -> cbs.ledger.v1.ListPostingsRequest
-	48, // 80: cbs.ledger.v1.LedgerService.ListHolds:input_type -> cbs.ledger.v1.ListHoldsRequest
-	50, // 81: cbs.ledger.v1.LedgerService.GetTransaction:input_type -> cbs.ledger.v1.GetTransactionRequest
-	52, // 82: cbs.ledger.v1.LedgerService.GetCommand:input_type -> cbs.ledger.v1.GetCommandRequest
-	56, // 83: cbs.ledger.v1.LedgerService.VerifyChain:input_type -> cbs.ledger.v1.VerifyChainRequest
-	11, // 84: cbs.ledger.v1.LedgerService.CreateCalendar:output_type -> cbs.ledger.v1.CreateCalendarResponse
-	13, // 85: cbs.ledger.v1.LedgerService.CreateAsset:output_type -> cbs.ledger.v1.CreateAssetResponse
-	15, // 86: cbs.ledger.v1.LedgerService.SetAssetStatus:output_type -> cbs.ledger.v1.SetAssetStatusResponse
-	17, // 87: cbs.ledger.v1.LedgerService.CreateEntity:output_type -> cbs.ledger.v1.CreateEntityResponse
-	19, // 88: cbs.ledger.v1.LedgerService.DefineMetadataField:output_type -> cbs.ledger.v1.DefineMetadataFieldResponse
-	21, // 89: cbs.ledger.v1.LedgerService.OpenAccount:output_type -> cbs.ledger.v1.OpenAccountResponse
-	24, // 90: cbs.ledger.v1.LedgerService.SetAccountConstraints:output_type -> cbs.ledger.v1.SetAccountConstraintsResponse
-	26, // 91: cbs.ledger.v1.LedgerService.CloseAccount:output_type -> cbs.ledger.v1.CloseAccountResponse
-	29, // 92: cbs.ledger.v1.LedgerService.PostTransaction:output_type -> cbs.ledger.v1.PostTransactionResponse
-	31, // 93: cbs.ledger.v1.LedgerService.ReverseTransaction:output_type -> cbs.ledger.v1.ReverseTransactionResponse
-	34, // 94: cbs.ledger.v1.LedgerService.CreateHold:output_type -> cbs.ledger.v1.CreateHoldResponse
-	36, // 95: cbs.ledger.v1.LedgerService.AdjustHold:output_type -> cbs.ledger.v1.AdjustHoldResponse
-	38, // 96: cbs.ledger.v1.LedgerService.CaptureHold:output_type -> cbs.ledger.v1.CaptureHoldResponse
-	40, // 97: cbs.ledger.v1.LedgerService.ReleaseHold:output_type -> cbs.ledger.v1.ReleaseHoldResponse
-	55, // 98: cbs.ledger.v1.LedgerService.CloseDay:output_type -> cbs.ledger.v1.CloseDayResponse
-	44, // 99: cbs.ledger.v1.LedgerService.GetBalances:output_type -> cbs.ledger.v1.GetBalancesResponse
-	46, // 100: cbs.ledger.v1.LedgerService.ListPostings:output_type -> cbs.ledger.v1.ListPostingsResponse
-	49, // 101: cbs.ledger.v1.LedgerService.ListHolds:output_type -> cbs.ledger.v1.ListHoldsResponse
-	51, // 102: cbs.ledger.v1.LedgerService.GetTransaction:output_type -> cbs.ledger.v1.GetTransactionResponse
-	53, // 103: cbs.ledger.v1.LedgerService.GetCommand:output_type -> cbs.ledger.v1.GetCommandResponse
-	57, // 104: cbs.ledger.v1.LedgerService.VerifyChain:output_type -> cbs.ledger.v1.VerifyChainResponse
-	84, // [84:105] is the sub-list for method output_type
-	63, // [63:84] is the sub-list for method input_type
-	63, // [63:63] is the sub-list for extension type_name
-	63, // [63:63] is the sub-list for extension extendee
-	0,  // [0:63] is the sub-list for field type_name
+	64, // 0: cbs.ledger.v1.CommandMeta.issued_at:type_name -> google.protobuf.Timestamp
+	9,  // 1: cbs.ledger.v1.CreateCalendarRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	9,  // 2: cbs.ledger.v1.CreateAssetRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	0,  // 3: cbs.ledger.v1.CreateAssetRequest.class:type_name -> cbs.ledger.v1.AssetClass
+	9,  // 4: cbs.ledger.v1.SetAssetStatusRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	1,  // 5: cbs.ledger.v1.SetAssetStatusRequest.status:type_name -> cbs.ledger.v1.AssetStatus
+	9,  // 6: cbs.ledger.v1.CreateEntityRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	9,  // 7: cbs.ledger.v1.DefineMetadataFieldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	2,  // 8: cbs.ledger.v1.DefineMetadataFieldRequest.type:type_name -> cbs.ledger.v1.MetadataType
+	3,  // 9: cbs.ledger.v1.DefineMetadataFieldRequest.classification:type_name -> cbs.ledger.v1.Classification
+	9,  // 10: cbs.ledger.v1.OpenAccountRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	4,  // 11: cbs.ledger.v1.OpenAccountRequest.normal_side:type_name -> cbs.ledger.v1.Direction
+	9,  // 12: cbs.ledger.v1.SetAccountConstraintsRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	22, // 13: cbs.ledger.v1.SetAccountConstraintsRequest.type_code_allowlist:type_name -> cbs.ledger.v1.TypeCodeAllowlist
+	24, // 14: cbs.ledger.v1.SetAccountConstraintsRequest.open_sweep_hold:type_name -> cbs.ledger.v1.NewSweepHold
+	6,  // 15: cbs.ledger.v1.NewSweepHold.kind:type_name -> cbs.ledger.v1.HoldKind
+	42, // 16: cbs.ledger.v1.SetAccountConstraintsResponse.balance:type_name -> cbs.ledger.v1.Balance
+	33, // 17: cbs.ledger.v1.SetAccountConstraintsResponse.sweep_hold:type_name -> cbs.ledger.v1.Hold
+	9,  // 18: cbs.ledger.v1.CloseAccountRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	42, // 19: cbs.ledger.v1.CloseAccountResponse.balance:type_name -> cbs.ledger.v1.Balance
+	4,  // 20: cbs.ledger.v1.PostingInput.direction:type_name -> cbs.ledger.v1.Direction
+	9,  // 21: cbs.ledger.v1.PostTransactionRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	28, // 22: cbs.ledger.v1.PostTransactionRequest.postings:type_name -> cbs.ledger.v1.PostingInput
+	59, // 23: cbs.ledger.v1.PostTransactionRequest.metadata:type_name -> cbs.ledger.v1.PostTransactionRequest.MetadataEntry
+	7,  // 24: cbs.ledger.v1.PostTransactionRequest.overdraw:type_name -> cbs.ledger.v1.Overdraw
+	64, // 25: cbs.ledger.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	43, // 26: cbs.ledger.v1.PostTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
+	42, // 27: cbs.ledger.v1.PostTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
+	9,  // 28: cbs.ledger.v1.ReverseTransactionRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	7,  // 29: cbs.ledger.v1.ReverseTransactionRequest.overdraw:type_name -> cbs.ledger.v1.Overdraw
+	64, // 30: cbs.ledger.v1.ReverseTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	43, // 31: cbs.ledger.v1.ReverseTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
+	42, // 32: cbs.ledger.v1.ReverseTransactionResponse.balances:type_name -> cbs.ledger.v1.Balance
+	6,  // 33: cbs.ledger.v1.Hold.kind:type_name -> cbs.ledger.v1.HoldKind
+	64, // 34: cbs.ledger.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
+	9,  // 35: cbs.ledger.v1.CreateHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	6,  // 36: cbs.ledger.v1.CreateHoldRequest.kind:type_name -> cbs.ledger.v1.HoldKind
+	64, // 37: cbs.ledger.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
+	33, // 38: cbs.ledger.v1.CreateHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	42, // 39: cbs.ledger.v1.CreateHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
+	9,  // 40: cbs.ledger.v1.AdjustHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	33, // 41: cbs.ledger.v1.AdjustHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	42, // 42: cbs.ledger.v1.AdjustHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
+	9,  // 43: cbs.ledger.v1.CaptureHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	8,  // 44: cbs.ledger.v1.CaptureHoldRequest.remainder:type_name -> cbs.ledger.v1.Remainder
+	28, // 45: cbs.ledger.v1.CaptureHoldRequest.postings:type_name -> cbs.ledger.v1.PostingInput
+	60, // 46: cbs.ledger.v1.CaptureHoldRequest.metadata:type_name -> cbs.ledger.v1.CaptureHoldRequest.MetadataEntry
+	64, // 47: cbs.ledger.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
+	43, // 48: cbs.ledger.v1.CaptureHoldResponse.postings:type_name -> cbs.ledger.v1.Posting
+	42, // 49: cbs.ledger.v1.CaptureHoldResponse.balances:type_name -> cbs.ledger.v1.Balance
+	33, // 50: cbs.ledger.v1.CaptureHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	9,  // 51: cbs.ledger.v1.ReleaseHoldRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	33, // 52: cbs.ledger.v1.ReleaseHoldResponse.hold:type_name -> cbs.ledger.v1.Hold
+	42, // 53: cbs.ledger.v1.ReleaseHoldResponse.balance:type_name -> cbs.ledger.v1.Balance
+	4,  // 54: cbs.ledger.v1.Posting.direction:type_name -> cbs.ledger.v1.Direction
+	64, // 55: cbs.ledger.v1.Posting.booked_at:type_name -> google.protobuf.Timestamp
+	42, // 56: cbs.ledger.v1.GetBalancesResponse.balances:type_name -> cbs.ledger.v1.Balance
+	43, // 57: cbs.ledger.v1.ListPostingsResponse.postings:type_name -> cbs.ledger.v1.Posting
+	61, // 58: cbs.ledger.v1.ListPostingsResponse.transactions:type_name -> cbs.ledger.v1.ListPostingsResponse.TransactionsEntry
+	62, // 59: cbs.ledger.v1.TransactionHeader.metadata:type_name -> cbs.ledger.v1.TransactionHeader.MetadataEntry
+	33, // 60: cbs.ledger.v1.ListHoldsResponse.holds:type_name -> cbs.ledger.v1.Hold
+	64, // 61: cbs.ledger.v1.GetTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	63, // 62: cbs.ledger.v1.GetTransactionResponse.metadata:type_name -> cbs.ledger.v1.GetTransactionResponse.MetadataEntry
+	43, // 63: cbs.ledger.v1.GetTransactionResponse.postings:type_name -> cbs.ledger.v1.Posting
+	5,  // 64: cbs.ledger.v1.GetCommandResponse.outcome:type_name -> cbs.ledger.v1.CommandOutcome
+	64, // 65: cbs.ledger.v1.GetCommandResponse.received_at:type_name -> google.protobuf.Timestamp
+	9,  // 66: cbs.ledger.v1.CloseDayRequest.meta:type_name -> cbs.ledger.v1.CommandMeta
+	48, // 67: cbs.ledger.v1.ListPostingsResponse.TransactionsEntry.value:type_name -> cbs.ledger.v1.TransactionHeader
+	10, // 68: cbs.ledger.v1.LedgerService.CreateCalendar:input_type -> cbs.ledger.v1.CreateCalendarRequest
+	12, // 69: cbs.ledger.v1.LedgerService.CreateAsset:input_type -> cbs.ledger.v1.CreateAssetRequest
+	14, // 70: cbs.ledger.v1.LedgerService.SetAssetStatus:input_type -> cbs.ledger.v1.SetAssetStatusRequest
+	16, // 71: cbs.ledger.v1.LedgerService.CreateEntity:input_type -> cbs.ledger.v1.CreateEntityRequest
+	18, // 72: cbs.ledger.v1.LedgerService.DefineMetadataField:input_type -> cbs.ledger.v1.DefineMetadataFieldRequest
+	20, // 73: cbs.ledger.v1.LedgerService.OpenAccount:input_type -> cbs.ledger.v1.OpenAccountRequest
+	23, // 74: cbs.ledger.v1.LedgerService.SetAccountConstraints:input_type -> cbs.ledger.v1.SetAccountConstraintsRequest
+	26, // 75: cbs.ledger.v1.LedgerService.CloseAccount:input_type -> cbs.ledger.v1.CloseAccountRequest
+	29, // 76: cbs.ledger.v1.LedgerService.PostTransaction:input_type -> cbs.ledger.v1.PostTransactionRequest
+	31, // 77: cbs.ledger.v1.LedgerService.ReverseTransaction:input_type -> cbs.ledger.v1.ReverseTransactionRequest
+	34, // 78: cbs.ledger.v1.LedgerService.CreateHold:input_type -> cbs.ledger.v1.CreateHoldRequest
+	36, // 79: cbs.ledger.v1.LedgerService.AdjustHold:input_type -> cbs.ledger.v1.AdjustHoldRequest
+	38, // 80: cbs.ledger.v1.LedgerService.CaptureHold:input_type -> cbs.ledger.v1.CaptureHoldRequest
+	40, // 81: cbs.ledger.v1.LedgerService.ReleaseHold:input_type -> cbs.ledger.v1.ReleaseHoldRequest
+	55, // 82: cbs.ledger.v1.LedgerService.CloseDay:input_type -> cbs.ledger.v1.CloseDayRequest
+	44, // 83: cbs.ledger.v1.LedgerService.GetBalances:input_type -> cbs.ledger.v1.GetBalancesRequest
+	46, // 84: cbs.ledger.v1.LedgerService.ListPostings:input_type -> cbs.ledger.v1.ListPostingsRequest
+	49, // 85: cbs.ledger.v1.LedgerService.ListHolds:input_type -> cbs.ledger.v1.ListHoldsRequest
+	51, // 86: cbs.ledger.v1.LedgerService.GetTransaction:input_type -> cbs.ledger.v1.GetTransactionRequest
+	53, // 87: cbs.ledger.v1.LedgerService.GetCommand:input_type -> cbs.ledger.v1.GetCommandRequest
+	57, // 88: cbs.ledger.v1.LedgerService.VerifyChain:input_type -> cbs.ledger.v1.VerifyChainRequest
+	11, // 89: cbs.ledger.v1.LedgerService.CreateCalendar:output_type -> cbs.ledger.v1.CreateCalendarResponse
+	13, // 90: cbs.ledger.v1.LedgerService.CreateAsset:output_type -> cbs.ledger.v1.CreateAssetResponse
+	15, // 91: cbs.ledger.v1.LedgerService.SetAssetStatus:output_type -> cbs.ledger.v1.SetAssetStatusResponse
+	17, // 92: cbs.ledger.v1.LedgerService.CreateEntity:output_type -> cbs.ledger.v1.CreateEntityResponse
+	19, // 93: cbs.ledger.v1.LedgerService.DefineMetadataField:output_type -> cbs.ledger.v1.DefineMetadataFieldResponse
+	21, // 94: cbs.ledger.v1.LedgerService.OpenAccount:output_type -> cbs.ledger.v1.OpenAccountResponse
+	25, // 95: cbs.ledger.v1.LedgerService.SetAccountConstraints:output_type -> cbs.ledger.v1.SetAccountConstraintsResponse
+	27, // 96: cbs.ledger.v1.LedgerService.CloseAccount:output_type -> cbs.ledger.v1.CloseAccountResponse
+	30, // 97: cbs.ledger.v1.LedgerService.PostTransaction:output_type -> cbs.ledger.v1.PostTransactionResponse
+	32, // 98: cbs.ledger.v1.LedgerService.ReverseTransaction:output_type -> cbs.ledger.v1.ReverseTransactionResponse
+	35, // 99: cbs.ledger.v1.LedgerService.CreateHold:output_type -> cbs.ledger.v1.CreateHoldResponse
+	37, // 100: cbs.ledger.v1.LedgerService.AdjustHold:output_type -> cbs.ledger.v1.AdjustHoldResponse
+	39, // 101: cbs.ledger.v1.LedgerService.CaptureHold:output_type -> cbs.ledger.v1.CaptureHoldResponse
+	41, // 102: cbs.ledger.v1.LedgerService.ReleaseHold:output_type -> cbs.ledger.v1.ReleaseHoldResponse
+	56, // 103: cbs.ledger.v1.LedgerService.CloseDay:output_type -> cbs.ledger.v1.CloseDayResponse
+	45, // 104: cbs.ledger.v1.LedgerService.GetBalances:output_type -> cbs.ledger.v1.GetBalancesResponse
+	47, // 105: cbs.ledger.v1.LedgerService.ListPostings:output_type -> cbs.ledger.v1.ListPostingsResponse
+	50, // 106: cbs.ledger.v1.LedgerService.ListHolds:output_type -> cbs.ledger.v1.ListHoldsResponse
+	52, // 107: cbs.ledger.v1.LedgerService.GetTransaction:output_type -> cbs.ledger.v1.GetTransactionResponse
+	54, // 108: cbs.ledger.v1.LedgerService.GetCommand:output_type -> cbs.ledger.v1.GetCommandResponse
+	58, // 109: cbs.ledger.v1.LedgerService.VerifyChain:output_type -> cbs.ledger.v1.VerifyChainResponse
+	89, // [89:110] is the sub-list for method output_type
+	68, // [68:89] is the sub-list for method input_type
+	68, // [68:68] is the sub-list for extension type_name
+	68, // [68:68] is the sub-list for extension extendee
+	0,  // [0:68] is the sub-list for field type_name
 }
 
 func init() { file_cbs_ledger_v1_ledger_proto_init() }
@@ -4314,15 +4466,15 @@ func file_cbs_ledger_v1_ledger_proto_init() {
 	if File_cbs_ledger_v1_ledger_proto != nil {
 		return
 	}
-	file_cbs_ledger_v1_ledger_proto_msgTypes[23].OneofWrappers = []any{}
 	file_cbs_ledger_v1_ledger_proto_msgTypes[24].OneofWrappers = []any{}
+	file_cbs_ledger_v1_ledger_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_ledger_v1_ledger_proto_rawDesc), len(file_cbs_ledger_v1_ledger_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   54,
+			NumMessages:   55,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

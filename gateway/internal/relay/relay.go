@@ -1,5 +1,5 @@
-// Package relay publishes the events of the Ledger and of Core to the
-// broker. It reads each service's publication from the write-ahead log,
+// Package relay publishes the events of the Ledger, of Core and of the
+// Gateway's own adapters to the broker. It reads each database's publication from the write-ahead log,
 // through a replication slot, and never queries a table. Its position is the
 // slot's: it confirms a transaction to Postgres once the broker has every
 // event of it, so a relay that stops at any point publishes again from the
@@ -8,7 +8,7 @@
 //
 // The slot is the relay's only state: it has no database of its own. It
 // creates a missing slot at its start, and what was committed before that
-// is never published. One relay reads a pair of databases: Postgres refuses
+// is never published. One relay reads the three databases: Postgres refuses
 // a second one on the same slot.
 //
 // The lag (gateway.relay.lag, seconds per source) is the time since a
@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,8 +54,9 @@ import (
 // the tests share one, so the name is this prefix, "_" and the oid of the
 // database. Core's db.RelaySlotName builds the same name.
 const (
-	LedgerSlot, LedgerPublication = "ledger_relay", "ledger_events"
-	CoreSlot, CorePublication     = "core_relay", "core_events"
+	LedgerSlot, LedgerPublication   = "ledger_relay", "ledger_events"
+	CoreSlot, CorePublication       = "core_relay", "core_events"
+	GatewaySlot, GatewayPublication = "gateway_relay", "gateway_events"
 )
 
 const (
@@ -63,9 +65,10 @@ const (
 )
 
 type Config struct {
-	LedgerDSN string // connection string for ledger_relay
-	CoreDSN   string // connection string for core_relay
-	Brokers   []string
+	LedgerDSN  string // connection string for ledger_relay
+	CoreDSN    string // connection string for core_relay
+	GatewayDSN string // connection string for gateway_relay
+	Brokers    []string
 	// Partitions and Replicas are those of a tenant's topics when the relay
 	// creates them. The partition count of a topic must never change: the
 	// order per key depends on it. Replicas 0 is the broker's default.
@@ -102,6 +105,9 @@ type message struct {
 type source struct {
 	name, dsn, slot, publication string // slot: the prefix of its name
 	events                       func(ctx context.Context, rows []row) ([]message, error)
+	// columns are the columns the relay reads, by table: what it needs of
+	// the publication. nil: the source is not checked.
+	columns map[string][]string
 	// asOf is a time, on the database's clock, up to which everything
 	// committed is published; in Unix nanoseconds. It is 0 until this relay
 	// has published a transaction or caught up with the log once.
@@ -136,8 +142,9 @@ func Run(ctx context.Context, cfg Config) error {
 	defer kafka.Close()
 	r := &relay{cfg: cfg, kafka: kafka, topics: map[string]bool{}}
 	sources := []*source{
-		{name: "ledger", dsn: cfg.LedgerDSN, slot: LedgerSlot, publication: LedgerPublication, events: ledger{}.events},
-		{name: "core", dsn: cfg.CoreDSN, slot: CoreSlot, publication: CorePublication, events: coreEvents},
+		{name: "ledger", dsn: cfg.LedgerDSN, slot: LedgerSlot, publication: LedgerPublication, events: ledger{}.events, columns: ledgerColumns},
+		{name: "core", dsn: cfg.CoreDSN, slot: CoreSlot, publication: CorePublication, events: outboxEvents},
+		{name: "gateway", dsn: cfg.GatewayDSN, slot: GatewaySlot, publication: GatewayPublication, events: outboxEvents},
 	}
 
 	meter := otel.Meter("github.com/raphi011/cbs/gateway")
@@ -313,6 +320,9 @@ func (r *relay) run(ctx context.Context, s *source) error {
 			case *pglogrepl.BeginMessage:
 				rows, inTx = nil, true
 			case *pglogrepl.InsertMessage:
+				if err := s.declared(relations[m.RelationID]); err != nil {
+					return fmt.Errorf("relay: %s: %w", s.name, err)
+				}
 				if rows, err = appendRow(rows, relations[m.RelationID], m.Tuple); err != nil {
 					return fmt.Errorf("relay: %s: %w", s.name, err)
 				}
@@ -333,6 +343,27 @@ func (r *relay) run(ctx context.Context, s *source) error {
 			}
 		}
 	}
+}
+
+// declared checks the table of a row against the columns the relay reads of
+// it: the publication is a contract, and a table that lacks one of them is
+// a breach the relay must not paper over with empty values. Checked per row
+// and not per relation message: Postgres also describes the partition a row
+// of a partitioned table came from, under which nothing is published.
+func (s *source) declared(rel *pglogrepl.RelationMessage) error {
+	if s.columns == nil || rel == nil {
+		return nil
+	}
+	want, ok := s.columns[rel.RelationName]
+	if !ok {
+		return fmt.Errorf("publication %s has table %s, which the relay does not know", s.publication, rel.RelationName)
+	}
+	for _, name := range want {
+		if !slices.ContainsFunc(rel.Columns, func(c *pglogrepl.RelationMessageColumn) bool { return c.Name == name }) {
+			return fmt.Errorf("publication %s: table %s lacks column %s", s.publication, rel.RelationName, name)
+		}
+	}
+	return nil
 }
 
 func appendRow(rows []row, rel *pglogrepl.RelationMessage, tuple *pglogrepl.TupleData) ([]row, error) {
@@ -430,30 +461,37 @@ func (r *relay) ensureTopics(ctx context.Context, names ...string) error {
 	}
 }
 
-// coreEvents are the rows of Core's outbox: each is an event as Core wrote
-// it, keyed by its aggregate. The value of an account identifier is
+// personalTypes are the event types of the outboxes that have personal fields.
+var personalTypes = map[string]bool{"account.identifier_assigned": true, "account.identifier_retired": true, "payment.received": true}
+
+// outboxEvents are the rows of an outbox, Core's or the Gateway's: each is
+// an event as its service wrote it, keyed by its aggregate. The value of an
+// account identifier and what a rail says of a payment's parties are
 // personal data and on the restricted topic only.
-func coreEvents(_ context.Context, rows []row) ([]message, error) {
+func outboxEvents(_ context.Context, rows []row) ([]message, error) {
 	var out []message
 	for _, r := range rows {
 		if r.table != "outbox" {
-			return nil, fmt.Errorf("a row of %s in Core's publication", r.table)
+			return nil, fmt.Errorf("a row of %s in the publication of an outbox", r.table)
 		}
 		event, err := bytea(r.cols["event"])
 		if err != nil {
 			return nil, err
 		}
 		m := message{tenantID: r.cols["tenant_id"], key: r.cols["aggregate_id"], event: event}
-		if t := r.cols["event_type"]; t == "account.identifier_assigned" || t == "account.identifier_retired" {
+		if personalTypes[r.cols["event_type"]] {
 			var e eventsv1.Event
 			if err := proto.Unmarshal(event, &e); err != nil {
-				return nil, fmt.Errorf("event %s of Core: %w", r.cols["event_id"], err)
+				return nil, fmt.Errorf("event %s of an outbox: %w", r.cols["event_id"], err)
 			}
 			if p := e.GetAccountIdentifierAssigned(); p != nil {
 				p.Value = ""
 			}
 			if p := e.GetAccountIdentifierRetired(); p != nil {
 				p.Value = ""
+			}
+			if p := e.GetPaymentReceived(); p != nil {
+				p.Identifier, p.CounterpartyName, p.ReferenceText = "", "", ""
 			}
 			m.event, m.restricted = marshal(&e), event
 		}

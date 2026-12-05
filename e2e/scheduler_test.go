@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
@@ -377,7 +378,7 @@ func TestClosureCompletesByItself(t *testing.T) {
 	pass("closing with a balance", "closing", 0)
 	// The hold comes after that pass, so that each of the two holds it back alone.
 	hold := call(t, e.ledger.CreateHold, &ledgerv1.CreateHoldRequest{
-		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "hold", Actor: "test"}, AccountId: ledgerAccount, Kind: ledgerv1.HoldKind_HOLD_KIND_SEIZURE, Amount: "0",
+		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "hold", Actor: "test", IssuedAt: timestamppb.New(e.clock.Now())}, AccountId: ledgerAccount, Kind: ledgerv1.HoldKind_HOLD_KIND_SEIZURE, Amount: "0",
 	})
 	if hold.RejectionReason != "" {
 		t.Fatalf("hold: %v", hold)
@@ -385,7 +386,7 @@ func TestClosureCompletesByItself(t *testing.T) {
 	e.approve(e.adjust(account, debit, "300"))
 	pass("closing with a hold", "closing", 0)
 	if release := call(t, e.ledger.ReleaseHold, &ledgerv1.ReleaseHoldRequest{
-		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "release", Actor: "test"}, AccountId: ledgerAccount, HoldId: hold.Hold.HoldId,
+		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "release", Actor: "test", IssuedAt: timestamppb.New(e.clock.Now())}, AccountId: ledgerAccount, HoldId: hold.Hold.HoldId,
 	}); release.RejectionReason != "" {
 		t.Fatalf("release: %v", release)
 	}

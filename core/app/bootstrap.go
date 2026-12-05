@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/api"
@@ -168,7 +169,9 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 
 	// Fixed keys: a repeated run gets the ids of the first one.
 	meta := func(step string) *ledgerv1.CommandMeta {
-		return &ledgerv1.CommandMeta{IdempotencyKey: "core-bootstrap:" + step, Actor: "core:bootstrap"}
+		// Issued now on every run: the keys are fixed, and what makes a
+		// repeat safe past the window is each step's own check (D82).
+		return &ledgerv1.CommandMeta{IdempotencyKey: "core-bootstrap:" + step, Actor: "core:bootstrap", IssuedAt: timestamppb.New(b.Clock.Now())}
 	}
 	ledgerCalendar, err := ledger.CreateCalendar(ctx, connect.NewRequest(&ledgerv1.CreateCalendarRequest{
 		Meta: meta("calendar"), CurrentBusinessDate: today.Format(time.DateOnly),
@@ -206,14 +209,21 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 			return err
 		}
 	}
-	internal := map[string]id.ID{cashClearing: {}, adjustments: {}, feeIncome: {}, railSettlement: {}, railNostro: {}}
-	for _, reason := range suspense.Reasons {
-		internal[suspense.AccountCode(reason)] = id.ID{}
+	// What the bank holds is debit-normal; what it owes, has earned or has
+	// not yet applied is credit-normal.
+	const debitNormal, creditNormal = postingrules.Debit, postingrules.Credit
+	sides := map[string]string{
+		cashClearing: debitNormal, railSettlement: debitNormal, railNostro: debitNormal,
+		adjustments: creditNormal, feeIncome: creditNormal,
 	}
-	for code := range internal {
+	for _, reason := range suspense.Reasons {
+		sides[suspense.AccountCode(reason)] = creditNormal
+	}
+	internal := map[string]id.ID{}
+	for code, side := range sides {
 		// Unchecked: an internal account has no balance constraint.
 		opened, err := ledger.OpenAccount(ctx, connect.NewRequest(&ledgerv1.OpenAccountRequest{
-			Meta: meta(code), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(),
+			Meta: meta(code), EntityId: entity.Msg.GetEntityId(), AssetId: asset.Msg.GetAssetId(), NormalSide: postingrules.LedgerSide(side),
 		}))
 		if err != nil {
 			return fmt.Errorf("ledger: %s: %w", code, err)
@@ -246,6 +256,9 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 			return err
 		}
 		for code, ledgerAccountID := range internal {
+			if err := postingrules.CreateCode(ctx, tx, b.TenantID, code, sides[code]); err != nil {
+				return err
+			}
 			err = postingrules.CreateInternalAccount(ctx, tx, postingrules.InternalAccountRow{
 				TenantID: b.TenantID, Code: code, AssetID: assetID, EntityID: entityID, LedgerAccountID: ledgerAccountID,
 			})

@@ -36,14 +36,15 @@ const (
 // Rejection reasons, besides those in package accounts. A rejected
 // transaction books nothing and is recorded under its idempotency key.
 const (
-	EntityMismatch      = "entity_mismatch"
-	AssetMismatch       = "asset_mismatch"
-	Unbalanced          = "unbalanced"
-	CreditsBlocked      = "credits_blocked"
-	TypeCodeNotAllowed  = "type_code_not_allowed"
-	CaptureExceedsHold  = "capture_exceeds_hold"
-	TransactionNotFound = "transaction_not_found"
-	AlreadyReversed     = "already_reversed"
+	EntityMismatch       = "entity_mismatch"
+	AssetMismatch        = "asset_mismatch"
+	Unbalanced           = "unbalanced"
+	CreditsBlocked       = accounts.CreditsBlocked
+	CreditExceedsBalance = "credit_exceeds_balance" // on a checked debit-normal account
+	TypeCodeNotAllowed   = "type_code_not_allowed"
+	CaptureExceedsHold   = "capture_exceeds_hold"
+	TransactionNotFound  = "transaction_not_found"
+	AlreadyReversed      = "already_reversed"
 )
 
 var (
@@ -77,11 +78,11 @@ type Input struct {
 }
 
 // Capture lowers an open hold of Account by Amount in the transaction that
-// debits the account by it.
+// debits the account by it, or credits it if the hold is an incoming one.
 type Capture struct {
 	HoldID    id.ID
 	AccountID id.ID
-	Amount    money.Amount // greater than 0; the sum of the debit postings on Account
+	Amount    money.Amount // greater than 0; the sum of the postings on Account on the hold's side
 	Release   bool         // the remainder is released; otherwise the hold stays open
 }
 
@@ -103,6 +104,9 @@ type holdChange struct {
 	amount money.Amount // after the event
 	event  string
 	closes bool
+	// The account's balance after the event, but for what the postings
+	// change: those are written first, so the event has their result.
+	after store.Balance
 }
 
 // Post books one transaction, or returns the reason it is rejected.
@@ -141,7 +145,9 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 	}
 	balances := map[id.ID]*store.Balance{}
 	booked, available := map[id.ID]money.Amount{}, map[id.ID]money.Amount{} // before the transaction
+	held := map[id.ID]store.Balance{}                                       // the rows before the transaction
 	for i := range locked {
+		held[locked[i].AccountID] = locked[i]
 		balances[locked[i].AccountID] = &locked[i]
 		booked[locked[i].AccountID] = locked[i].Booked
 		available[locked[i].AccountID] = accounts.Available(locked[i])
@@ -165,7 +171,7 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 	captureCloses := false
 	if c := in.Capture; c != nil {
 		if balances[c.AccountID] == nil {
-			return Result{}, fmt.Errorf("%w: a capture must debit the held account", ErrInvalid)
+			return Result{}, fmt.Errorf("%w: a capture must post to the held account", ErrInvalid)
 		}
 		h, err := q.GetOpenHold(ctx, store.GetOpenHoldParams{HoldID: c.HoldID, AccountID: c.AccountID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -174,6 +180,18 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 		if err != nil {
 			return Result{}, err
 		}
+		side, moved := Debit, money.Amount{}
+		if h.HoldKind == holds.Incoming {
+			side = Credit
+		}
+		for _, p := range in.Postings {
+			if p.AccountID == c.AccountID && p.Direction == side {
+				moved = moved.Add(p.Amount)
+			}
+		}
+		if !moved.Equal(c.Amount) {
+			return Result{}, fmt.Errorf("%w: the postings on the held account on the hold's side (%s) must add up to the captured amount", ErrInvalid, side)
+		}
 		if c.Amount.Cmp(h.Amount) > 0 {
 			return Result{Rejection: CaptureExceedsHold, RejectedBy: &c.AccountID}, nil
 		}
@@ -181,16 +199,17 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 		rest := h.Amount.Sub(c.Amount)
 		switch {
 		case !c.Release:
-			changes = append(changes, holdChange{captured, rest, holds.Captured, false})
+			changes = append(changes, holdChange{hold: captured, amount: rest, event: holds.Captured})
 		case rest.IsZero():
-			changes = append(changes, holdChange{captured, rest, holds.Captured, true})
+			changes = append(changes, holdChange{hold: captured, amount: rest, event: holds.Captured, closes: true})
 		default:
-			changes = append(changes, holdChange{captured, rest, holds.Captured, false},
-				holdChange{captured, money.Amount{}, holds.Released, true})
+			changes = append(changes, holdChange{hold: captured, amount: rest, event: holds.Captured},
+				holdChange{hold: captured, event: holds.Released, closes: true})
 		}
-		for _, ch := range changes {
-			holds.Shift(balances[c.AccountID], captured, ch.amount)
-			captureCloses = ch.closes
+		for i := range changes {
+			holds.Shift(balances[c.AccountID], captured, changes[i].amount)
+			changes[i].after = *balances[c.AccountID]
+			captureCloses = changes[i].closes
 		}
 	}
 
@@ -259,8 +278,12 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 			BusinessDate:  businessDate[p.AssetID],
 			ValueDate:     valueDate,
 			BalanceAfter:  b.Booked,
-			HashVersion:   chain.Version,
-			Hash:          hash[:],
+			// A posting changes booked only; the hold events of this
+			// transaction follow it with what they change.
+			PendingDebitAfter: held[p.AccountID].PendingDebit, ReservedAfter: held[p.AccountID].Reserved,
+			PendingCreditAfter: held[p.AccountID].PendingCredit, CreditLimitAfter: held[p.AccountID].CreditLimit,
+			HashVersion: chain.Version,
+			Hash:        hash[:],
 		})
 	}
 
@@ -283,8 +306,9 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 			}
 			h = &row
 		}
-		changes = append(changes, holdChange{h, h.Amount.Add(credit), holds.Adjusted, false})
-		holds.Shift(b, h, h.Amount.Add(credit))
+		raised := h.Amount.Add(credit)
+		holds.Shift(b, h, raised)
+		changes = append(changes, holdChange{hold: h, amount: raised, event: holds.Adjusted, after: *b})
 	}
 
 	// A checked account must not end below its floor if the transaction
@@ -295,6 +319,13 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 			if accounts.Short(*accts[b.AccountID], available[b.AccountID], accounts.Available(b), floor[b.AccountID]) {
 				return Result{Rejection: accounts.InsufficientFunds, RejectedBy: &b.AccountID}, nil
 			}
+		}
+	}
+	// The other side, after the funds of every account: Force does not skip
+	// it, since it is no funds check.
+	for _, b := range locked {
+		if accounts.Over(*accts[b.AccountID], booked[b.AccountID], b.Booked) {
+			return Result{Rejection: CreditExceedsBalance, RejectedBy: &b.AccountID}, nil
 		}
 	}
 
@@ -340,7 +371,9 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 	}
 	for _, ch := range changes {
 		ch.hold.Amount = ch.amount
-		if err := holds.Record(ctx, q, meta, accts[ch.hold.AccountID], ch.hold, ch.event, ch.closes, &res.TransactionID); err != nil {
+		final := balances[ch.hold.AccountID]
+		ch.after.Booked, ch.after.LastSeq = final.Booked, final.LastSeq
+		if err := holds.Record(ctx, q, meta, accts[ch.hold.AccountID], &ch.after, ch.hold, ch.event, ch.closes, &res.TransactionID); err != nil {
 			return Result{}, err
 		}
 	}
@@ -350,7 +383,7 @@ func Post(ctx context.Context, q *store.Queries, c clock.Clock, in Input) (Resul
 	for _, b := range locked {
 		err := q.UpdateBalance(ctx, store.UpdateBalanceParams{
 			AccountID: b.AccountID, Booked: b.Booked, PendingDebit: b.PendingDebit, Reserved: b.Reserved,
-			LastSeq: b.LastSeq, LastHash: b.LastHash,
+			PendingCredit: b.PendingCredit, LastSeq: b.LastSeq, LastHash: b.LastHash,
 		})
 		if err != nil {
 			return Result{}, err

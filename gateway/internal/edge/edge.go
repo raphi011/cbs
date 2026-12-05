@@ -35,6 +35,7 @@ import (
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/signing"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
 
@@ -217,11 +218,11 @@ func (s *Service) AddEndpoint(ctx context.Context, req *connect.Request[gatewayv
 	if req.Msg.Restricted && !slices.Contains(caller.Scopes, ScopeRestricted) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the credential lacks the scope for a restricted endpoint"))
 	}
-	endpointID, err := s.queue.AddEndpoint(ctx, s.clock, caller.TenantID, req.Msg.Url, req.Msg.Restricted, s.allowPrivate)
+	e, err := s.queue.AddEndpoint(ctx, s.clock, caller.TenantID, req.Msg.Url, req.Msg.Restricted, s.allowPrivate)
 	if err != nil {
 		return nil, answer(ctx, err)
 	}
-	return connect.NewResponse(&gatewayv1.AddEndpointResponse{EndpointId: endpointID.String()}), nil
+	return connect.NewResponse(&gatewayv1.AddEndpointResponse{EndpointId: e.ID.String(), KeyId: e.KeyID, PublicKey: e.PublicKey}), nil
 }
 
 func (s *Service) ListEndpoints(ctx context.Context, _ *connect.Request[gatewayv1.ListEndpointsRequest]) (*connect.Response[gatewayv1.ListEndpointsResponse], error) {
@@ -231,7 +232,9 @@ func (s *Service) ListEndpoints(ctx context.Context, _ *connect.Request[gatewayv
 	}
 	resp := &gatewayv1.ListEndpointsResponse{}
 	for _, e := range endpoints {
-		resp.Endpoints = append(resp.Endpoints, &gatewayv1.Endpoint{EndpointId: e.ID.String(), Url: e.URL, Restricted: e.Restricted, Disabled: e.Disabled})
+		resp.Endpoints = append(resp.Endpoints, &gatewayv1.Endpoint{
+			EndpointId: e.ID.String(), Url: e.URL, Restricted: e.Restricted, Disabled: e.Disabled, KeyId: e.KeyID, PublicKey: e.PublicKey,
+		})
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -302,7 +305,8 @@ type Config struct {
 	Addr         string // listen address; loopback only, as the listener has no TLS
 	Issuer       string // of the identity provider
 	Clock        clock.Clock
-	AllowPrivate bool // endpoints may be http and at private addresses: dev only
+	AllowPrivate bool            // endpoints may be http and at private addresses: dev only
+	Wrapper      signing.Wrapper // of the signing keys of the endpoints it adds
 }
 
 // Run serves the edge until ctx ends.
@@ -316,7 +320,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) error {
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return fmt.Errorf("edge: listen address %q is not a loopback address", cfg.Addr)
 	}
-	queue, err := webhooks.Open(pool)
+	queue, err := webhooks.Open(pool, cfg.Wrapper)
 	if err != nil {
 		return err
 	}

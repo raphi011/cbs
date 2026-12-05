@@ -31,12 +31,14 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16);
 
 -- name: InsertPosting :exec
 INSERT INTO postings (tenant_id, account_id, seq, transaction_id, entity_id, asset_id, direction, amount, booked_at,
-    business_date, value_date, balance_after, hash_version, hash)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
+    business_date, value_date, balance_after, pending_debit_after, reserved_after, pending_credit_after,
+    credit_limit_after, hash_version, hash)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
 
 -- Everything a posting or a hold changes; credit_limit is a constraint.
 -- name: UpdateBalance :exec
-UPDATE balances SET booked = $2, pending_debit = $3, reserved = $4, last_seq = $5, last_hash = $6 WHERE account_id = $1;
+UPDATE balances SET booked = $2, pending_debit = $3, reserved = $4, last_seq = $5, last_hash = $6, pending_credit = $7
+WHERE account_id = $1;
 
 -- Serialises reversals of one transaction. Taken before the lookup of an
 -- earlier reversal, so of two concurrent ones the second finds the first.

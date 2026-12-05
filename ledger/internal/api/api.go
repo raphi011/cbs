@@ -23,6 +23,7 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
 )
@@ -30,13 +31,14 @@ import (
 type service struct {
 	router *tenant.Router
 	clock  clock.Clock
+	keys   idempotency.Window
 }
 
 // NewHandler returns the path and the HTTP handler of the LedgerService.
 // The tenant of every request comes from the resolver. The options are
 // those of the Connect handler, such as interceptors.
-func NewHandler(router *tenant.Router, c clock.Clock, resolver tenant.Resolver, opts ...connect.HandlerOption) (string, http.Handler) {
-	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c}, opts...)
+func NewHandler(router *tenant.Router, c clock.Clock, keys idempotency.Window, resolver tenant.Resolver, opts ...connect.HandlerOption) (string, http.Handler) {
+	path, h := ledgerv1connect.NewLedgerServiceHandler(&service{router: router, clock: c, keys: keys}, opts...)
 	errs := connect.NewErrorWriter()
 	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tenantID, err := resolver.Resolve(r)
@@ -139,13 +141,14 @@ func directionText(d ledgerv1.Direction) (string, bool) {
 
 func toBalance(b store.Balance) *ledgerv1.Balance {
 	return &ledgerv1.Balance{
-		AccountId:    b.AccountID.String(),
-		Booked:       b.Booked.String(),
-		PendingDebit: b.PendingDebit.String(),
-		Reserved:     b.Reserved.String(),
-		CreditLimit:  b.CreditLimit.String(),
-		Available:    accounts.Available(b).String(),
-		LastSeq:      b.LastSeq,
+		AccountId:     b.AccountID.String(),
+		Booked:        b.Booked.String(),
+		PendingDebit:  b.PendingDebit.String(),
+		Reserved:      b.Reserved.String(),
+		PendingCredit: b.PendingCredit.String(),
+		CreditLimit:   b.CreditLimit.String(),
+		Available:     accounts.Available(b).String(),
+		LastSeq:       b.LastSeq,
 	}
 }
 

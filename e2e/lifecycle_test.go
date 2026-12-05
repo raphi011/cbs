@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
@@ -484,12 +485,12 @@ func TestClosure(t *testing.T) {
 	atLedger := func(typeCode string) string {
 		e.keys++
 		return call(t, e.ledger.PostTransaction, &ledgerv1.PostTransactionRequest{
-			Meta: &ledgerv1.CommandMeta{IdempotencyKey: "direct-" + typeCode + "-" + e.meta().IdempotencyKey, Actor: "test"}, TypeCode: typeCode, Postings: postings,
+			Meta: &ledgerv1.CommandMeta{IdempotencyKey: "direct-" + typeCode + "-" + e.meta().IdempotencyKey, Actor: "test", IssuedAt: timestamppb.New(e.clock.Now())}, TypeCode: typeCode, Postings: postings,
 		}).RejectionReason
 	}
 	// A hold of 0 reserves nothing and still is an open hold.
 	hold := call(t, e.ledger.CreateHold, &ledgerv1.CreateHoldRequest{
-		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "hold", Actor: "test"}, AccountId: ledgerAccount, Kind: ledgerv1.HoldKind_HOLD_KIND_SEIZURE, Amount: "0",
+		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "hold", Actor: "test", IssuedAt: timestamppb.New(e.clock.Now())}, AccountId: ledgerAccount, Kind: ledgerv1.HoldKind_HOLD_KIND_SEIZURE, Amount: "0",
 	})
 	if hold.RejectionReason != "" {
 		t.Fatalf("hold: %v", hold)
@@ -533,7 +534,7 @@ func TestClosure(t *testing.T) {
 		t.Errorf("status after two refused completions: %s", got)
 	}
 	release := call(t, e.ledger.ReleaseHold, &ledgerv1.ReleaseHoldRequest{
-		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "release", Actor: "test"}, AccountId: ledgerAccount, HoldId: hold.Hold.HoldId,
+		Meta: &ledgerv1.CommandMeta{IdempotencyKey: "release", Actor: "test", IssuedAt: timestamppb.New(e.clock.Now())}, AccountId: ledgerAccount, HoldId: hold.Hold.HoldId,
 	})
 	if release.RejectionReason != "" {
 		t.Fatalf("release: %v", release)

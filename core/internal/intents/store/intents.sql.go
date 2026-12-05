@@ -12,36 +12,6 @@ import (
 	"github.com/raphi011/cbs/platform/id"
 )
 
-const byKey = `-- name: ByKey :one
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE idempotency_key = $1
-`
-
-func (q *Queries) ByKey(ctx context.Context, idempotencyKey string) (Intent, error) {
-	row := q.db.QueryRow(ctx, byKey, idempotencyKey)
-	var i Intent
-	err := row.Scan(
-		&i.TenantID,
-		&i.IntentID,
-		&i.IdempotencyKey,
-		&i.CommandType,
-		&i.Executes,
-		&i.RequestHash,
-		&i.AccountID,
-		&i.LedgerRequest,
-		&i.Status,
-		&i.Actor,
-		&i.CorrelationID,
-		&i.Traceparent,
-		&i.CreatedAt,
-		&i.CompletedAt,
-		&i.Attempts,
-		&i.LastError,
-		&i.HookRequest,
-		&i.HookPolicyVersion,
-	)
-	return i, err
-}
-
 const done = `-- name: Done :exec
 UPDATE intents SET status = 'done', completed_at = $2 WHERE intent_id = $1
 `
@@ -91,10 +61,42 @@ func (q *Queries) Failed(ctx context.Context, arg FailedParams) (string, error) 
 	return status, err
 }
 
+const get = `-- name: Get :one
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, issued_at, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version, divert_request FROM intents WHERE intent_id = $1
+`
+
+func (q *Queries) Get(ctx context.Context, intentID id.ID) (Intent, error) {
+	row := q.db.QueryRow(ctx, get, intentID)
+	var i Intent
+	err := row.Scan(
+		&i.TenantID,
+		&i.IntentID,
+		&i.IdempotencyKey,
+		&i.CommandType,
+		&i.Executes,
+		&i.RequestHash,
+		&i.AccountID,
+		&i.LedgerRequest,
+		&i.Status,
+		&i.Actor,
+		&i.CorrelationID,
+		&i.Traceparent,
+		&i.IssuedAt,
+		&i.CreatedAt,
+		&i.CompletedAt,
+		&i.Attempts,
+		&i.LastError,
+		&i.HookRequest,
+		&i.HookPolicyVersion,
+		&i.DivertRequest,
+	)
+	return i, err
+}
+
 const insert = `-- name: Insert :exec
 INSERT INTO intents (tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request,
-    status, actor, correlation_id, traceparent, created_at, executes, hook_request, hook_policy_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14)
+    status, actor, correlation_id, traceparent, created_at, executes, hook_request, hook_policy_version, issued_at, divert_request)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertParams struct {
@@ -112,6 +114,8 @@ type InsertParams struct {
 	Executes          string
 	HookRequest       []byte
 	HookPolicyVersion *int32
+	IssuedAt          pgtype.Timestamptz
+	DivertRequest     []byte
 }
 
 func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
@@ -130,12 +134,14 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 		arg.Executes,
 		arg.HookRequest,
 		arg.HookPolicyVersion,
+		arg.IssuedAt,
+		arg.DivertRequest,
 	)
 	return err
 }
 
 const listPending = `-- name: ListPending :many
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, issued_at, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version, divert_request FROM intents WHERE status = 'pending' AND created_at <= $1 ORDER BY created_at, intent_id
 `
 
 func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz) ([]Intent, error) {
@@ -160,12 +166,14 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 			&i.Actor,
 			&i.CorrelationID,
 			&i.Traceparent,
+			&i.IssuedAt,
 			&i.CreatedAt,
 			&i.CompletedAt,
 			&i.Attempts,
 			&i.LastError,
 			&i.HookRequest,
 			&i.HookPolicyVersion,
+			&i.DivertRequest,
 		); err != nil {
 			return nil, err
 		}
@@ -178,7 +186,7 @@ func (q *Queries) ListPending(ctx context.Context, createdAt pgtype.Timestamptz)
 }
 
 const listStuck = `-- name: ListStuck :many
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE status = 'stuck' ORDER BY created_at, intent_id LIMIT $1
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, issued_at, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version, divert_request FROM intents WHERE status = 'stuck' ORDER BY created_at, intent_id LIMIT $1
 `
 
 func (q *Queries) ListStuck(ctx context.Context, limit int32) ([]Intent, error) {
@@ -203,12 +211,14 @@ func (q *Queries) ListStuck(ctx context.Context, limit int32) ([]Intent, error) 
 			&i.Actor,
 			&i.CorrelationID,
 			&i.Traceparent,
+			&i.IssuedAt,
 			&i.CreatedAt,
 			&i.CompletedAt,
 			&i.Attempts,
 			&i.LastError,
 			&i.HookRequest,
 			&i.HookPolicyVersion,
+			&i.DivertRequest,
 		); err != nil {
 			return nil, err
 		}
@@ -221,7 +231,7 @@ func (q *Queries) ListStuck(ctx context.Context, limit int32) ([]Intent, error) 
 }
 
 const lock = `-- name: Lock :one
-SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version FROM intents WHERE intent_id = $1 FOR UPDATE
+SELECT tenant_id, intent_id, idempotency_key, command_type, executes, request_hash, account_id, ledger_request, status, actor, correlation_id, traceparent, issued_at, created_at, completed_at, attempts, last_error, hook_request, hook_policy_version, divert_request FROM intents WHERE intent_id = $1 FOR UPDATE
 `
 
 func (q *Queries) Lock(ctx context.Context, intentID id.ID) (Intent, error) {
@@ -240,12 +250,14 @@ func (q *Queries) Lock(ctx context.Context, intentID id.ID) (Intent, error) {
 		&i.Actor,
 		&i.CorrelationID,
 		&i.Traceparent,
+		&i.IssuedAt,
 		&i.CreatedAt,
 		&i.CompletedAt,
 		&i.Attempts,
 		&i.LastError,
 		&i.HookRequest,
 		&i.HookPolicyVersion,
+		&i.DivertRequest,
 	)
 	return i, err
 }

@@ -13,7 +13,7 @@ import (
 )
 
 const getBalances = `-- name: GetBalances :many
-SELECT tenant_id, account_id, booked, pending_debit, reserved, credit_limit, last_seq, last_hash FROM balances WHERE account_id = ANY($1::uuid[]) ORDER BY account_id
+SELECT tenant_id, account_id, booked, pending_debit, reserved, pending_credit, credit_limit, last_seq, last_hash FROM balances WHERE account_id = ANY($1::uuid[]) ORDER BY account_id
 `
 
 func (q *Queries) GetBalances(ctx context.Context, accountIds []id.ID) ([]Balance, error) {
@@ -31,6 +31,7 @@ func (q *Queries) GetBalances(ctx context.Context, accountIds []id.ID) ([]Balanc
 			&i.Booked,
 			&i.PendingDebit,
 			&i.Reserved,
+			&i.PendingCredit,
 			&i.CreditLimit,
 			&i.LastSeq,
 			&i.LastHash,
@@ -84,7 +85,7 @@ func (q *Queries) GetTransaction(ctx context.Context, arg GetTransactionParams) 
 }
 
 const listPostings = `-- name: ListPostings :many
-SELECT p.tenant_id, p.account_id, p.seq, p.transaction_id, p.entity_id, p.asset_id, p.direction, p.amount, p.booked_at, p.business_date, p.value_date, p.balance_after, p.hash_version, p.hash, t.type_code, t.reverses_transaction_id, t.hold_id, t.metadata
+SELECT p.tenant_id, p.account_id, p.seq, p.transaction_id, p.entity_id, p.asset_id, p.direction, p.amount, p.booked_at, p.business_date, p.value_date, p.balance_after, p.pending_debit_after, p.reserved_after, p.pending_credit_after, p.credit_limit_after, p.hash_version, p.hash, t.type_code, t.reverses_transaction_id, t.hold_id, t.metadata
 FROM postings p
 JOIN transactions t ON t.tenant_id = p.tenant_id AND t.transaction_id = p.transaction_id AND t.booked_at = p.booked_at
 WHERE p.account_id = $1 AND p.seq < $3 ORDER BY p.seq DESC LIMIT $2
@@ -128,6 +129,10 @@ func (q *Queries) ListPostings(ctx context.Context, arg ListPostingsParams) ([]L
 			&i.Posting.BusinessDate,
 			&i.Posting.ValueDate,
 			&i.Posting.BalanceAfter,
+			&i.Posting.PendingDebitAfter,
+			&i.Posting.ReservedAfter,
+			&i.Posting.PendingCreditAfter,
+			&i.Posting.CreditLimitAfter,
 			&i.Posting.HashVersion,
 			&i.Posting.Hash,
 			&i.TypeCode,
@@ -146,7 +151,7 @@ func (q *Queries) ListPostings(ctx context.Context, arg ListPostingsParams) ([]L
 }
 
 const listTransactionPostings = `-- name: ListTransactionPostings :many
-SELECT tenant_id, account_id, seq, transaction_id, entity_id, asset_id, direction, amount, booked_at, business_date, value_date, balance_after, hash_version, hash FROM postings
+SELECT tenant_id, account_id, seq, transaction_id, entity_id, asset_id, direction, amount, booked_at, business_date, value_date, balance_after, pending_debit_after, reserved_after, pending_credit_after, credit_limit_after, hash_version, hash FROM postings
 WHERE transaction_id = $1
   AND booked_at >= $2::timestamptz
   AND booked_at < $2::timestamptz + interval '1 millisecond'
@@ -180,6 +185,10 @@ func (q *Queries) ListTransactionPostings(ctx context.Context, arg ListTransacti
 			&i.BusinessDate,
 			&i.ValueDate,
 			&i.BalanceAfter,
+			&i.PendingDebitAfter,
+			&i.ReservedAfter,
+			&i.PendingCreditAfter,
+			&i.CreditLimitAfter,
 			&i.HashVersion,
 			&i.Hash,
 		); err != nil {

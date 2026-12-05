@@ -35,8 +35,8 @@ func LedgerKey(intentID id.ID) string { return "core:" + intentID.String() }
 
 func Insert(ctx context.Context, db store.DBTX, in New) error { return store.New(db).Insert(ctx, in) }
 
-func ByKey(ctx context.Context, db store.DBTX, key string) (in Intent, found bool, err error) {
-	in, err = store.New(db).ByKey(ctx, key)
+func Get(ctx context.Context, db store.DBTX, intentID id.ID) (in Intent, found bool, err error) {
+	in, err = store.New(db).Get(ctx, intentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return in, false, nil
 	}

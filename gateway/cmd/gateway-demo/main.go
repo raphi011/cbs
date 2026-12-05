@@ -71,21 +71,20 @@ func run() error {
 		}))
 	}()
 	defer func() { _ = listener.Close() }()
-	for _, addr := range []string{listener.Addr().String(), devstack.SyntheticAddr} {
-		if _, err := stack.Gateway("admin", "add-endpoint", "-allow-private-endpoints", stack.TenantID, "http://"+addr+"/"); err != nil {
-			return err
-		}
-	}
-	printed, err := stack.Gateway("admin", "public-key")
+	// Each endpoint has a signing key of its own.
+	_, keyID, encodedKey, err := stack.AddEndpoint("http://" + listener.Addr().String() + "/")
 	if err != nil {
 		return err
 	}
-	keyID, encodedKey, _ := strings.Cut(printed, " ")
+	_, _, syntheticKey, err := stack.AddEndpoint("http://" + devstack.SyntheticAddr + "/")
+	if err != nil {
+		return err
+	}
 	key, err := base64.StdEncoding.DecodeString(encodedKey)
 	if err != nil || len(key) != ed25519.PublicKeySize {
-		return fmt.Errorf("gateway admin public-key printed %q", printed)
+		return fmt.Errorf("gateway admin add-endpoint printed the key %q", encodedKey)
 	}
-	fmt.Println("   the platform's key:", printed)
+	fmt.Println("   the endpoint's key:", keyID, encodedKey)
 
 	devstack.Step("a current account, opened by " + devstack.Demo + " and approved by " + devstack.DemoChecker)
 	maker, _, err := devstack.Token(devstack.Demo)
@@ -181,7 +180,7 @@ func run() error {
 	}
 
 	devstack.Step("gateway synthetic: one round of the synthetic-tenant check on the account")
-	out, err := stack.Synthetic(accountID, encodedKey, 1)
+	out, err := stack.Synthetic(accountID, syntheticKey, 1)
 	fmt.Print(out)
 	return err
 }

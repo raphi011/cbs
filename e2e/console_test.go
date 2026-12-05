@@ -37,7 +37,7 @@ func newConsole(t *testing.T, configure ...func(*coreapp.Config)) *console {
 	// the test's browser knows where.
 	a, err := consoleapp.New(ctx, consoleapp.Config{
 		Addr: "127.0.0.1:0", CoreURL: "http://" + e.core.Addr(), URL: "http://" + devstack.ConsoleAddr,
-		Issuer: devstack.Issuer, ClientID: devstack.ClientID, ClientSecret: devstack.ClientSecret,
+		Issuer: devstack.Issuer, ClientID: devstack.ClientID, ClientSecret: devstack.ClientSecret, Clock: e.clock,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -390,6 +390,22 @@ func TestConsoleLifecycle(t *testing.T) {
 	_, _, page = c.send(at, nil)
 	want("after the unblock", http.StatusOK, page, `id="blocked">no<`)
 
+	// Freeze and unfreeze, each through the checker.
+	status, page = do("freeze", "authority_ref", "order 7")
+	want("freeze", status, page, requested, `id="blocked">no<`)
+	_, _, list = checker.send("/approvals", nil)
+	want("the checker's list", http.StatusOK, list, "freeze the account, authority reference order 7", account)
+	checker.approveNext()
+	_, _, page = c.send(at, nil)
+	want("frozen", http.StatusOK, page, `id="blocked">frozen<`, `id="available">0.00<`)
+	status, page = do("unfreeze")
+	want("unfreeze", status, page, requested, `id="blocked">frozen<`)
+	_, _, list = checker.send("/approvals", nil)
+	want("the checker's list", http.StatusOK, list, "lift the freeze", account)
+	checker.approveNext()
+	_, _, page = c.send(at, nil)
+	want("after the unfreeze", http.StatusOK, page, `id="blocked">no<`, `id="available">10.00<`)
+
 	// Overdraft limit: one request rejected, one approved.
 	status, page = do("limit", "limit", "9")
 	want("limit", status, page, requested)
@@ -662,6 +678,10 @@ func TestConsoleSuspense(t *testing.T) {
 	}
 	if _, page := clear(first.ItemId, "apply", first.ItemId); !strings.Contains(page, "Not asked for: account_not_found") {
 		t.Errorf("an account that does not exist:\n%s", page)
+	}
+	// "apply, frozen" asks Core for the frozen resolution, which only a screening item has.
+	if _, page := clear(first.ItemId, "freeze", account); !strings.Contains(page, "Not asked for: suspense_item_not_screening") {
+		t.Errorf("an item that is no screening case, frozen:\n%s", page)
 	}
 	if at, page := clear(first.ItemId, "apply", " "+account+" "); at != "/approvals" || !strings.Contains(page, "apply suspense item "+first.ItemId+" to this account") {
 		t.Errorf("the request to apply: at %s:\n%s", at, page)

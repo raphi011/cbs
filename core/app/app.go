@@ -26,6 +26,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -75,6 +76,10 @@ type Config struct {
 	RecoveryAttempts int           // failed passes after which an intent is stuck
 	DispatchInterval time.Duration // between looks for days to close and closures to complete
 	JobAttempts      int           // tries of a day close or a closure before it is a failed job
+
+	// How long a command may be replayed, and how much longer its key is
+	// kept (ch. 10). Zero: idempotency.Default.
+	Idempotency idempotency.Window
 }
 
 const (
@@ -149,6 +154,10 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	cfg.RecoveryAttempts = cmp.Or(cfg.RecoveryAttempts, DefaultRecoveryAttempts)
 	cfg.DispatchInterval = cmp.Or(cfg.DispatchInterval, DefaultDispatchInterval)
 	cfg.JobAttempts = cmp.Or(cfg.JobAttempts, DefaultJobAttempts)
+	cfg.Idempotency = cmp.Or(cfg.Idempotency, idempotency.Default)
+	if err := cfg.Idempotency.Valid(); err != nil {
+		return nil, fmt.Errorf("core: %w", err)
+	}
 
 	pool, err := pgxpool.New(ctx, cfg.DSN)
 	if err != nil {
@@ -175,7 +184,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	service := api.New(&tenant.Router{Default: pool}, cfg.Clock, ledgerclient.New(cfg.LedgerHTTP, cfg.LedgerURL), hookHost, queue,
-		api.Limits{RecoveryAge: cfg.RecoveryAge, RecoveryAttempts: cfg.RecoveryAttempts})
+		api.Limits{RecoveryAge: cfg.RecoveryAge, RecoveryAttempts: cfg.RecoveryAttempts, Keys: cfg.Idempotency})
 	mux := http.NewServeMux()
 	mux.Handle(service.Handler(staff.Authenticate, connect.WithInterceptors(telemetry.Interceptor())))
 	protocols := new(http.Protocols)

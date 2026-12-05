@@ -146,7 +146,9 @@ func (s *Service) CloseDay(ctx context.Context, job scheduler.CloseDay) error {
 	}
 	key := "core:close-day:" + job.CalendarID + ":" + job.BusinessDate
 	resp, err := s.ledger.CloseDay(ctx, connect.NewRequest(&ledgerv1.CloseDayRequest{
-		Meta:       &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: schedulerActor},
+		// Issued at each attempt: the key is fixed by calendar and date,
+		// and a close of a date that is not current is rejected (D49).
+		Meta:       &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: schedulerActor, IssuedAt: timestamppb.New(s.clock.Now())},
 		CalendarId: job.CalendarID, BusinessDate: job.BusinessDate, NextBusinessDate: next.Format(time.DateOnly),
 	}))
 	if err != nil {
@@ -224,7 +226,7 @@ func (s *Service) Closure(ctx context.Context, job scheduler.CompleteClosure, ke
 		return nil
 	}
 	_, err = s.CompleteClosure(ctx, connect.NewRequest(&corev1.CompleteClosureRequest{
-		Meta: &corev1.CommandMeta{IdempotencyKey: key}, AccountId: job.AccountID,
+		Meta: &corev1.CommandMeta{IdempotencyKey: key, IssuedAt: timestamppb.New(s.clock.Now())}, AccountId: job.AccountID,
 	}))
 	// The command is recorded as an intent: the recovery completes it, or
 	// hands it to the stuck-intent queue. Not this job's failure.

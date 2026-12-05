@@ -1,7 +1,9 @@
 package edge
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -22,6 +24,7 @@ import (
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/signing"
 	"github.com/raphi011/cbs/platform/tenant"
 	"github.com/raphi011/cbs/platform/testdb"
 )
@@ -55,7 +58,11 @@ func newEnv(t *testing.T) *env {
 	e.app = testdb.Pool(t, gatewaytest.DSN(e.database, "gateway_app"))
 	e.owner = testdb.Pool(t, gatewaytest.DSN(e.database, "gateway_owner"))
 	var err error
-	if e.queue, err = webhooks.Open(e.app); err != nil {
+	wrapper, err := signing.NewWrapper(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.queue, err = webhooks.Open(e.app, wrapper); err != nil {
 		t.Fatal(err)
 	}
 	authenticator, err := NewAuthenticator(ctx, devstack.Issuer, e.app)
@@ -135,7 +142,8 @@ func (e *env) text(tenantID id.ID, sql string, args ...any) (out string) {
 // endpoint and the stream's key.
 func (e *env) parked(tenantID id.ID) (endpoint id.ID, key string) {
 	e.t.Helper()
-	endpoint, err := e.queue.AddEndpoint(ctx, clock.System{}, tenantID, "https://hooks.example.com/"+tenantID.String(), false, false)
+	added, err := e.queue.AddEndpoint(ctx, clock.System{}, tenantID, "https://hooks.example.com/"+tenantID.String(), false, false)
+	endpoint = added.ID
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -456,7 +464,8 @@ func TestRun(t *testing.T) {
 	running, cancel := context.WithCancel(ctx)
 	ended := make(chan error, 1)
 	go func() {
-		ended <- Run(running, e.app, Config{Addr: addr, Issuer: devstack.Issuer, Clock: clock.System{}, AllowPrivate: true})
+		wrapper, _ := signing.NewWrapper(bytes.Repeat([]byte{7}, 32))
+		ended <- Run(running, e.app, Config{Addr: addr, Issuer: devstack.Issuer, Clock: clock.System{}, AllowPrivate: true, Wrapper: wrapper})
 	}()
 	e.url = "http://" + addr
 	e.credential(e.channelSub, e.tenant, Scopes...)
@@ -478,8 +487,14 @@ func TestRun(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	// With the dev flag an endpoint may be http.
-	if got, body := e.call("AddEndpoint", e.channel, `{"url": "http://localhost:9000/hook"}`); got != 200 {
-		t.Errorf("AddEndpoint: HTTP %d (%s)", got, body)
+	// The answer has the endpoint's own key, and the list has it again.
+	got, added := e.call("AddEndpoint", e.channel, `{"url": "http://localhost:9000/hook"}`)
+	var key struct{ KeyID, PublicKey string }
+	if err := json.Unmarshal([]byte(added), &key); got != 200 || err != nil || key.KeyID == "" || len(key.PublicKey) != 44 {
+		t.Errorf("AddEndpoint: HTTP %d (%s), want a key id and a public key of 32 bytes", got, added)
+	}
+	if _, listed := e.call("ListEndpoints", e.channel, `{}`); !strings.Contains(listed, `"publicKey":"`+key.PublicKey+`"`) {
+		t.Errorf("ListEndpoints: %s, want the key %s", listed, key.PublicKey)
 	}
 	if got, _ := e.call("ListEndpoints", "", `{}`); got != 401 {
 		t.Errorf("ListEndpoints without a token: HTTP %d", got)

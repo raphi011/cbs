@@ -54,17 +54,18 @@ func (q *Queries) GetMetadataFields(ctx context.Context, fields []string) ([]Met
 }
 
 const insertAccount = `-- name: InsertAccount :exec
-INSERT INTO accounts (tenant_id, account_id, entity_id, asset_id, checked, status, created_at)
-VALUES ($1, $2, $3, $4, $5, 'open', $6)
+INSERT INTO accounts (tenant_id, account_id, entity_id, asset_id, normal_side, checked, status, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, 'open', $7)
 `
 
 type InsertAccountParams struct {
-	TenantID  id.ID
-	AccountID id.ID
-	EntityID  id.ID
-	AssetID   id.ID
-	Checked   bool
-	CreatedAt pgtype.Timestamptz
+	TenantID   id.ID
+	AccountID  id.ID
+	EntityID   id.ID
+	AssetID    id.ID
+	NormalSide string
+	Checked    bool
+	CreatedAt  pgtype.Timestamptz
 }
 
 func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) error {
@@ -73,6 +74,7 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) er
 		arg.AccountID,
 		arg.EntityID,
 		arg.AssetID,
+		arg.NormalSide,
 		arg.Checked,
 		arg.CreatedAt,
 	)

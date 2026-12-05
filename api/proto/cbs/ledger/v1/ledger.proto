@@ -54,6 +54,12 @@ message CommandMeta {
   string actor = 2;
   string correlation_id = 3; // optional
   string causation_id = 4; // optional
+  // When the caller issued the command; a retry carries the time of the
+  // first send. A command issued longer ago than the idempotency window, or
+  // further ahead than a minute, is refused with out_of_range before
+  // anything else: its key may have been dropped, so it could not be told
+  // from a new command. Keys are kept for the window plus a margin.
+  google.protobuf.Timestamp issued_at = 5;
 }
 
 enum AssetClass {
@@ -104,6 +110,11 @@ enum HoldKind {
   HOLD_KIND_EARMARK = 2; // these three count in reserved
   HOLD_KIND_SEIZURE = 3;
   HOLD_KIND_COLLATERAL = 4;
+  // Funds detected and not booked yet. It reserves nothing and is not
+  // checked against available: it counts in pending_credit. Its capture
+  // credits the account. block_credits rejects it, its raise and its
+  // capture, as block_debits does for the other kinds.
+  HOLD_KIND_INCOMING = 5;
 }
 
 // What a reversal or a posting does when it would overdraw a checked account.
@@ -173,8 +184,14 @@ message OpenAccountRequest {
   CommandMeta meta = 1;
   string entity_id = 2;
   string asset_id = 3;
-  // A checked account rejects a debit that would make available negative.
+  // A checked account rejects a debit that would make available negative
+  // and, if its normal side is debit, a credit that would make booked
+  // positive (credit_exceeds_balance).
   bool checked = 4;
+  // The side the balance is expected on: credit for what the bank owes (a
+  // deposit, income, suspense), debit for what it is owed or holds (a loan,
+  // a receivable, a nostro mirror). Never changes.
+  Direction normal_side = 5;
 }
 
 message OpenAccountResponse {
@@ -199,14 +216,31 @@ message SetAccountConstraintsRequest {
   // credit to the account raises it by the credit in the same transaction.
   // The flag ends with the hold.
   string sweep_hold_id = 7;
+  // Instead of sweep_hold_id: opens the sweep hold in the same transaction,
+  // so that no credit lands between the block and the flag. The hold has no
+  // expiry and takes the account's own money that is free: booked less the
+  // open holds, never the credit limit, 0 if that is negative. It is the
+  // constraint's own hold: block_debits does not stop it.
+  NewSweepHold open_sweep_hold = 8;
+  // Releases the hold the sweep flag points at, if there is one, before the
+  // new constraints apply. Not together with open_sweep_hold.
+  bool release_sweep_hold = 9;
+}
+
+message NewSweepHold {
+  HoldKind kind = 1; // earmark, seizure or collateral
+  string reason = 2; // optional
+  string external_ref = 3; // optional
 }
 
 message SetAccountConstraintsResponse {
   string rejection_reason = 1;
   Balance balance = 2;
+  Hold sweep_hold = 3; // the hold open_sweep_hold opened
 }
 
-// Needs zero in booked, pending_debit and reserved and no open hold. A closed
+// Needs zero in booked, pending_debit, reserved and pending_credit and no
+// open hold. A closed
 // account is read-only and never reopens.
 message CloseAccountRequest {
   CommandMeta meta = 1;
@@ -361,6 +395,7 @@ message Balance {
   string credit_limit = 5;
   string available = 6;
   int64 last_seq = 7;
+  string pending_credit = 8; // open incoming holds; not part of available
 }
 
 message Posting {

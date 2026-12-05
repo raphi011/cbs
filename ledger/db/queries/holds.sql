@@ -28,8 +28,10 @@ DELETE FROM open_holds WHERE hold_id = $1;
 -- name: InsertHoldEvent :exec
 INSERT INTO hold_events (tenant_id, hold_id, event_seq, event, account_id, entity_id, asset_id, hold_kind,
     amount_after, expires_at, rank, reason, external_ref, transaction_id, actor, correlation_id, causation_id,
-    traceparent, occurred_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19);
+    traceparent, occurred_at, account_seq, booked_after, pending_debit_after, reserved_after, pending_credit_after,
+    credit_limit_after)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+    $24, $25);
 
 -- Where the expiry worker has work. Read without a lock: it only says which
 -- balances to lock.

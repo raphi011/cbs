@@ -23,9 +23,10 @@ import "google/protobuf/timestamp.proto";
 // the state of an account is a normal response with rejection_reason set; it
 // is stored and replayed like any other. A malformed request is an error.
 //
-// Some commands need a checker: OpenAccount, UnblockAccount,
-// SetOverdraftLimit, PostManualAdjustment, SetPartyRole, CloseAccount,
-// MoveIdentifier, CreateEntity and ClearSuspenseItem.
+// Some commands need a checker: OpenAccount, UnblockAccount, FreezeAccount,
+// UnfreezeAccount, SetOverdraftLimit, PostManualAdjustment, SetPartyRole,
+// CloseAccount, MoveIdentifier, CreateEntity, ClearSuspenseItem and
+// SetHookPolicy.
 // Such a command checks the state, records an approval and answers with its
 // id; nothing else changes. Approve, by someone other than its maker,
 // executes it; Reject ends it.
@@ -40,6 +41,8 @@ service CoreService {
   rpc SetPartyStatus(SetPartyStatusRequest) returns (SetPartyStatusResponse);
   rpc BlockAccount(BlockAccountRequest) returns (BlockAccountResponse);
   rpc UnblockAccount(UnblockAccountRequest) returns (UnblockAccountResponse);
+  rpc FreezeAccount(FreezeAccountRequest) returns (FreezeAccountResponse);
+  rpc UnfreezeAccount(UnfreezeAccountRequest) returns (UnfreezeAccountResponse);
   rpc SetOverdraftLimit(SetOverdraftLimitRequest) returns (SetOverdraftLimitResponse);
   rpc PostManualAdjustment(PostManualAdjustmentRequest) returns (PostManualAdjustmentResponse);
   rpc SetPartyRole(SetPartyRoleRequest) returns (SetPartyRoleResponse);
@@ -120,6 +123,10 @@ message CommandMeta {
 
   string idempotency_key = 1; // 1 to 255 bytes
   string correlation_id = 3; // optional
+  // When the caller issued the command. A retry sends the same time as the
+  // first attempt. Required; a command issued longer ago than the
+  // idempotency window, or in the future, is refused with out_of_range.
+  google.protobuf.Timestamp issued_at = 4;
 }
 
 enum Direction {
@@ -197,7 +204,37 @@ message UnblockAccountRequest {
 }
 
 message UnblockAccountResponse {
-  string rejection_reason = 1; // account_not_found, account_closed
+  // account_not_found, account_closed; account_frozen: the debit block of a
+  // freeze is lifted by UnfreezeAccount
+  string rejection_reason = 1;
+  string approval_id = 2;
+}
+
+// Needs a checker. A full freeze: debits are blocked, the account's own
+// money that is free goes into a hold without expiry, and every later credit
+// goes into that hold in the transaction that books it. Credits still book,
+// so the frozen money is on the account. Blocking credits too is
+// BlockAccount's.
+message FreezeAccountRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  string authority_ref = 3; // optional: the order or the case behind it; kept on the hold
+}
+
+message FreezeAccountResponse {
+  string rejection_reason = 1; // account_not_found, account_closed, account_frozen
+  string approval_id = 2;
+}
+
+// Needs a checker. Releases the freeze hold and lifts the debit block, also
+// one that was set before the freeze.
+message UnfreezeAccountRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+}
+
+message UnfreezeAccountResponse {
+  string rejection_reason = 1; // account_not_found, account_closed, account_not_frozen
   string approval_id = 2;
 }
 
@@ -341,6 +378,8 @@ message PendingCommand {
     CreateEntityRequest create_entity = 8;
     ClearSuspenseItemRequest clear_suspense_item = 9;
     SetHookPolicyRequest set_hook_policy = 11;
+    FreezeAccountRequest freeze_account = 12;
+    UnfreezeAccountRequest unfreeze_account = 13;
   }
   // The IBAN the request of an opening reserved.
   string reserved_iban = 10;
@@ -390,12 +429,15 @@ message PostTransactionResponse {
   // account_not_found, account_not_active, type_code_unknown,
   // type_code_reserved, type_code_not_for_account (its rule has no posting
   // on a customer's account), screening_vetoed or screening_unavailable
-  // (the type's pre-commit hook, SetHookPolicy), or a reason of the Ledger
-  // such as insufficient_funds.
+  // (the type's pre-commit hook, SetHookPolicy), screening_diverted (vetoed
+  // under a policy that diverts: nothing is on the account, the money is
+  // in suspense_item_id), divert_type_code_unknown, or a reason of the
+  // Ledger such as insufficient_funds.
   string rejection_reason = 1;
-  string transaction_id = 2;
+  string transaction_id = 2; // with screening_diverted: of the diversion
   google.protobuf.Timestamp booked_at = 3;
   Balance balance = 4; // of the account after the transaction
+  string suspense_item_id = 5; // with screening_diverted
 }
 
 message Balance {
@@ -405,6 +447,7 @@ message Balance {
   string credit_limit = 4;
   string available = 5;
   int64 last_seq = 6; // of the account's newest entry
+  string pending_credit = 7; // detected and not booked yet; not part of available
 }
 
 message Account {
@@ -419,6 +462,7 @@ message Account {
   repeated AccountParty parties = 9; // by party id
   repeated FeeCharge fees = 10; // oldest month first
   repeated Identifier identifiers = 11; // by type and value, the retired ones too
+  bool frozen = 12; // FreezeAccount was approved and UnfreezeAccount was not
 }
 
 // What the outside world names an account by. Type and value are unique in
@@ -869,6 +913,9 @@ enum SuspenseReason {
   SUSPENSE_REASON_UNSPECIFIED = 0;
   SUSPENSE_REASON_UNKNOWN_ACCOUNT = 1;
   SUSPENSE_REASON_CLOSED_ACCOUNT = 2;
+  // A pre-commit hook vetoed the credit. Core opens these itself;
+  // OpenSuspenseItem does not take the reason.
+  SUSPENSE_REASON_SCREENING = 3;
 }
 
 // Books funds that cannot be applied to the suspense account of the reason
@@ -896,19 +943,23 @@ message OpenSuspenseItemResponse {
 // Needs a checker. Approved, the item's amount leaves suspense: to an active
 // account of the item's asset and entity (type code SUSPENSE_APPLY_ and the
 // reason), or back to where it came from (the type code that opened the
-// item and _RETURN), which is the rail's cue to return the payment.
+// item and _RETURN), which is the rail's cue to return the payment. A
+// screening item has a third end, frozen: applied to an account that is
+// frozen, so the amount goes into its freeze hold in the same transaction.
 message ClearSuspenseItemRequest {
   CommandMeta meta = 1;
   string item_id = 2;
   oneof resolution {
     string apply_to_account_id = 3;
     bool return_to_sender = 4; // must be true
+    string freeze_on_account_id = 5;
   }
 }
 
 message ClearSuspenseItemResponse {
   // suspense_item_not_found, suspense_item_not_open, account_not_found,
-  // account_not_active, asset_mismatch, entity_mismatch
+  // account_not_active, asset_mismatch, entity_mismatch,
+  // suspense_item_not_screening, account_not_frozen
   string rejection_reason = 1;
   string approval_id = 2;
 }
@@ -924,7 +975,7 @@ message SuspenseItem {
   PaymentDetails details = 8;
   string opened_transaction_id = 9;
   google.protobuf.Timestamp opened_at = 10;
-  string resolution = 11; // applied or returned; set from clearing on
+  string resolution = 11; // applied, returned or frozen; set from clearing on
   string applied_account_id = 12;
   string cleared_transaction_id = 13;
   string cleared_by = 14; // the checker
@@ -958,6 +1009,22 @@ message SetHookPolicyRequest {
   string type_code = 2;
   HookMode mode = 3;
   int32 timeout_ms = 4; // how long Core waits for the hook: 1 to 10000; 0 with HOOK_MODE_OFF
+  // What a veto does. Unspecified is reject.
+  VetoAction veto_action = 5;
+  // With VETO_ACTION_DIVERT: the type code whose rule books the money from
+  // where the vetoed transaction took it to the screening suspense account.
+  string divert_type_code = 6;
+}
+
+// What a veto of the hook does to a command (ch. 4).
+enum VetoAction {
+  VETO_ACTION_UNSPECIFIED = 0;
+  // The command is rejected with screening_vetoed.
+  VETO_ACTION_REJECT = 1;
+  // For a credit that is already at the bank: the money is booked to the
+  // screening suspense account and a suspense item with the reason
+  // screening is opened, which staff apply or return. PostTransaction only.
+  VETO_ACTION_DIVERT = 2;
 }
 
 message SetHookPolicyResponse {
@@ -973,6 +1040,8 @@ message HookPolicy {
   int32 timeout_ms = 4;
   string approval_id = 5; // the approval the change needed
   google.protobuf.Timestamp set_at = 6;
+  VetoAction veto_action = 7;
+  string divert_type_code = 8;
 }
 
 message ListHookPoliciesRequest {}

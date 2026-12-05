@@ -13,9 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
+	"github.com/raphi011/cbs/ledger/db"
 	"github.com/raphi011/cbs/ledger/internal/api"
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/ledger/ledgertest"
@@ -62,9 +64,9 @@ func TestPostTransaction(t *testing.T) {
 
 	balances := call(t, f.c.GetBalances, &ledgerv1.GetBalancesRequest{AccountIds: []string{a, b, world}}).Balances
 	want := map[string]*ledgerv1.Balance{
-		world: {AccountId: world, Booked: "-1000", PendingDebit: "0", Reserved: "0", CreditLimit: "0", Available: "-1000", LastSeq: 1},
-		a:     {AccountId: a, Booked: "700", PendingDebit: "0", Reserved: "0", CreditLimit: "0", Available: "700", LastSeq: 2},
-		b:     {AccountId: b, Booked: "300", PendingDebit: "0", Reserved: "0", CreditLimit: "0", Available: "300", LastSeq: 1},
+		world: {AccountId: world, Booked: "-1000", PendingDebit: "0", Reserved: "0", CreditLimit: "0", Available: "-1000", LastSeq: 1, PendingCredit: "0"},
+		a:     {AccountId: a, Booked: "700", PendingDebit: "0", Reserved: "0", CreditLimit: "0", Available: "700", LastSeq: 2, PendingCredit: "0"},
+		b:     {AccountId: b, Booked: "300", PendingDebit: "0", Reserved: "0", CreditLimit: "0", Available: "300", LastSeq: 1, PendingCredit: "0"},
 	}
 	if len(balances) != 3 {
 		t.Fatalf("got %d balances", len(balances))
@@ -549,7 +551,7 @@ func TestRegistry(t *testing.T) {
 	}
 
 	open := func(entity, asset string) connect.Code {
-		return codeOf(f.c.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: f.meta(), EntityId: entity, AssetId: asset})
+		return codeOf(f.c.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: f.meta(), EntityId: entity, AssetId: asset, NormalSide: ledgerv1.Direction_DIRECTION_CREDIT})
 	}
 	status := func(asset string, s ledgerv1.AssetStatus) connect.Code {
 		return codeOf(f.c.SetAssetStatus, &ledgerv1.SetAssetStatusRequest{Meta: f.meta(), AssetId: asset, Status: s})
@@ -590,7 +592,7 @@ func TestUnknownErrorHasNoText(t *testing.T) {
 	}
 	pool.Close() // every transaction now fails with "closed pool"
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(&tenant.Router{Default: pool}, db.Clock, tenant.HeaderResolver{}))
+	mux.Handle(api.NewHandler(&tenant.Router{Default: pool}, db.Clock, testWindow, tenant.HeaderResolver{}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	e := &env{db: db, url: srv.URL}
@@ -631,5 +633,117 @@ func TestForcedOverdraw(t *testing.T) {
 	blocked.Overdraw = ledgerv1.Overdraw_OVERDRAW_FORCE
 	if resp := call(t, f.c.PostTransaction, blocked); resp.RejectionReason != "debits_blocked" {
 		t.Errorf("forced on a blocked account: %v", resp)
+	}
+}
+
+// A checked debit-normal account, as a loan's: its limit bounds the debits,
+// and no credit takes booked above zero (ch. 2, one sign, two checks).
+func TestDebitNormal(t *testing.T) {
+	f := newEnv(t).seed(t)
+	world, loan := f.account(false), f.debitNormal()
+	f.limit(loan, "100")
+	reason := func(req *ledgerv1.PostTransactionRequest) string {
+		t.Helper()
+		return call(t, f.c.PostTransaction, req).RejectionReason
+	}
+	if r := reason(f.request(f.debit(loan, "100"), f.credit(world, "100"))); r != "" {
+		t.Fatalf("a debit up to the limit: %s", r)
+	}
+	if r := reason(f.request(f.debit(loan, "1"), f.credit(world, "1"))); r != "insufficient_funds" {
+		t.Errorf("a debit beyond the limit: %q", r)
+	}
+	if r := reason(f.request(f.credit(loan, "60"), f.debit(world, "60"))); r != "" {
+		t.Fatalf("a repayment: %s", r)
+	}
+	over := f.request(f.credit(loan, "41"), f.debit(world, "41"))
+	if r := reason(over); r != "credit_exceeds_balance" {
+		t.Errorf("a credit that takes booked above zero: %q", r)
+	}
+	// It is no funds check, so the option does not lift it.
+	forced := f.request(f.credit(loan, "41"), f.debit(world, "41"))
+	forced.Overdraw = ledgerv1.Overdraw_OVERDRAW_FORCE
+	if r := reason(forced); r != "credit_exceeds_balance" {
+		t.Errorf("forced: %q", r)
+	}
+	if r := reason(f.request(f.credit(loan, "40"), f.debit(world, "40"))); r != "" {
+		t.Fatalf("the last repayment: %s", r)
+	}
+	f.wantPostings(loan, "1 D 100 -100", "2 C 60 -40", "3 C 40 0")
+	f.wantBalance(loan, "0", "0", "0", "100")
+	f.wantPostings(world, "1 C 100 100", "2 D 60 40", "3 D 40 0")
+}
+
+// The idempotency window (ch. 10): a command is refused on its issue time
+// before anything else, a replay inside the window answers from the store,
+// and a key that was dropped is never executed again.
+func TestIdempotencyWindow(t *testing.T) {
+	f := newEnv(t).seed(t)
+	world, a := f.account(false), f.account(false)
+	now := f.db.Clock.Now
+	issuedAt := func(req *ledgerv1.PostTransactionRequest, at time.Time) *ledgerv1.PostTransactionRequest {
+		req.Meta.IssuedAt = timestamppb.New(at)
+		return req
+	}
+	for what, at := range map[string]time.Time{
+		"longer ago than the window":  now().Add(-testWindow.Window - time.Second),
+		"further ahead than the skew": now().Add(testWindow.Skew + time.Second),
+	} {
+		if code := codeOf(f.c.PostTransaction, issuedAt(f.request(f.debit(world, "1"), f.credit(a, "1")), at)); code != connect.CodeOutOfRange {
+			t.Errorf("issued %s: %v, want out_of_range", what, code)
+		}
+	}
+	unset := f.request(f.debit(world, "1"), f.credit(a, "1"))
+	unset.Meta.IssuedAt = nil
+	if code := codeOf(f.c.PostTransaction, unset); code != connect.CodeInvalidArgument {
+		t.Errorf("without an issue time: %v", code)
+	}
+	if resp := call(t, f.c.PostTransaction, issuedAt(f.request(f.debit(world, "1"), f.credit(a, "1")), now().Add(-testWindow.Window))); resp.RejectionReason != "" {
+		t.Errorf("issued exactly the window ago: %v", resp)
+	}
+
+	req := f.request(f.debit(world, "10"), f.credit(a, "10"))
+	first := call(t, f.c.PostTransaction, req)
+	// Inside the window: the stored response, and nothing booked.
+	f.db.Clock.Advance(testWindow.Window - time.Minute)
+	if again := call(t, f.c.PostTransaction, req); !proto.Equal(again, first) {
+		t.Errorf("replay inside the window: %v, want %v", again, first)
+	}
+	// Past the window, with the key still kept: the replay is refused on its
+	// issue time. A sender that stamps the retry anew gets the stored
+	// response, because the key is kept for the margin.
+	f.db.Clock.Advance(2 * time.Minute)
+	if code := codeOf(f.c.PostTransaction, req); code != connect.CodeOutOfRange {
+		t.Errorf("replay past the window: %v, want out_of_range", code)
+	}
+	restamped := proto.Clone(req).(*ledgerv1.PostTransactionRequest)
+	restamped.Meta.IssuedAt = timestamppb.New(now())
+	if again := call(t, f.c.PostTransaction, restamped); !proto.Equal(again, first) {
+		t.Errorf("the key inside the margin under a new issue time: %v, want %v", again, first)
+	}
+	f.wantPostings(a, "1 C 1 1", "2 C 10 11")
+
+	// Past window and margin, the key's day dropped as ledger maintain does.
+	f.db.Clock.Advance(testWindow.Margin + 24*time.Hour)
+	dropped, err := db.DropKeyPartitions(ctx, f.db.Owner, now().Add(-testWindow.Window-testWindow.Margin))
+	if err != nil || len(dropped) == 0 {
+		t.Fatalf("drop: %v, %v", dropped, err)
+	}
+	if code := codeOf(f.c.PostTransaction, req); code != connect.CodeOutOfRange {
+		t.Errorf("replay after its key was dropped: %v, want out_of_range", code)
+	}
+	f.wantPostings(a, "1 C 1 1", "2 C 10 11")
+	// The log still answers for the key.
+	if got := call(t, f.c.GetCommand, &ledgerv1.GetCommandRequest{IdempotencyKey: req.Meta.IdempotencyKey}); got.TransactionId != first.TransactionId {
+		t.Errorf("GetCommand after the drop: %v", got)
+	}
+	// The key is free again: a command issued now under it is a new one.
+	reused := f.request(f.debit(world, "5"), f.credit(a, "5"))
+	reused.Meta.IdempotencyKey = req.Meta.IdempotencyKey
+	if resp := call(t, f.c.PostTransaction, reused); resp.RejectionReason != "" || resp.TransactionId == first.TransactionId {
+		t.Errorf("the key reused after the window: %v", resp)
+	}
+	f.wantPostings(a, "1 C 1 1", "2 C 10 11", "3 C 5 16")
+	if got := call(t, f.c.GetCommand, &ledgerv1.GetCommandRequest{IdempotencyKey: req.Meta.IdempotencyKey}); got.TransactionId == first.TransactionId {
+		t.Errorf("GetCommand answers with the older of two commands under the key")
 	}
 }

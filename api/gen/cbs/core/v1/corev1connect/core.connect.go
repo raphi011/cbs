@@ -47,6 +47,12 @@ const (
 	// CoreServiceUnblockAccountProcedure is the fully-qualified name of the CoreService's
 	// UnblockAccount RPC.
 	CoreServiceUnblockAccountProcedure = "/cbs.core.v1.CoreService/UnblockAccount"
+	// CoreServiceFreezeAccountProcedure is the fully-qualified name of the CoreService's FreezeAccount
+	// RPC.
+	CoreServiceFreezeAccountProcedure = "/cbs.core.v1.CoreService/FreezeAccount"
+	// CoreServiceUnfreezeAccountProcedure is the fully-qualified name of the CoreService's
+	// UnfreezeAccount RPC.
+	CoreServiceUnfreezeAccountProcedure = "/cbs.core.v1.CoreService/UnfreezeAccount"
 	// CoreServiceSetOverdraftLimitProcedure is the fully-qualified name of the CoreService's
 	// SetOverdraftLimit RPC.
 	CoreServiceSetOverdraftLimitProcedure = "/cbs.core.v1.CoreService/SetOverdraftLimit"
@@ -164,6 +170,8 @@ type CoreServiceClient interface {
 	SetPartyStatus(context.Context, *connect.Request[v1.SetPartyStatusRequest]) (*connect.Response[v1.SetPartyStatusResponse], error)
 	BlockAccount(context.Context, *connect.Request[v1.BlockAccountRequest]) (*connect.Response[v1.BlockAccountResponse], error)
 	UnblockAccount(context.Context, *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error)
+	FreezeAccount(context.Context, *connect.Request[v1.FreezeAccountRequest]) (*connect.Response[v1.FreezeAccountResponse], error)
+	UnfreezeAccount(context.Context, *connect.Request[v1.UnfreezeAccountRequest]) (*connect.Response[v1.UnfreezeAccountResponse], error)
 	SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error)
 	PostManualAdjustment(context.Context, *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error)
 	SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error)
@@ -245,6 +253,18 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+CoreServiceUnblockAccountProcedure,
 			connect.WithSchema(coreServiceMethods.ByName("UnblockAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		freezeAccount: connect.NewClient[v1.FreezeAccountRequest, v1.FreezeAccountResponse](
+			httpClient,
+			baseURL+CoreServiceFreezeAccountProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("FreezeAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		unfreezeAccount: connect.NewClient[v1.UnfreezeAccountRequest, v1.UnfreezeAccountResponse](
+			httpClient,
+			baseURL+CoreServiceUnfreezeAccountProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("UnfreezeAccount")),
 			connect.WithClientOptions(opts...),
 		),
 		setOverdraftLimit: connect.NewClient[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse](
@@ -512,6 +532,8 @@ type coreServiceClient struct {
 	setPartyStatus          *connect.Client[v1.SetPartyStatusRequest, v1.SetPartyStatusResponse]
 	blockAccount            *connect.Client[v1.BlockAccountRequest, v1.BlockAccountResponse]
 	unblockAccount          *connect.Client[v1.UnblockAccountRequest, v1.UnblockAccountResponse]
+	freezeAccount           *connect.Client[v1.FreezeAccountRequest, v1.FreezeAccountResponse]
+	unfreezeAccount         *connect.Client[v1.UnfreezeAccountRequest, v1.UnfreezeAccountResponse]
 	setOverdraftLimit       *connect.Client[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse]
 	postManualAdjustment    *connect.Client[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse]
 	setPartyRole            *connect.Client[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse]
@@ -577,6 +599,16 @@ func (c *coreServiceClient) BlockAccount(ctx context.Context, req *connect.Reque
 // UnblockAccount calls cbs.core.v1.CoreService.UnblockAccount.
 func (c *coreServiceClient) UnblockAccount(ctx context.Context, req *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error) {
 	return c.unblockAccount.CallUnary(ctx, req)
+}
+
+// FreezeAccount calls cbs.core.v1.CoreService.FreezeAccount.
+func (c *coreServiceClient) FreezeAccount(ctx context.Context, req *connect.Request[v1.FreezeAccountRequest]) (*connect.Response[v1.FreezeAccountResponse], error) {
+	return c.freezeAccount.CallUnary(ctx, req)
+}
+
+// UnfreezeAccount calls cbs.core.v1.CoreService.UnfreezeAccount.
+func (c *coreServiceClient) UnfreezeAccount(ctx context.Context, req *connect.Request[v1.UnfreezeAccountRequest]) (*connect.Response[v1.UnfreezeAccountResponse], error) {
+	return c.unfreezeAccount.CallUnary(ctx, req)
 }
 
 // SetOverdraftLimit calls cbs.core.v1.CoreService.SetOverdraftLimit.
@@ -786,6 +818,8 @@ type CoreServiceHandler interface {
 	SetPartyStatus(context.Context, *connect.Request[v1.SetPartyStatusRequest]) (*connect.Response[v1.SetPartyStatusResponse], error)
 	BlockAccount(context.Context, *connect.Request[v1.BlockAccountRequest]) (*connect.Response[v1.BlockAccountResponse], error)
 	UnblockAccount(context.Context, *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error)
+	FreezeAccount(context.Context, *connect.Request[v1.FreezeAccountRequest]) (*connect.Response[v1.FreezeAccountResponse], error)
+	UnfreezeAccount(context.Context, *connect.Request[v1.UnfreezeAccountRequest]) (*connect.Response[v1.UnfreezeAccountResponse], error)
 	SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error)
 	PostManualAdjustment(context.Context, *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error)
 	SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error)
@@ -863,6 +897,18 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		CoreServiceUnblockAccountProcedure,
 		svc.UnblockAccount,
 		connect.WithSchema(coreServiceMethods.ByName("UnblockAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceFreezeAccountHandler := connect.NewUnaryHandler(
+		CoreServiceFreezeAccountProcedure,
+		svc.FreezeAccount,
+		connect.WithSchema(coreServiceMethods.ByName("FreezeAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceUnfreezeAccountHandler := connect.NewUnaryHandler(
+		CoreServiceUnfreezeAccountProcedure,
+		svc.UnfreezeAccount,
+		connect.WithSchema(coreServiceMethods.ByName("UnfreezeAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
 	coreServiceSetOverdraftLimitHandler := connect.NewUnaryHandler(
@@ -1132,6 +1178,10 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceBlockAccountHandler.ServeHTTP(w, r)
 		case CoreServiceUnblockAccountProcedure:
 			coreServiceUnblockAccountHandler.ServeHTTP(w, r)
+		case CoreServiceFreezeAccountProcedure:
+			coreServiceFreezeAccountHandler.ServeHTTP(w, r)
+		case CoreServiceUnfreezeAccountProcedure:
+			coreServiceUnfreezeAccountHandler.ServeHTTP(w, r)
 		case CoreServiceSetOverdraftLimitProcedure:
 			coreServiceSetOverdraftLimitHandler.ServeHTTP(w, r)
 		case CoreServicePostManualAdjustmentProcedure:
@@ -1239,6 +1289,14 @@ func (UnimplementedCoreServiceHandler) BlockAccount(context.Context, *connect.Re
 
 func (UnimplementedCoreServiceHandler) UnblockAccount(context.Context, *connect.Request[v1.UnblockAccountRequest]) (*connect.Response[v1.UnblockAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.UnblockAccount is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) FreezeAccount(context.Context, *connect.Request[v1.FreezeAccountRequest]) (*connect.Response[v1.FreezeAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.FreezeAccount is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) UnfreezeAccount(context.Context, *connect.Request[v1.UnfreezeAccountRequest]) (*connect.Response[v1.UnfreezeAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.UnfreezeAccount is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error) {

@@ -35,6 +35,7 @@ import (
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/tenant"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // A round is a deposit and then a withdrawal of the same amount: each posts
@@ -142,7 +143,7 @@ func (c *check) round(ctx context.Context) error {
 	for _, typeCode := range typeCodes {
 		// A key of its own: a round never repeats a command of an earlier one.
 		resp, err := c.cfg.Core.PostTransaction(ctx, connect.NewRequest(&corev1.PostTransactionRequest{
-			Meta:     &corev1.CommandMeta{IdempotencyKey: "synthetic-" + id.New(c.cfg.Clock).String()},
+			Meta:     &corev1.CommandMeta{IdempotencyKey: "synthetic-" + id.New(c.cfg.Clock).String(), IssuedAt: timestamppb.New(c.cfg.Clock.Now())},
 			TypeCode: typeCode, AccountId: c.cfg.AccountID, Amount: c.cfg.Amount,
 		}))
 		if err != nil {

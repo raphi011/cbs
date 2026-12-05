@@ -21,6 +21,7 @@ import (
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/tenant"
 	"github.com/raphi011/cbs/platform/testdb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var devIBAN = regexp.MustCompile(`^AT[0-9]{2}99999[0-9]{11}$`)
@@ -252,7 +253,7 @@ func TestNumberRange(t *testing.T) {
 	for i := range n {
 		wg.Go(func() {
 			resp, err := e.c.OpenAccount(ctx, connect.NewRequest(&corev1.OpenAccountRequest{
-				Meta: &corev1.CommandMeta{IdempotencyKey: fmt.Sprint("race-", i)}, ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party,
+				Meta: &corev1.CommandMeta{IdempotencyKey: fmt.Sprint("race-", i), IssuedAt: timestamppb.New(e.clock.Now())}, ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party,
 			}))
 			if err == nil {
 				ibans[i] = resp.Msg.Iban

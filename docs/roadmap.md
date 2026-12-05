@@ -6,7 +6,7 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 
 ## Now
 
-- Next chunk: M2, then M3. Then the rest of step 4, cut provisionally below.
+- Next chunk: M2, then M3. Then the rest of step 4, cut provisionally below. The book alignment (B1 to B9) is done.
 - The customer transaction feed (book ch. 8, D17) is planned between steps 4 and 5; its chunks are not cut finely yet.
 - Before M2: the legal questions L1, L2, L5 and L7 (`decisions.md`), answered or an assumption recorded as the user's.
 - The amount review is decided (C50, C57, C159 to C164) and S5 is done; what it leaves for later steps is written into steps 4.2 and 5 to 8. Not confirmed by the user: refusing excess decimal places in the console (C57), and the accrual rules listed as open under step 5.
@@ -18,6 +18,7 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 | 1 | Ledger | done |
 | 2 | Core with a current account | done |
 | 3 | Events, identifiers, the Gateway | done |
+| | Book alignment (B1 to B9) | done |
 | 4 | Warehouse feed, daily control snapshot, entities per staff and event | next |
 | 5 | Savings with interest, clock, simulator | |
 | 6 | Feature blocks, product definitions | |
@@ -64,6 +65,24 @@ The scenarios of step 3 clicked in a browser instead of run in a terminal. The c
 - [x] S4 Amounts as decimals in the console: Core keeps each asset's scale and serves `ListAssets`; the console shows `331.23 EUR` and reads decimals. An asset has no `rounding` and no `min_unit` any more (C50, C57, C159, C160; G180 to G182).
 - [x] S5 Amounts, the rest that needs no later step: `asset_id` on the events' `Balance` (C161); the sandbox page shows and takes decimals like the console (C164); a golden file for `Format` and `ParseDecimal` over scales 0, 2, 3, 8 and 18, and property tests (`TestProp`): `ParseDecimal(Format(a, s), s)` is `a` for every amount and scale, a decimal with more places than the scale is always refused, `Parse(String(a))` is `a`. Done when: a consumer of `balance.changed` alone can show the balance, and G181's first and last sentence and G184 are gone.
 - [x] S3 `ListHookPolicies`, `ListHookDecisions`; the console's hooks page: the policies, a policy asked for and approved, the newest decisions.
+
+## Book alignment, between the sandbox and step 4
+
+Steps 1 to 3 brought into line with the book as it is after its review. Schema and contract before their callers; the Ledger first, because B3's columns need B2's balance. G187 is not here: the day snapshot is 4.1, its value-date versions and `balance.value_dated_changed` are step 5.
+
+- [x] B1 Normal side (ch. 2). `accounts.normal_side`, set by `OpenAccount`, never changed. A checked debit-normal account rejects a credit that raises booked and leaves it above zero (`credit_exceeds_balance`); its limit bounds debits through `available` as before. Core names the side of the customer account and of every internal account code. The model and the property test learn it. Closes G185.
+- [x] B2 Hold kind `incoming` (ch. 2, ch. 3). `balances.pending_credit`; an incoming hold reserves nothing, is not checked against available, never expires, and its capture credits the account (with the sweep, and refused under `block_credits`). `pending_credit` on the Ledger's and Core's balance and on the events' `Balance`; `CloseAccount` needs it zero. Closes G186.
+- [x] B3 The publication as declared columns (ch. 5). Every `postings` and `hold_events` row carries the account's stored balances as that row left them; `balances` leaves `ledger_events`, which lists columns per table and publishes inserts only. The relay derives `balance.changed` from those rows. Closes G188 and the last clause of G119.
+- [x] B4 Idempotency window, Ledger (ch. 10). `CommandMeta.issued_at` on every command. Refused before anything else: issued longer ago than the window, or further ahead than the allowed skew. `idempotency_keys`, partitioned by day of receipt, holds the key and the `commands` row it answers with; `maintain` drops partitions older than window plus margin. `commands` stays the command log, keyed by its own id, so a key may return after the window. `GetCommand` reads the log.
+- [x] B5 Idempotency window, Core and every caller (ch. 10). The same for Core's `CommandMeta` and `command_log`. A Ledger request carries the issue time of its intent; the fixed-key calls (day close, bootstrap) the time of the call. Console, Gateway, devstack, demos and tests send it. Closes G184.
+- [x] B6 The Gateway's outbox (ch. 4, ch. 5). `outbox` in `cbs_gateway`, partitioned by day, publication `gateway_events`, role `gateway_relay`, a third source in the relay. The simulated rail writes `payment.received` and `payment.returned` in the transaction that changes the payment; personal fields on the restricted topic only. Left open: the edge command for a third-party plugin's facts, which needs the edge's idempotency (G139). Closes G163's first clause; G189 shrinks to the edge command.
+- [x] B7 A signing key per endpoint (ch. 6). `AddEndpoint` makes an Ed25519 key, stores it wrapped and returns the public key; a delivery is signed with its endpoint's key. The wrapping key is a file that stands in for the key management service. Closes G190; G131 shrinks to rotation and the KMS.
+- [x] B8 Veto action, divert (ch. 1, ch. 4). `hook_policies.veto_action`: `reject`, or `divert` with the type code that books to screening suspense (C172). A vetoed command under `divert` books the money to the screening suspense account of its asset and entity and opens a suspense item with reason `screening`; the response names the item and the rail shows the payment as in suspense. `ClearSuspenseItem` applies or returns it as today.
+- [x] B9 Full freeze (ch. 2). `FreezeAccount` and `UnfreezeAccount` in Core, each with a checker: one Ledger call blocks debits, opens an earmark hold without expiry for the account's free money and sets the sweep flag on it; unfreezing releases the hold and lifts the block (C173). A screening item gets the third resolution, `frozen`: applied to an account that is frozen. A frozen account does not complete closure. Console: the commands and the state. Closes G171.
+
+Tests, beyond one failing-first test per behaviour: the property test with both normal sides and incoming holds; the publication's contract test fails on a column the relay reads that the publication does not list; a replay inside the window answers from the store, one past it is refused, and a dropped key is never executed again (the clock moved over window plus margin, partitions dropped); `payment.received` appears exactly once after a kill between the rail's step and the relay; a delivery verifies with its endpoint's key and not with another's; a diverted payment's full posting set, and the suspense control still balances; a credit to a frozen account is booked and not available.
+
+Done when: G171, G184 to G186, G188 and G190 are gone from `gaps.md`, G189 names only the edge command, and lint, the tests, the three demos and `make stack-check` pass.
 
 ## Step 4. Warehouse feed and daily control snapshot (next)
 

@@ -173,7 +173,7 @@ func (s *Service) CreateHold(ctx context.Context, req *connect.Request[corev1.Cr
 					Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(), Kind: ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION,
 					Amount: m.GetAmount(), ExpiresAt: m.GetExpiresAt(), ExternalRef: m.GetExternalRef(),
 				}}
-				return p, hooked(ctx, tx, &p, "CreateHold", m.GetTypeCode(), a, m.GetAmount(), m.GetDetails())
+				return p, s.hooked(ctx, tx, &p, "CreateHold", m.GetTypeCode(), a, m.GetAmount(), m.GetDetails())
 			}()
 			p.accountID, resp.RejectionReason = &accountID, p.rejection
 			return p, err
@@ -271,8 +271,12 @@ func (s *Service) ReleaseHold(ctx context.Context, req *connect.Request[corev1.R
 			// Whatever the account's status: the Ledger says whether the
 			// hold is open, and a release only gives back.
 			a, err := accounts.Get(ctx, tx, accountID)
-			if errors.Is(err, accounts.ErrNotFound) {
+			switch {
+			case errors.Is(err, accounts.ErrNotFound):
 				resp.RejectionReason, err = "account_not_found", nil
+			case err == nil && a.FreezeHoldID != nil && *a.FreezeHoldID == holdID:
+				// Not a rail's hold: UnfreezeAccount releases it.
+				resp.RejectionReason = "hold_not_found"
 			}
 			return prepared{accountID: &accountID, rejection: resp.RejectionReason, ledgerRequest: &ledgerv1.ReleaseHoldRequest{
 				Meta: ledgerMeta, AccountId: a.LedgerAccountID.String(), HoldId: holdID.String(),

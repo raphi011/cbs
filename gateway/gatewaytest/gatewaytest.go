@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"testing"
+	"time"
 
 	"github.com/raphi011/cbs/gateway/db"
 	"github.com/raphi011/cbs/platform/testdb"
@@ -32,10 +33,17 @@ func New(t testing.TB) (database string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The outbox has partitions for the days the test clocks reach, as
+	// Core's test databases have.
+	from, to := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC)
+	h.Write([]byte(from.String() + to.String()))
 	return testdb.New(t, testdb.Template{
 		Name: "gateway", Key: hex.EncodeToString(h.Sum(nil)), Owner: "gateway_owner",
 		Build: func(ctx context.Context, database string) error {
-			return db.Migrate(ctx, DSN(database, "gateway_owner"))
+			if err := db.Migrate(ctx, DSN(database, "gateway_owner")); err != nil {
+				return err
+			}
+			return db.EnsurePartitions(ctx, DSN(database, "gateway_owner"), from, to)
 		},
 	})
 }

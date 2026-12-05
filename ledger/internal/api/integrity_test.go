@@ -500,6 +500,7 @@ func TestMonitor(t *testing.T) {
 		},
 		"chain":                   {"UPDATE postings SET value_date = value_date + 1 WHERE account_id = $1 AND seq = 1", "UPDATE postings SET value_date = value_date - 1 WHERE account_id = $1 AND seq = 1"},
 		"reserved":                {"UPDATE balances SET reserved = reserved + 1 WHERE account_id = $1", "UPDATE balances SET reserved = reserved - 1 WHERE account_id = $1"},
+		"pending credit":          {"UPDATE balances SET pending_credit = pending_credit + 1 WHERE account_id = $1", "UPDATE balances SET pending_credit = pending_credit - 1 WHERE account_id = $1"},
 		"pending debit":           {"UPDATE balances SET pending_debit = pending_debit + 1 WHERE account_id = $1", "UPDATE balances SET pending_debit = pending_debit - 1 WHERE account_id = $1"},
 		"hold amount":             {"UPDATE open_holds SET amount = amount + 1 WHERE hold_id = $4", "UPDATE open_holds SET amount = amount - 1 WHERE hold_id = $4"},
 		"hold behind its events":  {"UPDATE open_holds SET last_event_seq = last_event_seq + 1 WHERE hold_id = $4", "UPDATE open_holds SET last_event_seq = last_event_seq - 1 WHERE hold_id = $4"},

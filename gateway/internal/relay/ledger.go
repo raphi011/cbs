@@ -25,6 +25,32 @@ import (
 // included, so a transaction that is read twice is published as duplicates.
 type ledger struct{}
 
+// ledgerColumns are the columns of the publication ledger_events that the
+// relay reads (ch. 5): its half of the contract. A table published without
+// one of them stops the source; a column the Ledger adds to the publication
+// is ignored until it is named here.
+var ledgerColumns = map[string][]string{
+	"transactions": {
+		"tenant_id", "transaction_id", "type_code", "reverses_transaction_id", "hold_id", "booked_at", "metadata",
+		"correlation_id", "causation_id", "traceparent", "actor",
+	},
+	"postings": {
+		"tenant_id", "account_id", "seq", "transaction_id", "entity_id", "asset_id", "direction", "amount", "business_date",
+		"value_date", "balance_after", "pending_debit_after", "reserved_after", "pending_credit_after", "credit_limit_after",
+	},
+	"hold_events": {
+		"tenant_id", "hold_id", "event_seq", "event", "account_id", "entity_id", "asset_id", "hold_kind", "amount_after",
+		"account_seq", "booked_after", "pending_debit_after", "reserved_after", "pending_credit_after", "credit_limit_after",
+		"expires_at", "rank", "reason", "external_ref", "transaction_id", "actor", "correlation_id", "causation_id",
+		"traceparent", "occurred_at",
+	},
+	"commands": {
+		"tenant_id", "idempotency_key", "command_type", "outcome", "rejection_reason", "account_id", "actor",
+		"correlation_id", "causation_id", "traceparent", "received_at",
+	},
+	"transaction_pii": {"tenant_id", "transaction_id", "field", "value"},
+}
+
 // rejected are the commands whose rejection is a transaction.rejected.
 var rejected = map[string]bool{
 	"PostTransaction": true, "ReverseTransaction": true, "CaptureHold": true,
@@ -36,6 +62,8 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 	var transaction map[string]string
 	var postings, pii []map[string]string
 	var accounts []string // posted to, in the order of the postings
+	// An account's balance as the transaction left it is on the last row
+	// that changed it: a posting, or a hold event, which is written after.
 	balances := map[string]*eventsv1.Balance{}
 	for _, r := range rows {
 		switch r.table {
@@ -46,14 +74,19 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 			transaction = r.cols
 		case "postings":
 			postings = append(postings, r.cols)
-		case "transaction_pii":
-			pii = append(pii, r.cols)
-		case "balances":
-			b, err := balance(r.cols)
+			b, err := balance(r.cols, "balance_after", "seq")
 			if err != nil {
 				return nil, err
 			}
-			balances[b.AccountId] = b // the last one is the row as committed
+			balances[b.AccountId] = b
+		case "hold_events":
+			b, err := balance(r.cols, "booked_after", "account_seq")
+			if err != nil {
+				return nil, err
+			}
+			balances[b.AccountId] = b
+		case "transaction_pii":
+			pii = append(pii, r.cols)
 		}
 	}
 
@@ -81,11 +114,6 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 				AccountId: account, Seq: seq, EntityId: p["entity_id"], AssetId: p["asset_id"], Direction: direction,
 				Amount: p["amount"], BusinessDate: p["business_date"], ValueDate: p["value_date"], BalanceAfter: p["balance_after"],
 			})
-			if balances[account] == nil {
-				return nil, fmt.Errorf("a posting to account %s without its balances row", account)
-			}
-			// The balances row has no asset: an account has one, its postings name it.
-			balances[account].AssetId = p["asset_id"]
 			if !slices.Contains(accounts, account) {
 				accounts = append(accounts, account)
 				t.Balances = append(t.Balances, balances[account])
@@ -137,7 +165,7 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 	for _, r := range rows {
 		switch {
 		case r.table == "hold_events":
-			e, err := holdEvent(r.cols, balances)
+			e, err := holdEvent(r.cols)
 			if err != nil {
 				return nil, err
 			}
@@ -178,7 +206,7 @@ func personal(pii []map[string]string) map[string]string {
 	return fields
 }
 
-func holdEvent(h map[string]string, balances map[string]*eventsv1.Balance) (*eventsv1.Event, error) {
+func holdEvent(h map[string]string) (*eventsv1.Event, error) {
 	at, err := timestamp(h["occurred_at"])
 	if err != nil {
 		return nil, err
@@ -205,10 +233,10 @@ func holdEvent(h map[string]string, balances map[string]*eventsv1.Balance) (*eve
 		}
 		hold.Rank = new(int32(n))
 	}
-	// The account's balance as the database transaction left it.
-	b := balances[hold.AccountId]
-	if b != nil {
-		b.AssetId = hold.AssetId
+	// The account's balance as this event left it.
+	b, err := balance(h, "booked_after", "account_seq")
+	if err != nil {
+		return nil, err
 	}
 	e := origin(h, at, "hold."+h["event"], hold.HoldId, h["event_seq"])
 	e.AggregateId, e.Sequence = hold.HoldId, seq
@@ -247,16 +275,19 @@ func origin(r map[string]string, at time.Time, eventType string, what ...string)
 	}
 }
 
-func balance(r map[string]string) (*eventsv1.Balance, error) {
-	lastSeq, err := strconv.ParseInt(r["last_seq"], 10, 64)
+// balance reads the account's balance a postings or hold_events row
+// carries: as that row left it. booked and seq name the two columns the
+// tables call differently.
+func balance(r map[string]string, booked, seq string) (*eventsv1.Balance, error) {
+	lastSeq, err := strconv.ParseInt(r[seq], 10, 64)
 	if err != nil {
-		return nil, fmt.Errorf("balances.last_seq: %w", err)
+		return nil, fmt.Errorf("%s: %w", seq, err)
 	}
 	available := new(big.Int)
-	for i, col := range []string{"booked", "pending_debit", "reserved", "credit_limit"} {
+	for i, col := range []string{booked, "pending_debit_after", "reserved_after", "credit_limit_after"} {
 		n, ok := new(big.Int).SetString(r[col], 10)
 		if !ok {
-			return nil, fmt.Errorf("balances.%s is not an integer", col)
+			return nil, fmt.Errorf("%s is not an integer", col)
 		}
 		if i == 1 || i == 2 {
 			n.Neg(n)
@@ -264,8 +295,9 @@ func balance(r map[string]string) (*eventsv1.Balance, error) {
 		available.Add(available, n)
 	}
 	return &eventsv1.Balance{
-		AccountId: r["account_id"], Booked: r["booked"], PendingDebit: r["pending_debit"], Reserved: r["reserved"],
-		CreditLimit: r["credit_limit"], Available: available.String(), LastSeq: lastSeq,
+		AccountId: r["account_id"], AssetId: r["asset_id"], Booked: r[booked], PendingDebit: r["pending_debit_after"],
+		Reserved: r["reserved_after"], PendingCredit: r["pending_credit_after"], CreditLimit: r["credit_limit_after"],
+		Available: available.String(), LastSeq: lastSeq,
 	}, nil
 }
 

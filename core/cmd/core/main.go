@@ -16,6 +16,7 @@ import (
 	"github.com/raphi011/cbs/core/app"
 	"github.com/raphi011/cbs/core/db"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 )
@@ -56,10 +57,16 @@ const usage = `usage: core <command>
                CORE_APP_DSN  connection string for core_app
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 
-  maintain   apply migrations, create the outbox's partitions for the next
-             90 days, and drop those older than 7 days once the relay has
-             published them. Run at deploy, and daily.
+  maintain   apply migrations, create the partitions of the outbox and of
+             the idempotency keys for the next 90 days, drop the outbox's
+             older than 7 days once the relay has published them, and the
+             keys past the idempotency window and its margin. Run at deploy,
+             and daily.
              Needs CORE_OWNER_DSN, a connection string for core_owner.
+
+  serve and maintain take the same two durations from the environment:
+    CORE_IDEMPOTENCY_WINDOW  how long ago a command may have been issued (24h)
+    CORE_IDEMPOTENCY_MARGIN  how much longer its key is kept (24h)
 
   admin bootstrap-tenant <tenant id>
              give a tenant of the Ledger its reference data: calendar, asset
@@ -142,6 +149,9 @@ func run(ctx context.Context, args []string) error {
 		cfg := app.Config{DSN: dsn, Addr: *addr, LedgerURL: *ledgerURL, LedgerTLS: files, OIDCIssuer: *issuer, OIDCAudience: *audience,
 			RecoveryInterval: *recoveryInterval, RecoveryAge: *recoveryAge, RecoveryAttempts: *recoveryAttempts, ServiceAddr: *serviceAddr,
 		}
+		if cfg.Idempotency, err = idempotency.FromEnv("CORE"); err != nil {
+			return err
+		}
 		if cfg.ServiceTLS, err = mtls.Optional(*serviceCA, *serviceCert, *serviceKey); err != nil {
 			return err
 		}
@@ -176,8 +186,15 @@ func run(ctx context.Context, args []string) error {
 		if err := db.Migrate(ctx, dsn); err != nil {
 			return err
 		}
+		keys, err := idempotency.FromEnv("CORE")
+		if err != nil {
+			return err
+		}
 		now := time.Now()
 		if err := db.EnsurePartitions(ctx, dsn, now, now.AddDate(0, 0, db.DaysAhead)); err != nil {
+			return err
+		}
+		if _, err := db.DropKeyPartitions(ctx, dsn, keys.Since(now)); err != nil {
 			return err
 		}
 		// A relay that is behind keeps the old days and fails nothing here:

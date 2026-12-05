@@ -53,6 +53,7 @@ const usage = `usage: gateway <command>
              Secrets come from the environment only:
                GATEWAY_LEDGER_RELAY_DSN  connection string for ledger_relay
                GATEWAY_CORE_RELAY_DSN    connection string for core_relay
+               GATEWAY_RELAY_DSN         connection string for gateway_relay
              Telemetry is exported when OTEL_EXPORTER_OTLP_ENDPOINT is set.
              gateway.relay.lag, in seconds per source, is the alert signal:
              alert above a threshold, and when there is no value.
@@ -64,8 +65,9 @@ const usage = `usage: gateway <command>
              account for that endpoint, until "admin replay". Flags, each
              with an environment variable as its default:
                -brokers           GATEWAY_BROKERS           Kafka seed brokers, comma-separated (localhost:19092)
-               -signing-key-file  GATEWAY_SIGNING_KEY_FILE  file with the hex seed of the Ed25519 key
-                                                            that signs deliveries
+               -wrapping-key-file GATEWAY_WRAPPING_KEY_FILE file with the 32-byte key, in hex, that wraps
+                                                            the endpoints' signing keys; the edge and
+                                                            "admin add-endpoint" need the same
                -workers           GATEWAY_WORKERS           attempts at a time (20)
                -group             GATEWAY_WEBHOOKS_GROUP    consumer group, one per Gateway database (cbs-webhooks)
                -metadata-interval                           how often the broker is asked for new tenants'
@@ -154,13 +156,18 @@ const usage = `usage: gateway <command>
              gateway.synthetic.rounds counts rounds by outcome; alert on
              outcome "failed", and when there is no "ok" for a few intervals.
 
-  maintain   apply the migrations of the Gateway's database, as
-             GATEWAY_OWNER_DSN.
+  maintain   apply the migrations of the Gateway's database, create the
+             outbox's partitions for the next 90 days and drop those older
+             than 7 days once the relay has published them, as
+             GATEWAY_OWNER_DSN. Run at deploy, and daily.
 
   admin      staff commands on a tenant's endpoints, as GATEWAY_APP_DSN:
                add-endpoint [-restricted] [-allow-private-endpoints] <tenant id> <url>
-                    prints the endpoint's id. It gets the events read from
-                    now on; a restricted one gets the personal fields too.
+                    makes the endpoint and its signing key, and prints the
+                    endpoint's id, the key's id and its public half in
+                    base64: what the receiver verifies with. It gets the
+                    events read from now on; a restricted one gets the
+                    personal fields too. Needs GATEWAY_WRAPPING_KEY_FILE.
                list-endpoints <tenant id>
                disable-endpoint <tenant id> <endpoint id>
                     for good; what it was still owed is dropped
@@ -168,9 +175,6 @@ const usage = `usage: gateway <command>
                     the streams that wait for a replay, with the last error
                replay <tenant id> <endpoint id> <stream key>
                     send a parked stream again from the event that failed
-               public-key
-                    the id and the public key, in base64, of
-                    GATEWAY_SIGNING_KEY_FILE: what a receiver verifies with
              and on the credentials of the edge, as GATEWAY_OWNER_DSN:
                add-credential <tenant id> <subject> <scope,scope>
                     the subject is the "sub" of the client's token; the
@@ -215,7 +219,19 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return db.Migrate(ctx, dsn)
+		if err := db.Migrate(ctx, dsn); err != nil {
+			return err
+		}
+		now := time.Now()
+		if err := db.EnsurePartitions(ctx, dsn, now, now.AddDate(0, 0, db.DaysAhead)); err != nil {
+			return err
+		}
+		// A relay that is behind keeps the old days and fails nothing here:
+		// its lag is the signal.
+		if _, err := db.DropPartitions(ctx, dsn, now.AddDate(0, 0, -db.DaysKept), 30*time.Second); err != nil && !errors.Is(err, db.ErrNotPublished) {
+			return err
+		}
+		return nil
 	case "admin":
 		return runAdmin(ctx, args[1:])
 	}
@@ -233,7 +249,7 @@ func env(name string) (string, error) {
 func runWebhooks(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("gateway webhooks", flag.ContinueOnError)
 	brokers := flags.String("brokers", cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092"), "Kafka seed brokers, comma-separated")
-	keyFile := flags.String("signing-key-file", os.Getenv("GATEWAY_SIGNING_KEY_FILE"), "file with the hex seed of the signing key")
+	keyFile := flags.String("wrapping-key-file", os.Getenv("GATEWAY_WRAPPING_KEY_FILE"), "file with the hex key that wraps the endpoints' signing keys")
 	workers := flags.Int("workers", envInt("GATEWAY_WORKERS", webhooks.DefaultWorkers), "attempts at a time")
 	group := flags.String("group", cmp.Or(os.Getenv("GATEWAY_WEBHOOKS_GROUP"), webhooks.DefaultGroup), "consumer group, one per Gateway database")
 	metadataInterval := flags.Duration("metadata-interval", webhooks.DefaultMetadataInterval, "how often the broker is asked for new topics")
@@ -253,9 +269,9 @@ func runWebhooks(ctx context.Context, args []string) error {
 		}
 	}
 	if *workers < 1 || *keyFile == "" || *metadataInterval <= 0 {
-		return errors.New("webhooks: -workers must be at least 1, -metadata-interval greater than 0 and -signing-key-file is required")
+		return errors.New("webhooks: -workers must be at least 1, -metadata-interval greater than 0 and -wrapping-key-file is required")
 	}
-	signer, err := signing.LoadKeySigner(*keyFile)
+	wrapper, err := signing.LoadWrapper(*keyFile)
 	if err != nil {
 		return err
 	}
@@ -272,9 +288,9 @@ func runWebhooks(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "sending webhooks", "brokers", *brokers, "key_id", signer.KeyID(), "allow_private_endpoints", *allowPrivate)
+	slog.InfoContext(ctx, "sending webhooks", "brokers", *brokers, "allow_private_endpoints", *allowPrivate)
 	err = webhooks.Run(ctx, pool, webhooks.Config{
-		Brokers: strings.Split(*brokers, ","), Group: *group, Signer: signer, Clock: clock.System{}, Workers: *workers, AllowPrivate: *allowPrivate,
+		Brokers: strings.Split(*brokers, ","), Group: *group, Wrapper: wrapper, Clock: clock.System{}, Workers: *workers, AllowPrivate: *allowPrivate,
 		MetadataInterval: *metadataInterval, Schedule: schedule,
 	})
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -290,7 +306,7 @@ func runAdmin(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("gateway admin "+args[0], flag.ContinueOnError)
 	restricted, allowPrivate := new(bool), new(bool)
 	want := map[string]int{
-		"add-endpoint": 2, "list-endpoints": 1, "disable-endpoint": 2, "parked": 1, "replay": 3, "public-key": 0,
+		"add-endpoint": 2, "list-endpoints": 1, "disable-endpoint": 2, "parked": 1, "replay": 3,
 		"add-credential": 3, "list-credentials": 1, "revoke-credential": 1,
 	}
 	n, ok := want[args[0]]
@@ -307,18 +323,6 @@ func runAdmin(ctx context.Context, args []string) error {
 	}
 	if flags.NArg() != n {
 		return fmt.Errorf("admin %s: %d arguments, want %d", args[0], flags.NArg(), n)
-	}
-	if args[0] == "public-key" {
-		file, err := env("GATEWAY_SIGNING_KEY_FILE")
-		if err != nil {
-			return err
-		}
-		signer, err := signing.LoadKeySigner(file)
-		if err != nil {
-			return err
-		}
-		fmt.Println(signer.KeyID(), base64.StdEncoding.EncodeToString(signer.Public()))
-		return nil
 	}
 	if strings.HasSuffix(args[0], "-credential") || args[0] == "list-credentials" {
 		return runCredentials(ctx, args[0], flags.Args())
@@ -338,7 +342,18 @@ func runAdmin(ctx context.Context, args []string) error {
 	defer pool.Close()
 	// Staff commands print results, not River's log.
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	queue, err := webhooks.Open(pool)
+	// Only a new endpoint needs the key that wraps its signing key.
+	var wrapper signing.Wrapper
+	if args[0] == "add-endpoint" {
+		file, err := env("GATEWAY_WRAPPING_KEY_FILE")
+		if err != nil {
+			return err
+		}
+		if wrapper, err = signing.LoadWrapper(file); err != nil {
+			return err
+		}
+	}
+	queue, err := webhooks.Open(pool, wrapper)
 	if err != nil {
 		return err
 	}
@@ -351,11 +366,11 @@ func runAdmin(ctx context.Context, args []string) error {
 	}
 	switch args[0] {
 	case "add-endpoint":
-		endpointID, err := queue.AddEndpoint(ctx, clock.System{}, tenantID, flags.Arg(1), *restricted, *allowPrivate)
+		e, err := queue.AddEndpoint(ctx, clock.System{}, tenantID, flags.Arg(1), *restricted, *allowPrivate)
 		if err != nil {
 			return err
 		}
-		fmt.Println(endpointID)
+		fmt.Println(e.ID, e.KeyID, base64.StdEncoding.EncodeToString(e.PublicKey))
 	case "list-endpoints":
 		endpoints, err := queue.Endpoints(ctx, tenantID)
 		if err != nil {
@@ -449,7 +464,15 @@ func runEdge(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	err = edge.Run(ctx, pool, edge.Config{Addr: *addr, Issuer: *issuer, Clock: clock.System{}, AllowPrivate: *allowPrivate})
+	file, err := env("GATEWAY_WRAPPING_KEY_FILE") // of the endpoints' signing keys, as the webhooks'
+	if err != nil {
+		return err
+	}
+	wrapper, err := signing.LoadWrapper(file)
+	if err != nil {
+		return err
+	}
+	err = edge.Run(ctx, pool, edge.Config{Addr: *addr, Issuer: *issuer, Clock: clock.System{}, AllowPrivate: *allowPrivate, Wrapper: wrapper})
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return errors.Join(err, shutdown(flush))
@@ -623,7 +646,7 @@ func runRelay(ctx context.Context, args []string) error {
 	cfg := relay.Config{
 		Brokers: strings.Split(*brokers, ","), Partitions: int32(*partitions), Replicas: int16(*replicas), StatusInterval: *statusInterval,
 	}
-	for name, to := range map[string]*string{"GATEWAY_LEDGER_RELAY_DSN": &cfg.LedgerDSN, "GATEWAY_CORE_RELAY_DSN": &cfg.CoreDSN} {
+	for name, to := range map[string]*string{"GATEWAY_LEDGER_RELAY_DSN": &cfg.LedgerDSN, "GATEWAY_CORE_RELAY_DSN": &cfg.CoreDSN, "GATEWAY_RELAY_DSN": &cfg.GatewayDSN} {
 		if *to = os.Getenv(name); *to == "" {
 			return fmt.Errorf("%s is not set", name)
 		}

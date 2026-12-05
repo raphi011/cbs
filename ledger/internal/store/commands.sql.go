@@ -12,15 +12,27 @@ import (
 	"github.com/raphi011/cbs/platform/id"
 )
 
-const getCommand = `-- name: GetCommand :one
-SELECT tenant_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id, rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at, account_id FROM commands WHERE idempotency_key = $1
+const getCommandOfKey = `-- name: GetCommandOfKey :one
+SELECT c.tenant_id, c.command_id, c.idempotency_key, c.command_type, c.request_hash, c.outcome, c.transaction_id, c.hold_id, c.rejection_reason, c.account_id, c.response, c.actor, c.correlation_id, c.causation_id, c.traceparent, c.issued_at, c.received_at FROM idempotency_keys k
+JOIN commands c ON c.tenant_id = k.tenant_id AND c.command_id = k.command_id
+WHERE k.idempotency_key = $1 AND k.received_at >= $2::timestamptz
+ORDER BY k.received_at DESC LIMIT 1
 `
 
-func (q *Queries) GetCommand(ctx context.Context, idempotencyKey string) (Command, error) {
-	row := q.db.QueryRow(ctx, getCommand, idempotencyKey)
+type GetCommandOfKeyParams struct {
+	IdempotencyKey string
+	Since          pgtype.Timestamptz
+}
+
+// The command a key answers with, if the key was received since the given
+// time: now less window and margin. Older keys are as good as dropped,
+// whether maintain has run or not. Under LockIdempotencyKey.
+func (q *Queries) GetCommandOfKey(ctx context.Context, arg GetCommandOfKeyParams) (Command, error) {
+	row := q.db.QueryRow(ctx, getCommandOfKey, arg.IdempotencyKey, arg.Since)
 	var i Command
 	err := row.Scan(
 		&i.TenantID,
+		&i.CommandID,
 		&i.IdempotencyKey,
 		&i.CommandType,
 		&i.RequestHash,
@@ -28,13 +40,44 @@ func (q *Queries) GetCommand(ctx context.Context, idempotencyKey string) (Comman
 		&i.TransactionID,
 		&i.HoldID,
 		&i.RejectionReason,
+		&i.AccountID,
 		&i.Response,
 		&i.Actor,
 		&i.CorrelationID,
 		&i.CausationID,
 		&i.Traceparent,
+		&i.IssuedAt,
 		&i.ReceivedAt,
+	)
+	return i, err
+}
+
+const getLastCommand = `-- name: GetLastCommand :one
+SELECT tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id, rejection_reason, account_id, response, actor, correlation_id, causation_id, traceparent, issued_at, received_at FROM commands WHERE idempotency_key = $1 ORDER BY received_at DESC, command_id DESC LIMIT 1
+`
+
+// The newest command under a key in the log, however old.
+func (q *Queries) GetLastCommand(ctx context.Context, idempotencyKey string) (Command, error) {
+	row := q.db.QueryRow(ctx, getLastCommand, idempotencyKey)
+	var i Command
+	err := row.Scan(
+		&i.TenantID,
+		&i.CommandID,
+		&i.IdempotencyKey,
+		&i.CommandType,
+		&i.RequestHash,
+		&i.Outcome,
+		&i.TransactionID,
+		&i.HoldID,
+		&i.RejectionReason,
 		&i.AccountID,
+		&i.Response,
+		&i.Actor,
+		&i.CorrelationID,
+		&i.CausationID,
+		&i.Traceparent,
+		&i.IssuedAt,
+		&i.ReceivedAt,
 	)
 	return i, err
 }
@@ -51,13 +94,15 @@ func (q *Queries) GetTenantStatus(ctx context.Context, tenantID id.ID) (string, 
 }
 
 const insertCommand = `-- name: InsertCommand :exec
-INSERT INTO commands (tenant_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id,
-    rejection_reason, response, actor, correlation_id, causation_id, traceparent, received_at, account_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+INSERT INTO commands (tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, transaction_id,
+    hold_id, rejection_reason, response, actor, correlation_id, causation_id, traceparent, issued_at, received_at,
+    account_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 `
 
 type InsertCommandParams struct {
 	TenantID        id.ID
+	CommandID       id.ID
 	IdempotencyKey  string
 	CommandType     string
 	RequestHash     []byte
@@ -70,6 +115,7 @@ type InsertCommandParams struct {
 	CorrelationID   *string
 	CausationID     *string
 	Traceparent     *string
+	IssuedAt        pgtype.Timestamptz
 	ReceivedAt      pgtype.Timestamptz
 	AccountID       *id.ID
 }
@@ -77,6 +123,7 @@ type InsertCommandParams struct {
 func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) error {
 	_, err := q.db.Exec(ctx, insertCommand,
 		arg.TenantID,
+		arg.CommandID,
 		arg.IdempotencyKey,
 		arg.CommandType,
 		arg.RequestHash,
@@ -89,8 +136,30 @@ func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) er
 		arg.CorrelationID,
 		arg.CausationID,
 		arg.Traceparent,
+		arg.IssuedAt,
 		arg.ReceivedAt,
 		arg.AccountID,
+	)
+	return err
+}
+
+const insertIdempotencyKey = `-- name: InsertIdempotencyKey :exec
+INSERT INTO idempotency_keys (tenant_id, idempotency_key, received_at, command_id) VALUES ($1, $2, $3, $4)
+`
+
+type InsertIdempotencyKeyParams struct {
+	TenantID       id.ID
+	IdempotencyKey string
+	ReceivedAt     pgtype.Timestamptz
+	CommandID      id.ID
+}
+
+func (q *Queries) InsertIdempotencyKey(ctx context.Context, arg InsertIdempotencyKeyParams) error {
+	_, err := q.db.Exec(ctx, insertIdempotencyKey,
+		arg.TenantID,
+		arg.IdempotencyKey,
+		arg.ReceivedAt,
+		arg.CommandID,
 	)
 	return err
 }

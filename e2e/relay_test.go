@@ -29,6 +29,7 @@ import (
 	coreapp "github.com/raphi011/cbs/core/app"
 	"github.com/raphi011/cbs/core/coretest"
 	coredb "github.com/raphi011/cbs/core/db"
+	"github.com/raphi011/cbs/gateway/gatewaytest"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/id"
 )
@@ -51,6 +52,9 @@ func startGateway(e *env) *gateway {
 	t.Helper()
 	bin := gatewayBinary(t)
 	g := &gateway{}
+	// Made here, before the relay's cleanup is registered: the relay stops
+	// before its database is dropped.
+	gatewayDSN := gatewaytest.DSN(e.gatewayDatabase(), "gateway_relay")
 	run, stop := context.WithCancel(ctx)
 	var done sync.WaitGroup
 	done.Go(func() {
@@ -60,6 +64,7 @@ func startGateway(e *env) *gateway {
 			cmd.Env = append(os.Environ(),
 				"GATEWAY_LEDGER_RELAY_DSN="+ledgertest.DSN(e.ledgerDB, "ledger_relay"),
 				"GATEWAY_CORE_RELAY_DSN="+coretest.DSN(e.coreDB, "core_relay"),
+				"GATEWAY_RELAY_DSN="+gatewayDSN,
 				"OTEL_EXPORTER_OTLP_ENDPOINT=")
 			cmd.Stderr = &stderr
 			if err := cmd.Start(); err != nil {
@@ -97,8 +102,8 @@ func startGateway(e *env) *gateway {
 	// Before the databases are dropped: a slot in use keeps its database.
 	t.Cleanup(func() { stop(); done.Wait() })
 
-	// Events from here on are published: both slots exist.
-	for _, dsn := range []string{ledgertest.DSN(e.ledgerDB, "ledger_app"), coretest.DSN(e.coreDB, "core_app")} {
+	// Events from here on are published: the three slots exist.
+	for _, dsn := range []string{ledgertest.DSN(e.ledgerDB, "ledger_app"), coretest.DSN(e.coreDB, "core_app"), gatewaytest.DSN(e.gatewayDB, "gateway_app")} {
 		eventually(t, "the relay's replication slot", func() bool {
 			return queryDB[struct{ N int }](e, dsn, "SELECT count(*) FROM pg_replication_slots WHERE database = current_database()")[0].N == 1
 		})
@@ -244,7 +249,7 @@ func TestRelay(t *testing.T) {
 					typeCode, amount = coreapp.TypeWithdrawal, "30"
 				}
 				resp, err := e.c.PostTransaction(ctx, connect.NewRequest(&corev1.PostTransactionRequest{
-					Meta: &corev1.CommandMeta{IdempotencyKey: fmt.Sprintf("relay-%d-%d", w, i), CorrelationId: "corr"}, TypeCode: typeCode, AccountId: account, Amount: amount,
+					Meta: &corev1.CommandMeta{IdempotencyKey: fmt.Sprintf("relay-%d-%d", w, i), CorrelationId: "corr", IssuedAt: timestamppb.New(e.clock.Now())}, TypeCode: typeCode, AccountId: account, Amount: amount,
 				}))
 				if err != nil || (resp.Msg.RejectionReason != "") != (i%5 == 3) {
 					t.Errorf("worker %d, round %d: %v, %v", w, i, resp, err)
@@ -261,10 +266,10 @@ func TestRelay(t *testing.T) {
 	keys := 0
 	meta := func() *ledgerv1.CommandMeta {
 		keys++
-		return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("relay-ledger-%d", keys), Actor: "test", CausationId: "cause"}
+		return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("relay-ledger-%d", keys), Actor: "test", CausationId: "cause", IssuedAt: timestamppb.New(e.clock.Now())}
 	}
 	a := atLedger[0]
-	world := call(t, e.ledger.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: entity, AssetId: asset}).AccountId
+	world := call(t, e.ledger.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: entity, AssetId: asset, NormalSide: ledgerv1.Direction_DIRECTION_CREDIT}).AccountId
 	leg := func(account string, d ledgerv1.Direction, amount string) *ledgerv1.PostingInput {
 		return &ledgerv1.PostingInput{AccountId: account, EntityId: entity, AssetId: asset, Direction: d, Amount: amount}
 	}
@@ -325,7 +330,7 @@ func TestRelay(t *testing.T) {
 		ids := queryDB[struct{ Entity, Asset string }](e, ledgertest.DSN(e.ledgerDB, "ledger_app"), "SELECT entity_id::text, asset_id::text FROM accounts LIMIT 1")[0]
 		var two []string
 		for range 2 {
-			two = append(two, call(t, e.ledger.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: ids.Entity, AssetId: ids.Asset}).AccountId)
+			two = append(two, call(t, e.ledger.OpenAccount, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: ids.Entity, AssetId: ids.Asset, NormalSide: ledgerv1.Direction_DIRECTION_CREDIT}).AccountId)
 		}
 		elsewhere = call(t, e.ledger.PostTransaction, &ledgerv1.PostTransactionRequest{Meta: meta(), TypeCode: "transfer_in", Postings: []*ledgerv1.PostingInput{
 			{AccountId: two[0], EntityId: ids.Entity, AssetId: ids.Asset, Direction: debit, Amount: "7"},

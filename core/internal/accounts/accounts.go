@@ -112,9 +112,9 @@ func Activate(ctx context.Context, db store.DBTX, tenantID, accountID id.ID, act
 
 // SetConstraints records the constraints the Ledger accepted for the
 // account's main ledger account.
-func SetConstraints(ctx context.Context, db store.DBTX, accountID id.ID, blockDebits, blockCredits bool, creditLimit money.Amount) error {
+func SetConstraints(ctx context.Context, db store.DBTX, accountID id.ID, blockDebits, blockCredits bool, creditLimit money.Amount, freezeHoldID *id.ID) error {
 	return store.New(db).SetConstraints(ctx, store.SetConstraintsParams{
-		AccountID: accountID, BlockDebits: blockDebits, BlockCredits: blockCredits, CreditLimit: creditLimit,
+		AccountID: accountID, BlockDebits: blockDebits, BlockCredits: blockCredits, CreditLimit: creditLimit, FreezeHoldID: freezeHoldID,
 	})
 }
 

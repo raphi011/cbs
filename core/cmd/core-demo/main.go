@@ -51,7 +51,7 @@ func run() error {
 	call := func(method string, request map[string]any, command bool) (map[string]any, error) {
 		if command {
 			keys++
-			request["meta"] = map[string]any{"idempotencyKey": fmt.Sprintf("demo-%d", keys)}
+			request["meta"] = map[string]any{"idempotencyKey": fmt.Sprintf("demo-%d", keys), "issuedAt": time.Now().UTC().Format(time.RFC3339Nano)}
 		}
 		body, _ := json.Marshal(request)
 		req, _ := http.NewRequest(http.MethodPost, "http://"+coreAddr+"/cbs.core.v1.CoreService/"+method, bytes.NewReader(body))
@@ -193,6 +193,25 @@ func run() error {
 	}
 	if err := approved("UnblockAccount", map[string]any{"debits": true}); err != nil {
 		return err
+	}
+	devstack.Step("freeze by court order, through the checker: nothing is spendable, a deposit is held; unfreeze")
+	if err := approved("FreezeAccount", map[string]any{"authorityRef": "demo order"}); err != nil {
+		return err
+	}
+	if err := post("WITHDRAWAL", account, "100", "debits_blocked", ""); err != nil {
+		return err
+	}
+	if err := post("DEPOSIT", account, "100", "", "0"); err != nil {
+		return err
+	}
+	if err := approved("UnfreezeAccount", map[string]any{}); err != nil {
+		return err
+	}
+	if balance, err = call("GetBalance", map[string]any{"accountId": account}, false); err != nil {
+		return err
+	}
+	if got := str(balance, "balance", "available"); got != "7700" {
+		return fmt.Errorf("available after the freeze %q, want 7700", got)
 	}
 	devstack.Step("a manual adjustment: credit 5.00, approved by the checker")
 	adjustment := map[string]any{"direction": "DIRECTION_CREDIT", "amount": "500", "reasonCode": "GOODWILL", "documentRef": "demo"}

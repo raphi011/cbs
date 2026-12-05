@@ -14,10 +14,12 @@ package webhooks
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -75,7 +77,8 @@ const (
 type Config struct {
 	Brokers []string
 	Group   string // the consumer group, one per Gateway database
-	Signer  signing.Signer
+	// Wrapper unwraps the endpoints' signing keys.
+	Wrapper signing.Wrapper
 	Clock   clock.Clock
 	// AllowPrivate lifts the rule that an endpoint is https at a public
 	// address. For dev and tests.
@@ -94,8 +97,9 @@ type Config struct {
 // Queue is the deliveries in the Gateway's database, and what staff do to
 // them.
 type Queue struct {
-	router *tenant.Router
-	river  *river.Client[pgx.Tx]
+	router  *tenant.Router
+	river   *river.Client[pgx.Tx]
+	wrapper signing.Wrapper // of the endpoints' signing keys
 }
 
 // deliver sends one event to one endpoint. A stream has at most one such
@@ -120,12 +124,12 @@ func (deliver) InsertOpts() river.InsertOpts {
 }
 
 // Open returns the queue for staff commands: it runs no jobs.
-func Open(pool *pgxpool.Pool) (*Queue, error) {
+func Open(pool *pgxpool.Pool, wrapper signing.Wrapper) (*Queue, error) {
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{Logger: slog.Default()})
 	if err != nil {
 		return nil, err
 	}
-	return &Queue{router: &tenant.Router{Default: pool}, river: client}, nil
+	return &Queue{router: &tenant.Router{Default: pool}, river: client, wrapper: wrapper}, nil
 }
 
 // Endpoint is where a tenant's events are sent to.
@@ -134,25 +138,44 @@ type Endpoint struct {
 	URL        string
 	Restricted bool
 	Disabled   bool
+	// The endpoint's own key signs its deliveries; this is its public half.
+	KeyID     string
+	PublicKey ed25519.PublicKey
 }
 
-// AddEndpoint registers an endpoint. It gets the events that are read from
-// the topic from now on.
-func (q *Queue) AddEndpoint(ctx context.Context, c clock.Clock, tenantID id.ID, url string, restricted, allowPrivate bool) (id.ID, error) {
+// AddEndpoint registers an endpoint and makes its signing key, which is
+// stored wrapped. It gets the events that are read from the topic from now
+// on.
+func (q *Queue) AddEndpoint(ctx context.Context, c clock.Clock, tenantID id.ID, url string, restricted, allowPrivate bool) (Endpoint, error) {
 	if err := checkURL(url, allowPrivate); err != nil {
-		return id.ID{}, err
+		return Endpoint{}, err
 	}
-	endpointID := id.New(c)
-	return endpointID, q.router.InTx(tenant.With(ctx, tenantID), func(tx pgx.Tx) error {
-		return store.New(tx).InsertEndpoint(ctx, store.InsertEndpointParams{TenantID: tenantID, EndpointID: endpointID, Url: url, Restricted: restricted})
+	e := Endpoint{ID: id.New(c), URL: url, Restricted: restricted}
+	signer, wrapped, err := q.wrapper.NewKey(keyOwner(tenantID, e.ID))
+	if err != nil {
+		return Endpoint{}, fmt.Errorf("webhooks: the endpoint's key: %w", err)
+	}
+	e.KeyID, e.PublicKey = signer.KeyID(), signer.Public()
+	return e, q.router.InTx(tenant.With(ctx, tenantID), func(tx pgx.Tx) error {
+		return store.New(tx).InsertEndpoint(ctx, store.InsertEndpointParams{
+			TenantID: tenantID, EndpointID: e.ID, Url: url, Restricted: restricted, KeyID: e.KeyID, PublicKey: e.PublicKey, SigningKey: wrapped,
+		})
 	})
+}
+
+// keyOwner binds a wrapped signing key to its endpoint: copied to another
+// row, it does not unwrap.
+func keyOwner(tenantID, endpointID id.ID) []byte {
+	return []byte(tenantID.String() + "/" + endpointID.String())
 }
 
 func (q *Queue) Endpoints(ctx context.Context, tenantID id.ID) (endpoints []Endpoint, err error) {
 	err = q.router.InTx(tenant.With(ctx, tenantID), func(tx pgx.Tx) error {
 		rows, err := store.New(tx).ListEndpoints(ctx, tenantID)
 		for _, r := range rows {
-			endpoints = append(endpoints, Endpoint{ID: r.EndpointID, URL: r.Url, Restricted: r.Restricted, Disabled: r.Status != "active"})
+			endpoints = append(endpoints, Endpoint{
+				ID: r.EndpointID, URL: r.Url, Restricted: r.Restricted, Disabled: r.Status != "active", KeyID: r.KeyID, PublicKey: r.PublicKey,
+			})
 		}
 		return err
 	})
@@ -254,14 +277,15 @@ type service struct {
 	Queue
 	cfg      Config
 	sender   *sender
+	signers  sync.Map // endpoint id to its signing.KeySigner
 	attempts metric.Int64Counter
 }
 
 // Run reads the topics and sends until ctx ends. It waits for a broker that
 // is away; a failure of its own database ends it.
 func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) error {
-	if cfg.Signer == nil || cfg.Clock == nil {
-		return errors.New("webhooks: no signer or no clock")
+	if cfg.Clock == nil {
+		return errors.New("webhooks: no clock")
 	}
 	if cfg.Schedule == nil {
 		cfg.Schedule = DefaultSchedule
@@ -278,8 +302,8 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) error {
 	if cfg.MetadataInterval == 0 {
 		cfg.MetadataInterval = DefaultMetadataInterval
 	}
-	s := &service{cfg: cfg, sender: newSender(cfg.Signer, cfg.Clock, cfg.Timeout, cfg.AllowPrivate)}
-	s.router = &tenant.Router{Default: pool}
+	s := &service{cfg: cfg, sender: newSender(cfg.Clock, cfg.Timeout, cfg.AllowPrivate)}
+	s.router, s.wrapper = &tenant.Router{Default: pool}, cfg.Wrapper
 	var err error
 	s.attempts, err = otel.Meter("github.com/raphi011/cbs/gateway").Int64Counter("gateway.webhooks.attempts",
 		metric.WithDescription("Attempts to send an event to an endpoint, by outcome: delivered, failed (it is tried again) or parked (its stream waits for a replay)."))
@@ -417,6 +441,7 @@ func (s *service) work(ctx context.Context, job *river.Job[deliver]) error {
 	key := store.GetDeliveryParams{TenantID: a.TenantID, EndpointID: a.EndpointID, EventID: a.EventID}
 	var d store.WebhookDelivery
 	var url string
+	var wrapped []byte
 	err := s.router.InTx(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		var err error
@@ -434,15 +459,25 @@ func (s *service) work(ctx context.Context, job *river.Job[deliver]) error {
 			return err
 		}
 		if endpoint.Status == "active" && head.EventID == a.EventID {
-			url = endpoint.Url
+			url, wrapped = endpoint.Url, endpoint.SigningKey
 		}
 		return nil
 	})
 	if err != nil || url == "" {
 		return err
 	}
+	// The endpoint's key is unwrapped once per process: deliveries are too
+	// many to ask the key management service for each (ch. 6).
+	signer, known := s.signers.Load(a.EndpointID)
+	if !known {
+		unwrapped, err := s.wrapper.Unwrap(wrapped, keyOwner(a.TenantID, a.EndpointID))
+		if err != nil {
+			return fmt.Errorf("webhooks: endpoint %s: %w", a.EndpointID, err)
+		}
+		signer, _ = s.signers.LoadOrStore(a.EndpointID, unwrapped)
+	}
 
-	sendErr := s.sender.send(ctx, url, a.EventID, d.Event)
+	sendErr := s.sender.send(ctx, signer.(signing.KeySigner), url, a.EventID, d.Event)
 	outcome, wait, dropped := "delivered", time.Duration(0), false
 	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)

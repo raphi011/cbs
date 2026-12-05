@@ -97,30 +97,38 @@ func (q *Queries) GetOpenHold(ctx context.Context, arg GetOpenHoldParams) (OpenH
 const insertHoldEvent = `-- name: InsertHoldEvent :exec
 INSERT INTO hold_events (tenant_id, hold_id, event_seq, event, account_id, entity_id, asset_id, hold_kind,
     amount_after, expires_at, rank, reason, external_ref, transaction_id, actor, correlation_id, causation_id,
-    traceparent, occurred_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+    traceparent, occurred_at, account_seq, booked_after, pending_debit_after, reserved_after, pending_credit_after,
+    credit_limit_after)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+    $24, $25)
 `
 
 type InsertHoldEventParams struct {
-	TenantID      id.ID
-	HoldID        id.ID
-	EventSeq      int64
-	Event         string
-	AccountID     id.ID
-	EntityID      id.ID
-	AssetID       id.ID
-	HoldKind      string
-	AmountAfter   money.Amount
-	ExpiresAt     pgtype.Timestamptz
-	Rank          *int32
-	Reason        *string
-	ExternalRef   *string
-	TransactionID *id.ID
-	Actor         string
-	CorrelationID *string
-	CausationID   *string
-	Traceparent   *string
-	OccurredAt    pgtype.Timestamptz
+	TenantID           id.ID
+	HoldID             id.ID
+	EventSeq           int64
+	Event              string
+	AccountID          id.ID
+	EntityID           id.ID
+	AssetID            id.ID
+	HoldKind           string
+	AmountAfter        money.Amount
+	ExpiresAt          pgtype.Timestamptz
+	Rank               *int32
+	Reason             *string
+	ExternalRef        *string
+	TransactionID      *id.ID
+	Actor              string
+	CorrelationID      *string
+	CausationID        *string
+	Traceparent        *string
+	OccurredAt         pgtype.Timestamptz
+	AccountSeq         int64
+	BookedAfter        money.Amount
+	PendingDebitAfter  money.Amount
+	ReservedAfter      money.Amount
+	PendingCreditAfter money.Amount
+	CreditLimitAfter   money.Amount
 }
 
 func (q *Queries) InsertHoldEvent(ctx context.Context, arg InsertHoldEventParams) error {
@@ -144,6 +152,12 @@ func (q *Queries) InsertHoldEvent(ctx context.Context, arg InsertHoldEventParams
 		arg.CausationID,
 		arg.Traceparent,
 		arg.OccurredAt,
+		arg.AccountSeq,
+		arg.BookedAfter,
+		arg.PendingDebitAfter,
+		arg.ReservedAfter,
+		arg.PendingCreditAfter,
+		arg.CreditLimitAfter,
 	)
 	return err
 }

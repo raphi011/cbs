@@ -29,6 +29,7 @@ import (
 	"github.com/raphi011/cbs/ledger/internal/store"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/telemetry"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -60,6 +61,10 @@ type Config struct {
 	MonitorInterval time.Duration // between passes of the invariant monitor
 	MonitorSample   int           // accounts the monitor checks per tenant and pass
 	MonitorWindow   time.Duration // how far back the monitor checks transactions
+
+	// How long a command may be replayed, and how much longer its key is
+	// kept (ch. 10). Zero: idempotency.Default.
+	Idempotency idempotency.Window
 }
 
 const (
@@ -116,6 +121,10 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	cfg.MonitorInterval = cmp.Or(cfg.MonitorInterval, DefaultMonitorInterval)
 	cfg.MonitorSample = cmp.Or(cfg.MonitorSample, DefaultMonitorSample)
 	cfg.MonitorWindow = cmp.Or(cfg.MonitorWindow, DefaultMonitorWindow)
+	cfg.Idempotency = cmp.Or(cfg.Idempotency, idempotency.Default)
+	if err := cfg.Idempotency.Valid(); err != nil {
+		return nil, fmt.Errorf("ledger: %w", err)
+	}
 
 	passes, err := otel.Meter("github.com/raphi011/cbs/ledger").Int64Counter("ledger.monitor.passes",
 		metric.WithDescription("Passes of the invariant monitor, by result: ok, violation (an invariant is broken) or error (a check could not run)."))
@@ -151,7 +160,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	mux.Handle(api.NewHandler(router, cfg.Clock, tenant.HeaderResolver{}, connect.WithInterceptors(telemetry.Interceptor())))
+	mux.Handle(api.NewHandler(router, cfg.Clock, cfg.Idempotency, tenant.HeaderResolver{}, connect.WithInterceptors(telemetry.Interceptor())))
 	// gRPC needs HTTP/2, and without TLS that is h2c.
 	var handler http.Handler = mux
 	protocols := new(http.Protocols)

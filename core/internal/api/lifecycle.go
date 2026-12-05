@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -38,7 +39,7 @@ import (
 var (
 	// constraintKinds are the commands whose Ledger call replaces the
 	// account's constraints.
-	constraintKinds = []string{"BlockAccount", "UnblockAccount", "SetOverdraftLimit", "CloseAccount"}
+	constraintKinds = []string{"BlockAccount", "UnblockAccount", "FreezeAccount", "UnfreezeAccount", "SetOverdraftLimit", "CloseAccount"}
 	// reservedCodes are the type codes that have a command of their own:
 	// PostTransaction refuses them, and they are all the Ledger takes on an
 	// account that is closing.
@@ -65,6 +66,10 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 		return "OpenAccount", ""
 	case *corev1.PendingCommand_UnblockAccount:
 		return "UnblockAccount", c.UnblockAccount.GetAccountId()
+	case *corev1.PendingCommand_FreezeAccount:
+		return "FreezeAccount", c.FreezeAccount.GetAccountId()
+	case *corev1.PendingCommand_UnfreezeAccount:
+		return "UnfreezeAccount", c.UnfreezeAccount.GetAccountId()
 	case *corev1.PendingCommand_SetOverdraftLimit:
 		return "SetOverdraftLimit", c.SetOverdraftLimit.GetAccountId()
 	case *corev1.PendingCommand_PostManualAdjustment:
@@ -78,7 +83,7 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 	case *corev1.PendingCommand_CreateEntity:
 		return "CreateEntity", ""
 	case *corev1.PendingCommand_ClearSuspenseItem:
-		return "ClearSuspenseItem", c.ClearSuspenseItem.GetApplyToAccountId() // empty for a return
+		return "ClearSuspenseItem", cmp.Or(c.ClearSuspenseItem.GetApplyToAccountId(), c.ClearSuspenseItem.GetFreezeOnAccountId()) // empty for a return
 	case *corev1.PendingCommand_SetHookPolicy:
 		return "SetHookPolicy", ""
 	}
@@ -151,8 +156,15 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 		_, rejection, err := checkClearing(ctx, tx, cmd.GetClearSuspenseItem(), &a, lock)
 		return a, rejection, err
 	default:
-		if a.Status == accounts.StatusClosed {
+		frozen := a.FreezeHoldID != nil
+		switch {
+		case a.Status == accounts.StatusClosed:
 			return a, "account_closed", nil
+		// A freeze holds its debit block until it is lifted as a whole.
+		case frozen && (commandType == "FreezeAccount" || cmd.GetUnblockAccount().GetDebits()):
+			return a, "account_frozen", nil
+		case !frozen && commandType == "UnfreezeAccount":
+			return a, "account_not_frozen", nil
 		}
 	}
 	if c := cmd.GetSetPartyRole(); c != nil {
@@ -265,6 +277,44 @@ func (s *Service) UnblockAccount(ctx context.Context, req *connect.Request[corev
 	hash := commandlog.Hash("UnblockAccount", accountID.String(), strconv.FormatBool(m.GetDebits()), strconv.FormatBool(m.GetCredits()))
 	err = s.request(ctx, req, m.GetMeta(), hash, resp, &accountID,
 		&corev1.PendingCommand{Command: &corev1.PendingCommand_UnblockAccount{UnblockAccount: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// freezeReason is the reason of the earmark hold that keeps frozen money.
+const freezeReason = "freeze"
+
+func (s *Service) FreezeAccount(ctx context.Context, req *connect.Request[corev1.FreezeAccountRequest]) (*connect.Response[corev1.FreezeAccountResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	if len(m.GetAuthorityRef()) > maxKeyLen {
+		return nil, invalid("authority_ref: must have at most %d bytes", maxKeyLen)
+	}
+	resp := &corev1.FreezeAccountResponse{}
+	err = s.request(ctx, req, m.GetMeta(), commandlog.Hash("FreezeAccount", accountID.String(), m.GetAuthorityRef()), resp, &accountID,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_FreezeAccount{FreezeAccount: m}},
+		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) UnfreezeAccount(ctx context.Context, req *connect.Request[corev1.UnfreezeAccountRequest]) (*connect.Response[corev1.UnfreezeAccountResponse], error) {
+	m := req.Msg
+	accountID, err := parseID("account_id", m.GetAccountId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &corev1.UnfreezeAccountResponse{}
+	err = s.request(ctx, req, m.GetMeta(), commandlog.Hash("UnfreezeAccount", accountID.String()), resp, &accountID,
+		&corev1.PendingCommand{Command: &corev1.PendingCommand_UnfreezeAccount{UnfreezeAccount: m}},
 		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
 	if err != nil {
 		return nil, err
@@ -457,7 +507,7 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 	case *corev1.PendingCommand_SetHookPolicy:
 		// Core's own data: no Ledger call, the command ends here.
 		m := c.SetHookPolicy
-		return p, hooks.Set(ctx, tx, tenantID, m.GetTypeCode(), hookModes[m.GetMode()], m.GetTimeoutMs(), approvalID, s.clock.Now())
+		return p, hooks.Set(ctx, tx, tenantID, m.GetTypeCode(), hookModes[m.GetMode()], m.GetTimeoutMs(), m.GetDivertTypeCode(), approvalID, s.clock.Now())
 	case *corev1.PendingCommand_CreateEntity:
 		created, err := beginEntity(ctx, tx, tenantID, c.CreateEntity, ledgerMeta)
 		created.executes = p.executes
@@ -476,7 +526,7 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 		if !a.AccountID.IsZero() {
 			account = &a
 		}
-		cleared, err := clearSuspenseItem(ctx, tx, item, account, ledgerMeta)
+		cleared, err := clearSuspenseItem(ctx, tx, item, account, c.ClearSuspenseItem.GetFreezeOnAccountId() != "", ledgerMeta)
 		cleared.executes = p.executes
 		return cleared, err
 	case *corev1.PendingCommand_OpenAccount:
@@ -499,12 +549,31 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 		p.accountID = &accountID
 		p.ledgerRequest = &ledgerv1.OpenAccountRequest{
 			Meta: ledgerMeta, EntityId: product.EntityID.String(), AssetId: product.AssetID.String(), Checked: true,
+			NormalSide: ledgerv1.Direction_DIRECTION_CREDIT, // a deposit: what the bank owes
 		}
 		return p, parties.SetRole(ctx, tx, tenantID, accountID, c.OpenAccount.GetPartyId(), parties.Owner)
 	case *corev1.PendingCommand_UnblockAccount:
 		a.BlockDebits = a.BlockDebits && !c.UnblockAccount.GetDebits()
 		a.BlockCredits = a.BlockCredits && !c.UnblockAccount.GetCredits()
 		return constrain(ctx, tx, a, p.executes, ledgerMeta)
+	case *corev1.PendingCommand_FreezeAccount:
+		// The block and the hold in one Ledger transaction: nothing leaves
+		// between them, and no credit lands outside the hold.
+		a.BlockDebits = true
+		frozen, err := constrain(ctx, tx, a, p.executes, ledgerMeta)
+		if err == nil {
+			frozen.ledgerRequest.(*ledgerv1.SetAccountConstraintsRequest).OpenSweepHold = &ledgerv1.NewSweepHold{
+				Kind: ledgerv1.HoldKind_HOLD_KIND_EARMARK, Reason: freezeReason, ExternalRef: c.FreezeAccount.GetAuthorityRef(),
+			}
+		}
+		return frozen, err
+	case *corev1.PendingCommand_UnfreezeAccount:
+		a.BlockDebits, a.FreezeHoldID = false, nil
+		lifted, err := constrain(ctx, tx, a, p.executes, ledgerMeta)
+		if err == nil {
+			lifted.ledgerRequest.(*ledgerv1.SetAccountConstraintsRequest).ReleaseSweepHold = true
+		}
+		return lifted, err
 	case *corev1.PendingCommand_SetOverdraftLimit:
 		if a.CreditLimit, err = money.Parse(c.SetOverdraftLimit.GetLimit()); err != nil {
 			return p, err
@@ -596,6 +665,9 @@ func constrain(ctx context.Context, tx pgx.Tx, a accounts.Account, executes stri
 	if a.Status == accounts.StatusClosing {
 		req.TypeCodeAllowlist = &ledgerv1.TypeCodeAllowlist{TypeCodes: reservedCodes}
 	}
+	if a.FreezeHoldID != nil {
+		req.SweepHoldId = a.FreezeHoldID.String()
+	}
 	return prepared{accountID: &a.AccountID, executes: executes, ledgerRequest: req}, nil
 }
 
@@ -650,7 +722,18 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 		if err != nil {
 			return nil, "", err
 		}
-		if err := accounts.SetConstraints(ctx, tx, *in.AccountID, sent.GetBlockDebits(), sent.GetBlockCredits(), limit); err != nil {
+		// The freeze hold is the one the sweep flag points at: opened by
+		// this command, or restated by it.
+		holdText := cmp.Or(answer.(*ledgerv1.SetAccountConstraintsResponse).GetSweepHold().GetHoldId(), sent.GetSweepHoldId())
+		var freezeHoldID *id.ID
+		if holdText != "" {
+			holdID, err := id.Parse(holdText)
+			if err != nil {
+				return nil, "", fmt.Errorf("intent %s: sweep hold: %w", in.IntentID, err)
+			}
+			freezeHoldID = &holdID
+		}
+		if err := accounts.SetConstraints(ctx, tx, *in.AccountID, sent.GetBlockDebits(), sent.GetBlockCredits(), limit, freezeHoldID); err != nil {
 			return nil, "", err
 		}
 		if in.Executes == "CloseAccount" {
@@ -661,19 +744,21 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 		}
 		// A command that asks for what the account has already changes
 		// nothing and has no event.
-		if in.Executes != "CloseAccount" && was.BlockDebits == sent.GetBlockDebits() && was.BlockCredits == sent.GetBlockCredits() && was.CreditLimit.Cmp(limit) == 0 {
+		if in.Executes != "CloseAccount" && was.BlockDebits == sent.GetBlockDebits() && was.BlockCredits == sent.GetBlockCredits() &&
+			was.CreditLimit.Cmp(limit) == 0 && (was.FreezeHoldID == nil) == (freezeHoldID == nil) {
 			return constraintsResponse(in, rejection)
 		}
 		account := in.AccountID.String()
 		err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
 			switch in.Executes {
-			case "BlockAccount":
+			case "BlockAccount", "FreezeAccount":
 				e.Payload = &eventsv1.Event_AccountBlocked{AccountBlocked: &eventsv1.AccountBlocked{
 					AccountId: account, BlockDebits: sent.GetBlockDebits(), BlockCredits: sent.GetBlockCredits(),
+					Frozen: holdText != "", FreezeHoldId: holdText, AuthorityRef: sent.GetOpenSweepHold().GetExternalRef(),
 				}}
-			case "UnblockAccount":
+			case "UnblockAccount", "UnfreezeAccount":
 				e.Payload = &eventsv1.Event_AccountUnblocked{AccountUnblocked: &eventsv1.AccountUnblocked{
-					AccountId: account, BlockDebits: sent.GetBlockDebits(), BlockCredits: sent.GetBlockCredits(),
+					AccountId: account, BlockDebits: sent.GetBlockDebits(), BlockCredits: sent.GetBlockCredits(), Frozen: holdText != "",
 				}}
 			case "SetOverdraftLimit":
 				e.Payload = &eventsv1.Event_LimitChanged{LimitChanged: &eventsv1.LimitChanged{
@@ -839,6 +924,9 @@ func (s *Service) CompleteClosure(ctx context.Context, req *connect.Request[core
 				return prepared{}, err
 			case a.Status != accounts.StatusClosing:
 				resp.RejectionReason = "account_not_closing"
+			case a.FreezeHoldID != nil:
+				// The Ledger would say holds_open; this says which hold (ch. 9).
+				resp.RejectionReason = "account_frozen"
 			default:
 				// The last fee comes before the end: after it nothing is booked.
 				if _, due, err := s.nextFee(ctx, tx, tenantID, a, nil); err != nil {

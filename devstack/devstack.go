@@ -123,7 +123,9 @@ func Call(coreAddr, token, method string, request map[string]any) (map[string]an
 // it verifies first: the maker asks, the checker approves. The idempotency
 // keys start with key. It returns the account, which is active.
 func OpenAccount(coreAddr, maker, checker, partyID, key string) (map[string]any, error) {
-	meta := func(step string) map[string]any { return map[string]any{"idempotencyKey": key + "-" + step} }
+	meta := func(step string) map[string]any {
+		return map[string]any{"idempotencyKey": key + "-" + step, "issuedAt": time.Now().UTC().Format(time.RFC3339Nano)}
+	}
 	if _, err := Call(coreAddr, maker, "SetPartyStatus", map[string]any{"meta": meta("verify"), "partyId": partyID, "status": "PARTY_STATUS_VERIFIED"}); err != nil {
 		return nil, err
 	}
@@ -296,12 +298,12 @@ func (s *Stack) StartLedger() (err error) {
 // tenant's topics go when it stops too: each run has a new tenant, and the
 // broker of `make up` has room for the partitions of about eight.
 func (s *Stack) Relay() error {
-	gateway, err := s.Build("./gateway/cmd/gateway")
+	gateway, err := s.gateway() // migrated: the relay reads its publication
 	if err != nil {
 		return err
 	}
 	dropSlots := func() error {
-		for _, name := range []string{"GATEWAY_LEDGER_RELAY_DSN", "GATEWAY_CORE_RELAY_DSN"} {
+		for _, name := range []string{"GATEWAY_LEDGER_RELAY_DSN", "GATEWAY_CORE_RELAY_DSN", "GATEWAY_RELAY_DSN"} {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			conn, err := pgx.Connect(ctx, s.dsn[name])
@@ -330,7 +332,7 @@ func (s *Stack) Relay() error {
 	if err := s.Serve("", gateway, "relay"); err != nil {
 		return err
 	}
-	return WaitRelay(s.dsn["GATEWAY_LEDGER_RELAY_DSN"], s.dsn["GATEWAY_CORE_RELAY_DSN"])
+	return WaitRelay(s.dsn["GATEWAY_LEDGER_RELAY_DSN"], s.dsn["GATEWAY_CORE_RELAY_DSN"], s.dsn["GATEWAY_RELAY_DSN"])
 }
 
 // WaitRelay returns once a relay reads the log of each database: what is
@@ -386,6 +388,26 @@ func (s *Stack) Gateway(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// AddEndpoint registers an endpoint of the stack's tenant at an http or
+// private address and returns its id, the id of its signing key and the
+// key's public half in base64.
+func (s *Stack) AddEndpoint(url string) (endpointID, keyID, publicKey string, err error) {
+	printed, err := s.Gateway("admin", "add-endpoint", "-allow-private-endpoints", s.TenantID, url)
+	if err != nil {
+		return "", "", "", err
+	}
+	return EndpointFields(printed)
+}
+
+// EndpointFields splits what `gateway admin add-endpoint` prints.
+func EndpointFields(printed string) (endpointID, keyID, publicKey string, err error) {
+	f := strings.Fields(printed)
+	if len(f) != 3 {
+		return "", "", "", fmt.Errorf("gateway admin add-endpoint printed %q, want the endpoint's id, its key's id and the public key", printed)
+	}
+	return f[0], f[1], f[2], nil
+}
+
 // SimRail starts the simulated rail against Core's listener for services.
 // It needs Relay: Core's events tell it of cleared suspense items.
 func (s *Stack) SimRail() error {
@@ -420,16 +442,16 @@ func (s *Stack) AssetScale(code string) (int, error) {
 	return 0, fmt.Errorf("the tenant has no asset %s", code)
 }
 
-// Webhooks starts the sender of webhooks, with a signing key of the run. It
-// sends to http and to private addresses too, looks for a new tenant's
-// topics every second, and parks an event after 35 seconds of failures
-// instead of a day. `gateway admin public-key` prints the key's public half.
+// Webhooks starts the sender of webhooks, with a wrapping key of the run
+// for the endpoints' signing keys. It sends to http and to private
+// addresses too, looks for a new tenant's topics every second, and parks an
+// event after 35 seconds of failures instead of a day.
 func (s *Stack) Webhooks() error {
 	gateway, err := s.gateway()
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(s.dir, "signing.key"), []byte(randomHex()), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(s.dir, "wrapping.key"), []byte(randomHex()), 0o600); err != nil {
 		return err
 	}
 	return s.Serve("", gateway, "webhooks", "-allow-private-endpoints", "-metadata-interval", "1s", "-schedule", "5s,10s,20s")
@@ -472,7 +494,7 @@ const SyntheticAddr = "127.0.0.1:8087"
 // Synthetic runs rounds of the synthetic-tenant check on an account of the
 // stack's tenant, as a service with a certificate of its own, and returns
 // what it printed, and an error if a round failed. The tenant needs an
-// endpoint at SyntheticAddr.
+// endpoint at SyntheticAddr; webhookKey is that endpoint's public key.
 func (s *Stack) Synthetic(accountID, webhookKey string, rounds int) (string, error) {
 	gateway, err := s.gateway()
 	if err != nil {
@@ -561,7 +583,7 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 	for name, dsn := range map[string]string{
 		"LEDGER_OWNER_DSN": "ledger_owner@cbs_ledger", "LEDGER_APP_DSN": "ledger_app@cbs_ledger",
 		"CORE_OWNER_DSN": "core_owner@cbs_core", "CORE_APP_DSN": "core_app@cbs_core",
-		"GATEWAY_LEDGER_RELAY_DSN": "ledger_relay@cbs_ledger", "GATEWAY_CORE_RELAY_DSN": "core_relay@cbs_core",
+		"GATEWAY_LEDGER_RELAY_DSN": "ledger_relay@cbs_ledger", "GATEWAY_CORE_RELAY_DSN": "core_relay@cbs_core", "GATEWAY_RELAY_DSN": "gateway_relay@cbs_gateway",
 		"GATEWAY_OWNER_DSN": "gateway_owner@cbs_gateway", "GATEWAY_APP_DSN": "gateway_app@cbs_gateway",
 	} {
 		if s.dsn[name] = os.Getenv(name); s.dsn[name] == "" {
@@ -586,7 +608,7 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 		"CORE_HOOK_URL=https://"+HooksAddr,
 		"CORE_HOOK_TLS_CA="+coreTLS.CA, "CORE_HOOK_TLS_CERT="+coreTLS.Cert, "CORE_HOOK_TLS_KEY="+coreTLS.Key,
 		"CORE_SERVICE_ALLOW="+ServiceAllow, "CORE_SERVICE_TYPE_CODES="+ServiceTypeCodes,
-		"GATEWAY_SIGNING_KEY_FILE="+filepath.Join(dir, "signing.key"), // written by Webhooks
+		"GATEWAY_WRAPPING_KEY_FILE="+filepath.Join(dir, "wrapping.key"), // written by Webhooks
 		"GATEWAY_CORE_URL=https://"+s.ServiceAddr,
 		"GATEWAY_CORE_TLS_CA="+gatewayTLS.CA, "GATEWAY_CORE_TLS_CERT="+gatewayTLS.Cert, "GATEWAY_CORE_TLS_KEY="+gatewayTLS.Key,
 		"CORE_OIDC_ISSUER="+Issuer, "CORE_OIDC_AUDIENCE="+ClientID, "CONSOLE_OIDC_CLIENT_SECRET="+ClientSecret)

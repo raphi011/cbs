@@ -1,6 +1,7 @@
 // Package commandlog records every command with its outcome, accepted or
 // rejected. A row is written once, complete, in the transaction that decides
-// the command, so the log is also the idempotency store.
+// the command, and kept. Which command a key answers with is in the key
+// store, which is dropped by day (ch. 10).
 package commandlog
 
 import (
@@ -8,8 +9,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/raphi011/cbs/core/internal/commandlog/store"
 	"github.com/raphi011/cbs/platform/id"
@@ -26,8 +29,26 @@ func Lock(ctx context.Context, db store.DBTX, tenantID id.ID, key string) error 
 	return store.New(db).Lock(ctx, store.LockParams{TenantID: tenantID, IdempotencyKey: key})
 }
 
-func Get(ctx context.Context, db store.DBTX, key string) (e Entry, found bool, err error) {
-	e, err = store.New(db).Get(ctx, key)
+// OfKey returns the command the key answers with, among the keys received
+// since then: the id of its log row or, until it has an outcome, of its
+// intent.
+func OfKey(ctx context.Context, db store.DBTX, key string, since time.Time) (commandID id.ID, found bool, err error) {
+	commandID, err = store.New(db).OfKey(ctx, store.OfKeyParams{IdempotencyKey: key, Since: pgtype.Timestamptz{Time: since, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return commandID, false, nil
+	}
+	return commandID, err == nil, err
+}
+
+// InsertKey makes the key answer with the command from now on.
+func InsertKey(ctx context.Context, db store.DBTX, tenantID id.ID, key string, received time.Time, commandID id.ID) error {
+	return store.New(db).InsertKey(ctx, store.InsertKeyParams{
+		TenantID: tenantID, IdempotencyKey: key, ReceivedAt: pgtype.Timestamptz{Time: received, Valid: true}, CommandID: commandID,
+	})
+}
+
+func Get(ctx context.Context, db store.DBTX, commandID id.ID) (e Entry, found bool, err error) {
+	e, err = store.New(db).Get(ctx, commandID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, false, nil
 	}

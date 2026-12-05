@@ -6,10 +6,10 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 
 - G4 Ids are not monotonic within one millisecond, so rows of one instant have no order.
 - G9 A Ledger without TLS (loopback only) trusts the tenant header.
-- G184 No idempotency window (ch. 10): no command of the Ledger or Core carries its issue time, and rows of `commands` and `command_log` are never dropped.
-- G185 An account has no normal side (ch. 2): `checked` floors available on a debit only, so a credit can take a debit-normal account above zero.
-- G186 No hold kind `incoming` and no pending-credit balance (ch. 2).
-- G187 No value-dated balance or snapshot per day; `balance.value_dated_changed` has no source (ch. 2, ch. 5).
+- G197 Commands under a key that is fixed by what they are for (bootstrap, internal-account job, day close, the scheduler's fee and closure commands, the rail's steps) are stamped when made, so a repeat after window plus margin is a new command: a bootstrap that stopped half way and is repeated days later fails on what it already created, and a rail step retried for longer than that could book twice.
+- G198 `commands` and `command_log` themselves are never dropped or archived; only the keys are.
+- G195 Core has no command that creates or captures an incoming hold: the first user is the custody adapter (step 8).
+- G187 No snapshot per day (step 4.1), and no value-dated balance, so `balance.value_dated_changed` has no source (step 5; ch. 2, ch. 5).
 - G11 A balance beyond 38 digits is a database error, not a rejection.
 - G14 Holds of a suspended tenant do not expire until it is active again.
 - G22 `VerifyChain` reads a whole account in one request.
@@ -59,8 +59,7 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 
 ## Events and relay
 
-- G188 `ledger_events` publishes whole rows of `balances`, a mutable table, with updates; the book's publication is declared columns (ch. 5).
-- G189 The Gateway has no outbox: adapter and plugin facts (`payment.received`, `statement.issued`) have no publication path (ch. 4).
+- G189 A third-party plugin has no way to report its own facts: the idempotent command at the edge that writes the Gateway's outbox is not built (ch. 4); it needs the edge's idempotency (G139). `statement.issued` and the other adapter facts of ch. 5 have no adapter yet.
 - G99 A day without an outbox partition fails every command with an event; nothing alerts before the 90 days run out.
 - G101 A stuck opening emits `command.intent_stuck` for an account that never had `account.opened`. A resolved intent has no event.
 - G102 `occurred_at` is when Core recorded the outcome, possibly days after the Ledger executed.
@@ -76,11 +75,11 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G115 The restricted topic is a name only: no ACL, no broker auth. Redaction does not reach the topics.
 - G117 Each relay holds two replication connections and slots of `make up`'s 10. A killed test leaves slots that retain WAL (`dev.md`).
 - G118 No alert on relay lag; a relay that is behind after a start reports nothing.
-- G190 One Ed25519 signer for every webhook endpoint; the book has a key per endpoint (ch. 6).
-- G119 `hold.released` after a capture does not name the transaction; `reason` and `external_ref` are unclassified on both topics; two hold events in one transaction carry the same balance.
+- G119 `hold.released` after a capture does not name the transaction; `reason` and `external_ref` are unclassified on both topics.
 - G120 Topics have the broker's 7-day retention and no archive; the partition count (12) must never change and nothing enforces it.
 - G121 Redpanda v26.3.1 exited with 133 on arm64; v25.3.1 is pinned. amd64 untried.
 - G122 An `account_not_found` rejection is published under an account id that exists nowhere.
+- G196 A change of the credit limit alone publishes nothing: the next posting or hold event of the account carries the new limit. `limit.changed` is Core's and not built.
 - G123 Untested in the relay: a keepalive between begin and commit; `DropPartitions` without its lock; Postgres or broker restart; two relays on one slot; an oversized transaction; an unchanged out-of-line column; hold vs transaction order on the topic; a tenant on its own database.
 
 ## Webhooks and edge
@@ -93,7 +92,7 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G128 A topic new to the group is read from the start; a new endpoint gets nothing from before it was added.
 - G129 One slow endpoint can hold all 20 workers; no limit per endpoint or tenant, no circuit breaker.
 - G130 A job River discards after 25 failures leaves its stream waiting, not parked.
-- G131 One signing key for all tenants, from a file; no rotation path. The book wants an HSM.
+- G131 The key that wraps the endpoints' signing keys is a file, read by the webhook sender, the edge and `admin add-endpoint`, and the Ledger's root key is a file too: no key management service or HSM (ch. 6). An endpoint's key cannot be rotated, and the sender keeps an unwrapped key for as long as it runs.
 - G132 `gateway admin` has no audit record and takes any tenant id.
 - G133 Untested in the webhooks: a hard kill, two instances, broker or Postgres away, a public https endpoint, the binary's commands, and four mutations each behind another check.
 - G138 No rate limit or admission control at the edge; no bound on endpoints per tenant; lists are not paged.
@@ -122,14 +121,13 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G160 `SuspenseControl` runs in tests only (step 4).
 - G161 The suspense list shows personal data without read audit; a redaction would not reach `suspense_items` and `simrail_payments`.
 - G162 A maker may post any unreserved type code, the rail's among them.
-- G163 `payment.received` and `payment.returned` are not built; nothing tells the scheme of a rejected or returned payment.
+- G163 Nothing tells the scheme of a rejected or returned payment: `payment.returned` is published, but the simulated rail sends the scheme no message.
 - G165 The rail drops to a log line: a message that waited 1800 times, a capture Core refused after the scheme accepted, a refused `ReleaseHold`. A redelivered payment with other content is a silent duplicate.
 - G166 A return refused for another reason than a closed account lands in suspense as `closed_account`.
 - G167 A cached identifier that moved books on the account it left for up to 5 minutes.
 - G168 One `gateway simrail` per Gateway database.
 - G169 Untested on the rail: a lost answer after the first step, two steps at once, cache TTL, a dropped message, `asset_mismatch` and `entity_mismatch`, `reject` of a captured payment, bad flags.
 - G170 One hook per type code and one in the host; no provider registry or conformance kit.
-- G171 A vetoed payment in is `rejected` at the rail, not held in suspense, and not retried: `hook_policies` has no veto action and `suspense_items.reason` no screening value (ch. 4). No freeze from a debit block with a sweep hold (ch. 2).
 - G172 Hooks have no metric.
 - G173 The hook request with personal fields is kept in `intents.hook_request`, where a redaction would not reach it.
 - G174 Two policy approvals for one type code at once: the second fails with an internal error. Untested: concurrent completions asking the hook, a crash between veto and command log.

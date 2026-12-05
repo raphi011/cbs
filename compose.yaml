@@ -12,6 +12,7 @@ x-stack-env: &stack-env
   GATEWAY_APP_DSN: postgres://gateway_app:gateway_app@postgres:5432/cbs_stack_gateway?sslmode=disable
   GATEWAY_LEDGER_RELAY_DSN: postgres://ledger_relay:ledger_relay@postgres:5432/cbs_stack_ledger?sslmode=disable
   GATEWAY_CORE_RELAY_DSN: postgres://core_relay:core_relay@postgres:5432/cbs_stack_core?sslmode=disable
+  GATEWAY_RELAY_DSN: postgres://gateway_relay:gateway_relay@postgres:5432/cbs_stack_gateway?sslmode=disable
   LEDGER_ROOT_KEY_FILE: /run/cbs/root.key
   LEDGER_ROOT_DIR: /run/cbs/roots
   LEDGER_TLS_CA: /run/cbs/ca.pem
@@ -32,7 +33,7 @@ x-stack-env: &stack-env
   CORE_OIDC_ISSUER: http://127.0.0.1:5556/dex
   CORE_OIDC_AUDIENCE: console
   GATEWAY_BROKERS: redpanda:9092
-  GATEWAY_SIGNING_KEY_FILE: /run/cbs/signing.key
+  GATEWAY_WRAPPING_KEY_FILE: /run/cbs/wrapping.key
   GATEWAY_WEBHOOKS_GROUP: cbs-stack-webhooks
   # The synthetic-tenant check at Core, with a certificate of its own.
   GATEWAY_CORE_URL: https://127.0.0.1:8443

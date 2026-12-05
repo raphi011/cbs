@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/core/internal/postingrules/store"
 	"github.com/raphi011/cbs/platform/id"
 )
@@ -72,6 +73,20 @@ type NewLeg struct{ Direction, InternalAccountCode, GL string }
 // Customer and Internal build the legs of a rule.
 func Customer(direction, gl string) NewLeg       { return NewLeg{Direction: direction, GL: gl} }
 func Internal(direction, code, gl string) NewLeg { return NewLeg{direction, code, gl} }
+
+// CreateCode names an internal account code and the side its balance is
+// expected on, before a rule or an account uses it.
+func CreateCode(ctx context.Context, db store.DBTX, tenantID id.ID, code, normalSide string) error {
+	return store.New(db).InsertCode(ctx, store.InsertCodeParams{TenantID: tenantID, Code: code, NormalSide: normalSide})
+}
+
+// LedgerSide is a side in the Ledger's contract.
+func LedgerSide(side string) ledgerv1.Direction {
+	if side == Debit {
+		return ledgerv1.Direction_DIRECTION_DEBIT
+	}
+	return ledgerv1.Direction_DIRECTION_CREDIT
+}
 
 type InternalAccountRow = store.InsertInternalAccountParams
 

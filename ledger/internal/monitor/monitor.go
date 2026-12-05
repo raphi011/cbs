@@ -75,7 +75,7 @@ func Accounts(ctx context.Context, q *store.Queries, accountIDs []id.ID) error {
 		return err
 	}
 	if len(sums) > 0 {
-		return violation("pending_debit or reserved is not the sum of the open holds of accounts %v", sums)
+		return violation("pending_debit, reserved or pending_credit is not the sum of the open holds of accounts %v", sums)
 	}
 	holds, err := q.ListOpenHoldMismatches(ctx, accountIDs)
 	if err != nil {

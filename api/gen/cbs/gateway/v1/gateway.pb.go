@@ -78,8 +78,13 @@ func (x *AddEndpointRequest) GetRestricted() bool {
 }
 
 type AddEndpointResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EndpointId    string                 `protobuf:"bytes,1,opt,name=endpoint_id,json=endpointId,proto3" json:"endpoint_id,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	EndpointId string                 `protobuf:"bytes,1,opt,name=endpoint_id,json=endpointId,proto3" json:"endpoint_id,omitempty"`
+	// The endpoint's own signing key, made with it: every delivery to it is
+	// signed with this key and names key_id in Webhook-Key-Id. The public
+	// half, 32 bytes of Ed25519.
+	KeyId         string `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	PublicKey     []byte `protobuf:"bytes,3,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -119,6 +124,20 @@ func (x *AddEndpointResponse) GetEndpointId() string {
 		return x.EndpointId
 	}
 	return ""
+}
+
+func (x *AddEndpointResponse) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *AddEndpointResponse) GetPublicKey() []byte {
+	if x != nil {
+		return x.PublicKey
+	}
+	return nil
 }
 
 type ListEndpointsRequest struct {
@@ -207,6 +226,8 @@ type Endpoint struct {
 	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	Restricted    bool                   `protobuf:"varint,3,opt,name=restricted,proto3" json:"restricted,omitempty"`
 	Disabled      bool                   `protobuf:"varint,4,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	KeyId         string                 `protobuf:"bytes,5,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	PublicKey     []byte                 `protobuf:"bytes,6,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -267,6 +288,20 @@ func (x *Endpoint) GetDisabled() bool {
 		return x.Disabled
 	}
 	return false
+}
+
+func (x *Endpoint) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *Endpoint) GetPublicKey() []byte {
+	if x != nil {
+		return x.PublicKey
+	}
+	return nil
 }
 
 type DisableEndpointRequest struct {
@@ -1291,13 +1326,16 @@ const file_cbs_gateway_v1_gateway_proto_rawDesc = "" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1e\n" +
 	"\n" +
 	"restricted\x18\x02 \x01(\bR\n" +
-	"restricted\"6\n" +
+	"restricted\"l\n" +
 	"\x13AddEndpointResponse\x12\x1f\n" +
 	"\vendpoint_id\x18\x01 \x01(\tR\n" +
-	"endpointId\"\x16\n" +
+	"endpointId\x12\x15\n" +
+	"\x06key_id\x18\x02 \x01(\tR\x05keyId\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x03 \x01(\fR\tpublicKey\"\x16\n" +
 	"\x14ListEndpointsRequest\"O\n" +
 	"\x15ListEndpointsResponse\x126\n" +
-	"\tendpoints\x18\x01 \x03(\v2\x18.cbs.gateway.v1.EndpointR\tendpoints\"y\n" +
+	"\tendpoints\x18\x01 \x03(\v2\x18.cbs.gateway.v1.EndpointR\tendpoints\"\xaf\x01\n" +
 	"\bEndpoint\x12\x1f\n" +
 	"\vendpoint_id\x18\x01 \x01(\tR\n" +
 	"endpointId\x12\x10\n" +
@@ -1305,7 +1343,10 @@ const file_cbs_gateway_v1_gateway_proto_rawDesc = "" +
 	"\n" +
 	"restricted\x18\x03 \x01(\bR\n" +
 	"restricted\x12\x1a\n" +
-	"\bdisabled\x18\x04 \x01(\bR\bdisabled\"9\n" +
+	"\bdisabled\x18\x04 \x01(\bR\bdisabled\x12\x15\n" +
+	"\x06key_id\x18\x05 \x01(\tR\x05keyId\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x06 \x01(\fR\tpublicKey\"9\n" +
 	"\x16DisableEndpointRequest\x12\x1f\n" +
 	"\vendpoint_id\x18\x01 \x01(\tR\n" +
 	"endpointId\"\x19\n" +

@@ -22,6 +22,8 @@ import (
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	ledgerv1 "github.com/raphi011/cbs/api/gen/cbs/ledger/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
 	portsv1 "github.com/raphi011/cbs/api/gen/cbs/ports/v1"
@@ -34,6 +36,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/idempotency"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
 )
@@ -47,10 +50,11 @@ type Service struct {
 	limits Limits
 }
 
-// Limits bound the intent recovery.
+// Limits bound the intent recovery and the replay of a command.
 type Limits struct {
 	RecoveryAge      time.Duration // how long an intent is pending before recovery takes it
 	RecoveryAttempts int           // failed passes after which an intent is stuck
+	Keys             idempotency.Window
 }
 
 func New(router *tenant.Router, c clock.Clock, ledger ledgerv1connect.LedgerServiceClient, hookHost portsv1connect.HookServiceClient, jobs *scheduler.Queue, limits Limits) *Service {
@@ -235,6 +239,8 @@ var kinds = map[string]kind{
 	"PostManualAdjustment":    {send(ledgerv1connect.LedgerServiceClient.PostTransaction), applyManualAdjustment},
 	"BlockAccount":            {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
 	"UnblockAccount":          {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"FreezeAccount":           {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
+	"UnfreezeAccount":         {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
 	"SetOverdraftLimit":       {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
 	"CloseAccount":            {send(ledgerv1connect.LedgerServiceClient.SetAccountConstraints), applyConstraints},
 	"CompleteClosure":         {send(ledgerv1connect.LedgerServiceClient.CloseAccount), applyCompleteClosure},
@@ -265,6 +271,9 @@ type prepared struct {
 	// nil: the type has no hook.
 	hookRequest *portsv1.PreCommitRequest
 	hookPolicy  *int32
+	// divertRequest is sent to the Ledger in place of ledgerRequest if the
+	// hook vetoes under a policy that diverts.
+	divertRequest proto.Message
 }
 
 // run executes a command once per idempotency key. In one transaction it
@@ -273,6 +282,9 @@ type prepared struct {
 // becomes an intent. The intent is then
 // completed outside that transaction. A replay returns the stored response;
 // a replay of a command whose intent is still pending completes it.
+//
+// The issue time is checked before anything else (ch. 10): a command that
+// passes still finds its key among those of the window and its margin.
 func (s *Service) run(
 	ctx context.Context, header http.Header, meta *corev1.CommandMeta, commandType string, hash []byte, resp proto.Message,
 	prepare func(tx pgx.Tx, tenantID id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error),
@@ -281,6 +293,11 @@ func (s *Service) run(
 	if key == "" || len(key) > maxKeyLen {
 		return invalid("meta.idempotency_key: must have 1 to %d bytes", maxKeyLen)
 	}
+	at := s.clock.Now()
+	if err := s.limits.Keys.Check(at, meta.GetIssuedAt()); err != nil {
+		return err
+	}
+	issued := pgtype.Timestamptz{Time: meta.GetIssuedAt().AsTime(), Valid: true}
 	actor := authz.From(ctx).Subject
 	var response []byte
 	var pending *intents.Intent
@@ -294,18 +311,28 @@ func (s *Service) run(
 			return err
 		}
 		used := connect.NewError(connect.CodeAlreadyExists, errors.New("idempotency key was used before with another command or payload"))
-		if entry, found, err := commandlog.Get(ctx, tx, key); err != nil {
+		commandID, replay, err := commandlog.OfKey(ctx, tx, key, s.limits.Keys.Since(at))
+		if err != nil {
 			return err
-		} else if found {
-			if entry.CommandType != commandType || !bytes.Equal(entry.RequestHash, hash) {
-				return used
-			}
-			response = entry.Response
-			return nil
 		}
-		if in, found, err := intents.ByKey(ctx, tx, key); err != nil {
-			return err
-		} else if found {
+		if replay {
+			if entry, found, err := commandlog.Get(ctx, tx, commandID); err != nil {
+				return err
+			} else if found {
+				if entry.CommandType != commandType || !bytes.Equal(entry.RequestHash, hash) {
+					return used
+				}
+				response = entry.Response
+				return nil
+			}
+			// No outcome yet: the key's command is an intent.
+			in, found, err := intents.Get(ctx, tx, commandID)
+			switch {
+			case err != nil:
+				return err
+			case !found:
+				return fmt.Errorf("idempotency key %q: command %s has neither a log row nor an intent", key, commandID)
+			}
 			switch {
 			case in.CommandType != commandType || !bytes.Equal(in.RequestHash, hash):
 				return used
@@ -321,13 +348,20 @@ func (s *Service) run(
 			return nil
 		}
 
-		now := pgtype.Timestamptz{Time: s.clock.Now(), Valid: true}
-		intentID := id.New(s.clock)
+		now := pgtype.Timestamptz{Time: at, Valid: true}
+		// Also the command's id in the log, with or without an intent.
+		intentID := id.NewAt(at)
 		p, err := prepare(tx, tenantID, &ledgerv1.CommandMeta{
 			IdempotencyKey: intents.LedgerKey(intentID), Actor: actor,
 			CorrelationId: meta.GetCorrelationId(), CausationId: key,
+			// The intent's time: recovery resends the stored request, so
+			// the Ledger refuses it once it is older than its window.
+			IssuedAt: timestamppb.New(now.Time),
 		})
 		if err != nil {
+			return err
+		}
+		if err := commandlog.InsertKey(ctx, tx, tenantID, key, at, intentID); err != nil {
 			return err
 		}
 		if p.rejection != "" || p.ledgerRequest == nil {
@@ -339,19 +373,24 @@ func (s *Service) run(
 				outcome = "rejected"
 			}
 			return commandlog.Insert(ctx, tx, commandlog.New{
-				TenantID: tenantID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
+				TenantID: tenantID, CommandID: intentID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
 				Outcome: outcome, RejectionReason: optional(p.rejection), Response: response, AccountID: p.accountID,
 				Actor: actor, CorrelationID: optional(meta.GetCorrelationId()),
-				Traceparent: optional(header.Get("Traceparent")), ReceivedAt: now,
+				Traceparent: optional(header.Get("Traceparent")), IssuedAt: issued, ReceivedAt: now,
 			})
 		}
 		request, err := proto.Marshal(p.ledgerRequest)
 		if err != nil {
 			return err
 		}
-		var hookRequest []byte
+		var hookRequest, divertRequest []byte
 		if p.hookRequest != nil {
 			if hookRequest, err = proto.Marshal(p.hookRequest); err != nil {
+				return err
+			}
+		}
+		if p.divertRequest != nil {
+			if divertRequest, err = proto.Marshal(p.divertRequest); err != nil {
 				return err
 			}
 		}
@@ -359,6 +398,7 @@ func (s *Service) run(
 			TenantID: tenantID, IntentID: intentID, IdempotencyKey: key, CommandType: commandType, RequestHash: hash,
 			AccountID: p.accountID, LedgerRequest: request, Status: intents.StatusPending, Actor: actor,
 			CorrelationID: optional(meta.GetCorrelationId()), Traceparent: optional(header.Get("Traceparent")), CreatedAt: now,
+			IssuedAt: issued, DivertRequest: divertRequest,
 			Executes: cmp.Or(p.executes, commandType), HookRequest: hookRequest, HookPolicyVersion: p.hookPolicy,
 		}
 		pending = &in
@@ -366,7 +406,7 @@ func (s *Service) run(
 			TenantID: in.TenantID, IntentID: in.IntentID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType,
 			RequestHash: in.RequestHash, AccountID: in.AccountID, LedgerRequest: in.LedgerRequest, Actor: in.Actor,
 			CorrelationID: in.CorrelationID, Traceparent: in.Traceparent, CreatedAt: in.CreatedAt, Executes: in.Executes,
-			HookRequest: in.HookRequest, HookPolicyVersion: in.HookPolicyVersion,
+			HookRequest: in.HookRequest, HookPolicyVersion: in.HookPolicyVersion, IssuedAt: in.IssuedAt, DivertRequest: in.DivertRequest,
 		})
 	})
 	if err != nil {
@@ -398,7 +438,15 @@ func (s *Service) complete(ctx context.Context, in intents.Intent) (response []b
 		if err != nil {
 			return nil, fmt.Errorf("intent %s: hook: %w", in.IntentID, err)
 		}
-		if rejection != "" {
+		switch {
+		case rejection == screeningVetoed && in.DivertRequest != nil:
+			// The money is already at the bank: booked to screening
+			// suspense instead, under the intent's own Ledger key, which the
+			// vetoed request never uses.
+			if answer, err = k.send(ctx, s.ledger, in.DivertRequest); err != nil {
+				return nil, fmt.Errorf("intent %s: ledger: %w", in.IntentID, err)
+			}
+		case rejection != "":
 			answer = refused[in.Executes](rejection)
 		}
 	}
@@ -423,7 +471,7 @@ func (s *Service) record(ctx context.Context, tx pgx.Tx, k kind, in intents.Inte
 	}
 	// Someone else completed it in the meantime: a replay, or the
 	// recovery job.
-	if entry, found, err := commandlog.Get(ctx, tx, in.IdempotencyKey); err != nil || found {
+	if entry, found, err := commandlog.Get(ctx, tx, in.IntentID); err != nil || found {
 		return entry.Response, err
 	}
 	// The intent before the sequence of its aggregate, as the recovery
@@ -444,10 +492,10 @@ func (s *Service) record(ctx context.Context, tx pgx.Tx, k kind, in intents.Inte
 		outcome = "rejected"
 	}
 	err = commandlog.Insert(ctx, tx, commandlog.New{
-		TenantID: in.TenantID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType, RequestHash: in.RequestHash,
+		TenantID: in.TenantID, CommandID: in.IntentID, IdempotencyKey: in.IdempotencyKey, CommandType: in.CommandType, RequestHash: in.RequestHash,
 		Outcome: outcome, RejectionReason: optional(rejection), Response: response, AccountID: in.AccountID,
 		IntentID: &in.IntentID, Actor: in.Actor, CorrelationID: in.CorrelationID, Traceparent: in.Traceparent,
-		ReceivedAt: in.CreatedAt,
+		IssuedAt: in.IssuedAt, ReceivedAt: in.CreatedAt,
 	})
 	if err != nil {
 		return nil, err

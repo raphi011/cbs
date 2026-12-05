@@ -19,6 +19,9 @@ import (
 const (
 	UnknownAccount = "unknown_account"
 	ClosedAccount  = "closed_account"
+	// Screening: a pre-commit hook vetoed the credit under a policy that
+	// diverts. Core opens these; no caller does.
+	Screening = "screening"
 
 	Opening  = "opening"
 	Open     = "open"
@@ -28,10 +31,11 @@ const (
 
 	Applied  = "applied"
 	Returned = "returned"
+	Frozen   = "frozen" // applied to a frozen account: the amount is in its freeze hold
 )
 
 // Reasons are why an item is in suspense. Each has an internal account.
-var Reasons = []string{UnknownAccount, ClosedAccount}
+var Reasons = []string{UnknownAccount, ClosedAccount, Screening}
 
 var Statuses = []string{Opening, Open, Clearing, Cleared, Failed}
 
@@ -81,10 +85,14 @@ func Lock(ctx context.Context, db store.DBTX, itemID id.ID) (Item, error) {
 }
 
 // StartClearing takes an open item for a clearing the Ledger is asked for.
-// accountID is the account it is applied to; nil for a return.
-func StartClearing(ctx context.Context, db store.DBTX, itemID id.ID, accountID *id.ID) error {
+// accountID is the account it is applied to, which frozen says is frozen;
+// nil for a return.
+func StartClearing(ctx context.Context, db store.DBTX, itemID id.ID, accountID *id.ID, frozen bool) error {
 	resolution := Returned
-	if accountID != nil {
+	switch {
+	case frozen:
+		resolution = Frozen
+	case accountID != nil:
 		resolution = Applied
 	}
 	return one(store.New(db).Clearing(ctx, store.ClearingParams{ItemID: itemID, Resolution: &resolution, AppliedAccountID: accountID}))

@@ -66,6 +66,17 @@ CREATE TABLE account_state_history (
     FOREIGN KEY (tenant_id, account_id) REFERENCES accounts
 );
 
+-- What an internal account is for, and the side its balance is expected on:
+-- D for what the bank holds or is owed (cash, a nostro mirror), C for what it
+-- owes or has earned (suspense, income). The Ledger account of a code is
+-- opened with it.
+CREATE TABLE internal_account_codes (
+    tenant_id   uuid NOT NULL,
+    code        text NOT NULL,
+    normal_side text NOT NULL CHECK (normal_side IN ('D', 'C')),
+    PRIMARY KEY (tenant_id, code)
+);
+
 -- The tenant's own ledger accounts: one per code, asset and entity.
 CREATE TABLE internal_accounts (
     tenant_id         uuid NOT NULL,
@@ -74,7 +85,8 @@ CREATE TABLE internal_accounts (
     entity_id         uuid NOT NULL,
     ledger_account_id uuid NOT NULL,
     PRIMARY KEY (tenant_id, code, asset_id, entity_id),
-    UNIQUE (tenant_id, ledger_account_id)
+    UNIQUE (tenant_id, ledger_account_id),
+    FOREIGN KEY (tenant_id, code) REFERENCES internal_account_codes
 );
 
 -- A type code names the legs of its transaction: at most one on the
@@ -88,7 +100,8 @@ CREATE TABLE posting_rule_legs (
     direction             text NOT NULL CHECK (direction IN ('D', 'C')),
     internal_account_code text, -- NULL: the customer's account
     gl_code               text NOT NULL,
-    PRIMARY KEY (tenant_id, type_code, leg)
+    PRIMARY KEY (tenant_id, type_code, leg),
+    FOREIGN KEY (tenant_id, internal_account_code) REFERENCES internal_account_codes
 );
 CREATE UNIQUE INDEX posting_rule_legs_customer ON posting_rule_legs (tenant_id, type_code)
     WHERE internal_account_code IS NULL;
@@ -108,19 +121,21 @@ CREATE TABLE intents (
     actor           text NOT NULL,
     correlation_id  text,
     traceparent     text,
+    issued_at       timestamptz NOT NULL, -- of Core's command
     created_at      timestamptz NOT NULL,
     completed_at    timestamptz,
     PRIMARY KEY (tenant_id, intent_id),
-    UNIQUE (tenant_id, idempotency_key),
     CHECK ((status = 'done') = (completed_at IS NOT NULL))
 );
 
 CREATE INDEX intents_pending ON intents (tenant_id, created_at) WHERE status = 'pending';
 
 -- One complete row per command, accepted or rejected, written with its
--- outcome. Also the idempotency store.
+-- outcome, and kept: a key may come again once idempotency_keys has
+-- dropped it.
 CREATE TABLE command_log (
     tenant_id        uuid NOT NULL,
+    command_id       uuid NOT NULL, -- the intent's id, if the command has one
     idempotency_key  text NOT NULL,
     command_type     text NOT NULL,
     request_hash     bytea NOT NULL,
@@ -132,7 +147,22 @@ CREATE TABLE command_log (
     actor            text NOT NULL,
     correlation_id   text,
     traceparent      text,
+    issued_at        timestamptz NOT NULL,
     received_at      timestamptz NOT NULL,
-    PRIMARY KEY (tenant_id, idempotency_key),
+    PRIMARY KEY (tenant_id, command_id),
     CHECK ((outcome = 'rejected') = (rejection_reason IS NOT NULL))
 );
+
+CREATE INDEX command_log_key ON command_log (tenant_id, idempotency_key, received_at);
+
+-- The idempotency store (ch. 10): which command a key answers with, the
+-- row of command_log or, until it has an outcome, the intent. One partition
+-- per day of receipt; core maintain drops a day once it is older than the
+-- idempotency window and its margin.
+CREATE TABLE idempotency_keys (
+    tenant_id       uuid NOT NULL,
+    idempotency_key text NOT NULL,
+    received_at     timestamptz NOT NULL,
+    command_id      uuid NOT NULL,
+    PRIMARY KEY (tenant_id, idempotency_key, received_at)
+) PARTITION BY RANGE (received_at);

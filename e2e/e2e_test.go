@@ -27,12 +27,14 @@ import (
 	coreapp "github.com/raphi011/cbs/core/app"
 	"github.com/raphi011/cbs/core/coretest"
 	"github.com/raphi011/cbs/devstack"
+	"github.com/raphi011/cbs/gateway/gatewaytest"
 	ledgerapp "github.com/raphi011/cbs/ledger/app"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
 	"github.com/raphi011/cbs/platform/mtls"
 	"github.com/raphi011/cbs/platform/tenant"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var ctx = context.Background()
@@ -107,6 +109,7 @@ type env struct {
 	feeTenant func(fee, option string)
 	setRole   func(email string, tenantID id.ID, role string)
 	coreDB    string // Core's database
+	gatewayDB string // the Gateway's, once a test needs it
 	ledgerDB  string
 	link      *link
 	core      *coreapp.App
@@ -253,9 +256,18 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	return e
 }
 
+// gatewayDatabase returns the Gateway database of the test: the one its
+// relay publishes from and its rail writes to.
+func (e *env) gatewayDatabase() string {
+	if e.gatewayDB == "" {
+		e.gatewayDB = gatewaytest.New(e.t)
+	}
+	return e.gatewayDB
+}
+
 func (e *env) meta() *corev1.CommandMeta {
 	e.keys++
-	return &corev1.CommandMeta{IdempotencyKey: "key-" + strconv.Itoa(e.keys), CorrelationId: "corr"}
+	return &corev1.CommandMeta{IdempotencyKey: "key-" + strconv.Itoa(e.keys), CorrelationId: "corr", IssuedAt: timestamppb.New(e.clock.Now())}
 }
 
 func call[Req, Resp any](t *testing.T, fn func(context.Context, *connect.Request[Req]) (*connect.Response[Resp], error), req *Req) *Resp {

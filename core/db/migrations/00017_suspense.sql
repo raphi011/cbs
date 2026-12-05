@@ -6,7 +6,7 @@
 CREATE TABLE suspense_items (
     tenant_id          uuid NOT NULL,
     item_id            uuid NOT NULL,
-    reason             text NOT NULL CHECK (reason IN ('unknown_account', 'closed_account')),
+    reason             text NOT NULL CHECK (reason IN ('unknown_account', 'closed_account', 'screening')),
     asset_id           uuid NOT NULL,
     entity_id          uuid NOT NULL,
     amount             numeric(38, 0) NOT NULL CHECK (amount > 0),
@@ -23,7 +23,7 @@ CREATE TABLE suspense_items (
     opened_by          text NOT NULL,
     opened_at          timestamptz NOT NULL,
     opened_tx          uuid, -- the Ledger's transaction
-    resolution         text CHECK (resolution IN ('applied', 'returned')),
+    resolution         text CHECK (resolution IN ('applied', 'returned', 'frozen')),
     applied_account_id uuid,
     cleared_tx         uuid,
     cleared_by         text,
@@ -31,7 +31,7 @@ CREATE TABLE suspense_items (
     PRIMARY KEY (tenant_id, item_id),
     CHECK ((status IN ('open', 'clearing', 'cleared')) = (opened_tx IS NOT NULL)),
     CHECK ((status IN ('clearing', 'cleared')) = (resolution IS NOT NULL)),
-    CHECK ((resolution IS NOT DISTINCT FROM 'applied') = (applied_account_id IS NOT NULL)),
+    CHECK ((coalesce(resolution, '') IN ('applied', 'frozen')) = (applied_account_id IS NOT NULL)),
     CHECK ((status = 'cleared') = (cleared_tx IS NOT NULL AND cleared_by IS NOT NULL AND cleared_at IS NOT NULL))
 );
 CREATE INDEX suspense_items_status ON suspense_items (tenant_id, status, opened_at);

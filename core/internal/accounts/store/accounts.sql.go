@@ -27,7 +27,7 @@ func (q *Queries) Activate(ctx context.Context, accountID id.ID) (int64, error) 
 
 const getAccount = `-- name: GetAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
-       a.block_debits, a.block_credits, a.credit_limit,
+       a.block_debits, a.block_credits, a.credit_limit, a.freeze_hold_id,
        l.ledger_account_id, l.asset_id, l.entity_id
 FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
@@ -43,6 +43,7 @@ type GetAccountRow struct {
 	BlockDebits     bool
 	BlockCredits    bool
 	CreditLimit     money.Amount
+	FreezeHoldID    *id.ID
 	LedgerAccountID id.ID
 	AssetID         id.ID
 	EntityID        id.ID
@@ -60,6 +61,7 @@ func (q *Queries) GetAccount(ctx context.Context, accountID id.ID) (GetAccountRo
 		&i.BlockDebits,
 		&i.BlockCredits,
 		&i.CreditLimit,
+		&i.FreezeHoldID,
 		&i.LedgerAccountID,
 		&i.AssetID,
 		&i.EntityID,
@@ -174,7 +176,7 @@ func (q *Queries) ListClosing(ctx context.Context) ([]id.ID, error) {
 
 const listNewest = `-- name: ListNewest :many
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
-       a.block_debits, a.block_credits, a.credit_limit,
+       a.block_debits, a.block_credits, a.credit_limit, a.freeze_hold_id,
        l.ledger_account_id, l.asset_id, l.entity_id
 FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
@@ -192,6 +194,7 @@ type ListNewestRow struct {
 	BlockDebits     bool
 	BlockCredits    bool
 	CreditLimit     money.Amount
+	FreezeHoldID    *id.ID
 	LedgerAccountID id.ID
 	AssetID         id.ID
 	EntityID        id.ID
@@ -216,6 +219,7 @@ func (q *Queries) ListNewest(ctx context.Context, limit int32) ([]ListNewestRow,
 			&i.BlockDebits,
 			&i.BlockCredits,
 			&i.CreditLimit,
+			&i.FreezeHoldID,
 			&i.LedgerAccountID,
 			&i.AssetID,
 			&i.EntityID,
@@ -232,7 +236,7 @@ func (q *Queries) ListNewest(ctx context.Context, limit int32) ([]ListNewestRow,
 
 const lockAccount = `-- name: LockAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
-       a.block_debits, a.block_credits, a.credit_limit,
+       a.block_debits, a.block_credits, a.credit_limit, a.freeze_hold_id,
        l.ledger_account_id, l.asset_id, l.entity_id
 FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
@@ -249,6 +253,7 @@ type LockAccountRow struct {
 	BlockDebits     bool
 	BlockCredits    bool
 	CreditLimit     money.Amount
+	FreezeHoldID    *id.ID
 	LedgerAccountID id.ID
 	AssetID         id.ID
 	EntityID        id.ID
@@ -266,6 +271,7 @@ func (q *Queries) LockAccount(ctx context.Context, accountID id.ID) (LockAccount
 		&i.BlockDebits,
 		&i.BlockCredits,
 		&i.CreditLimit,
+		&i.FreezeHoldID,
 		&i.LedgerAccountID,
 		&i.AssetID,
 		&i.EntityID,
@@ -274,7 +280,7 @@ func (q *Queries) LockAccount(ctx context.Context, accountID id.ID) (LockAccount
 }
 
 const setConstraints = `-- name: SetConstraints :exec
-UPDATE accounts SET block_debits = $2, block_credits = $3, credit_limit = $4 WHERE account_id = $1
+UPDATE accounts SET block_debits = $2, block_credits = $3, credit_limit = $4, freeze_hold_id = $5 WHERE account_id = $1
 `
 
 type SetConstraintsParams struct {
@@ -282,6 +288,7 @@ type SetConstraintsParams struct {
 	BlockDebits  bool
 	BlockCredits bool
 	CreditLimit  money.Amount
+	FreezeHoldID *id.ID
 }
 
 func (q *Queries) SetConstraints(ctx context.Context, arg SetConstraintsParams) error {
@@ -290,6 +297,7 @@ func (q *Queries) SetConstraints(ctx context.Context, arg SetConstraintsParams) 
 		arg.BlockDebits,
 		arg.BlockCredits,
 		arg.CreditLimit,
+		arg.FreezeHoldID,
 	)
 	return err
 }

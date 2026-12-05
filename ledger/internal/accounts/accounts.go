@@ -23,9 +23,14 @@ const (
 	HoldNotFound      = "hold_not_found" // not an open hold of the account
 	BalanceNotZero    = "balance_not_zero"
 	HoldsOpen         = "holds_open"
+	CreditsBlocked    = "credits_blocked"
+	SweepHoldIncoming = "sweep_hold_incoming" // an incoming hold reserves nothing, so it cannot take a sweep
 )
 
 const Open = "open"
+
+// IncomingHold is the hold kind that counts in pending_credit.
+const IncomingHold = "incoming"
 
 // Available is what a checked account may still spend.
 func Available(b store.Balance) money.Amount {
@@ -38,6 +43,14 @@ func Available(b store.Balance) money.Amount {
 // account is overdrawn.
 func Short(a store.Account, before, after, floor money.Amount) bool {
 	return a.Checked && after.Cmp(before) < 0 && after.Cmp(floor) < 0
+}
+
+// Over reports whether a change must be rejected on a checked debit-normal
+// account: it raises booked and leaves it above zero, so the bank would owe
+// on an account that only holds what it is owed. As Short, a change that
+// does not raise booked is accepted whatever the balance.
+func Over(a store.Account, before, after money.Amount) bool {
+	return a.Checked && a.NormalSide == "D" && after.Cmp(before) > 0 && after.Sign() > 0
 }
 
 // Lock takes the balance lock of one account and then reads the account. It
@@ -68,6 +81,20 @@ type Result struct {
 	Balance   store.Balance
 }
 
+// SweepRejection says why a hold cannot take the account's sweep flag.
+func SweepRejection(ctx context.Context, q *store.Queries, accountID, holdID id.ID) (string, error) {
+	h, err := q.GetOpenHold(ctx, store.GetOpenHoldParams{HoldID: holdID, AccountID: accountID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return HoldNotFound, nil
+	case err != nil:
+		return "", err
+	case h.HoldKind == IncomingHold:
+		return SweepHoldIncoming, nil
+	}
+	return "", nil
+}
+
 // SetConstraints replaces the constraints of an open account.
 func SetConstraints(ctx context.Context, q *store.Queries, in Constraints) (Result, error) {
 	b, a, err := Lock(ctx, q, in.AccountID)
@@ -80,12 +107,8 @@ func SetConstraints(ctx context.Context, q *store.Queries, in Constraints) (Resu
 		return Result{Rejection: Closed}, nil
 	}
 	if in.SweepHoldID != nil {
-		_, err := q.GetOpenHold(ctx, store.GetOpenHoldParams{HoldID: *in.SweepHoldID, AccountID: in.AccountID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Result{Rejection: HoldNotFound}, nil
-		}
-		if err != nil {
-			return Result{}, err
+		if rejection, err := SweepRejection(ctx, q, in.AccountID, *in.SweepHoldID); err != nil || rejection != "" {
+			return Result{Rejection: rejection}, err
 		}
 	}
 	err = q.SetAccountConstraints(ctx, store.SetAccountConstraintsParams{
@@ -109,7 +132,7 @@ func Close(ctx context.Context, q *store.Queries, accountID id.ID) (Result, erro
 		return Result{Rejection: NotFound}, nil
 	case a.Status != Open:
 		return Result{Rejection: Closed}, nil
-	case !b.Booked.IsZero() || !b.PendingDebit.IsZero() || !b.Reserved.IsZero():
+	case !b.Booked.IsZero() || !b.PendingDebit.IsZero() || !b.Reserved.IsZero() || !b.PendingCredit.IsZero():
 		return Result{Rejection: BalanceNotZero}, nil
 	}
 	open, err := q.CountOpenHolds(ctx, accountID)

@@ -157,7 +157,7 @@ func (s *service) GetCommand(ctx context.Context, req *connect.Request[ledgerv1.
 	}
 	resp := &ledgerv1.GetCommandResponse{}
 	err := s.inTx(ctx, func(q *store.Queries, _ id.ID) error {
-		c, err := q.GetCommand(ctx, key)
+		c, err := q.GetLastCommand(ctx, key) // the log, not the key store: an answer however old
 		if errors.Is(err, pgx.ErrNoRows) {
 			return notFound("command")
 		}

@@ -434,6 +434,75 @@ func TestReversal(t *testing.T) {
 	f.wantCounts(7, 14)
 }
 
+// The sweep hold opened and released with the constraints: what a freeze is
+// built from.
+func TestConstraintsOpenTheSweepHold(t *testing.T) {
+	f := newEnv(t).seed(t)
+	world, s := f.account(false), f.account(true)
+	f.post(f.debit(world, "100"), f.credit(s, "100"))
+	f.limit(s, "50")
+	f.hold(s, ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION, "30")
+	block := func(r *ledgerv1.SetAccountConstraintsRequest) { r.BlockDebits, r.CreditLimit = true, "50" }
+	f.constrain(s, block) // blocked before: the constraint's own hold is opened all the same
+
+	resp := f.constrain(s, func(r *ledgerv1.SetAccountConstraintsRequest) {
+		block(r)
+		r.OpenSweepHold = &ledgerv1.NewSweepHold{Kind: earmark, Reason: "freeze", ExternalRef: "order 7"}
+	})
+	h := resp.SweepHold
+	// The free money of the account's own: 100 booked less 30 held, not the limit.
+	if h.GetAmount() != "70" || h.GetKind() != earmark || h.GetReason() != "freeze" || h.GetExternalRef() != "order 7" || h.GetExpiresAt() != nil || !h.GetOpen() {
+		t.Fatalf("sweep hold: %v", h)
+	}
+	if resp.Balance.Reserved != "70" || resp.Balance.Available != "50" {
+		t.Errorf("balance in the response: %v", resp.Balance)
+	}
+	// A credit goes into the hold in its own transaction.
+	f.post(f.debit(world, "5"), f.credit(s, "5"))
+	f.wantBalance(s, "105", "30", "75", "50")
+
+	// Released with the constraints that lift the block; no hold: nothing to release.
+	lift := func(r *ledgerv1.SetAccountConstraintsRequest) { r.ReleaseSweepHold = true }
+	if got := f.constrain(s, lift); got.SweepHold != nil {
+		t.Errorf("a release answered with a hold: %v", got.SweepHold)
+	}
+	f.constrain(s, lift)
+	f.post(f.debit(world, "1"), f.credit(s, "1"))
+	f.wantBalance(s, "106", "30", "0", "76")
+	f.wantEvents(h.HoldId, "created 70", "adjusted 75", "released 0")
+
+	// An overdrawn account has no money of its own: the hold is opened with 0.
+	o := f.account(true)
+	f.limit(o, "50")
+	f.post(f.debit(o, "20"), f.credit(world, "20"))
+	if got := f.constrain(o, func(r *ledgerv1.SetAccountConstraintsRequest) {
+		r.OpenSweepHold = &ledgerv1.NewSweepHold{Kind: seizure}
+	}).SweepHold; got.GetAmount() != "0" {
+		t.Errorf("sweep hold of an overdrawn account: %v", got)
+	}
+
+	for name, change := range map[string]func(*ledgerv1.SetAccountConstraintsRequest){
+		"an authorisation": func(r *ledgerv1.SetAccountConstraintsRequest) {
+			r.OpenSweepHold = &ledgerv1.NewSweepHold{Kind: ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION}
+		},
+		"an incoming hold": func(r *ledgerv1.SetAccountConstraintsRequest) {
+			r.OpenSweepHold = &ledgerv1.NewSweepHold{Kind: ledgerv1.HoldKind_HOLD_KIND_INCOMING}
+		},
+		"opened and released": func(r *ledgerv1.SetAccountConstraintsRequest) {
+			r.OpenSweepHold, r.ReleaseSweepHold = &ledgerv1.NewSweepHold{Kind: earmark}, true
+		},
+		"opened and named": func(r *ledgerv1.SetAccountConstraintsRequest) {
+			r.OpenSweepHold, r.SweepHoldId = &ledgerv1.NewSweepHold{Kind: earmark}, h.HoldId
+		},
+	} {
+		req := &ledgerv1.SetAccountConstraintsRequest{Meta: f.meta(), AccountId: s}
+		change(req)
+		if code := codeOf(f.c.SetAccountConstraints, req); code != connect.CodeInvalidArgument {
+			t.Errorf("%s as the sweep hold: code %v, want invalid_argument", name, code)
+		}
+	}
+}
+
 // P7.
 func TestSweep(t *testing.T) {
 	f := newEnv(t).seed(t)
@@ -606,7 +675,7 @@ func TestConcurrentClientsKeepAvailable(t *testing.T) {
 		clients.Go(func() {
 			rnd := rand.New(rand.NewPCG(uint64(w), 1))
 			meta := func(i int, what string) *ledgerv1.CommandMeta {
-				return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("w%d-%d-%s", w, i, what), Actor: "test"}
+				return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("w%d-%d-%s", w, i, what), Actor: "test", IssuedAt: timestamppb.New(f.db.Clock.Now())}
 			}
 			hold := "" // the worker's own open hold, on account
 			for i := range steps {
@@ -783,4 +852,104 @@ func TestConstraintRacesDebit(t *testing.T) {
 	t.Logf("the debit came first in %d of %d rounds", debitFirst, rounds)
 	f.wantPostings(world, wantWorld...)
 	f.wantCounts(rounds/2+debitFirst, rounds+2*debitFirst)
+}
+
+// An incoming hold is money detected and not booked (ch. 2): it reserves
+// nothing, is never spendable, and its capture is the credit.
+func TestIncomingHold(t *testing.T) {
+	f := newEnv(t).seed(t)
+	world, a := f.account(false), f.account(true)
+	const incoming = ledgerv1.HoldKind_HOLD_KIND_INCOMING
+	create := func(amount string) *ledgerv1.CreateHoldResponse {
+		t.Helper()
+		return call(t, f.c.CreateHold, &ledgerv1.CreateHoldRequest{Meta: f.meta(), AccountId: a, Kind: incoming, Amount: amount})
+	}
+	// Accepted on an empty checked account: no funds rule.
+	created := create("80")
+	if created.RejectionReason != "" || created.Balance.PendingCredit != "80" || created.Balance.Available != "0" {
+		t.Fatalf("create: %v", created)
+	}
+	h := created.Hold.HoldId
+	wantReason(t, "spending what is only detected", f.post(f.debit(a, "1"), f.credit(world, "1")), "insufficient_funds")
+	if code := codeOf(f.c.CreateHold, &ledgerv1.CreateHoldRequest{
+		Meta: f.meta(), AccountId: a, Kind: incoming, Amount: "1", ExpiresAt: timestamppb.New(f.db.Clock.Now().Add(time.Hour)),
+	}); code != connect.CodeInvalidArgument {
+		t.Errorf("an incoming hold with an expiry: %v", code)
+	}
+	// The capture credits the held account; one that debits it is malformed.
+	if code := codeOf(f.c.CaptureHold, f.captureRequest(a, h, "50", ledgerv1.Remainder_REMAINDER_KEEP, world)); code != connect.CodeInvalidArgument {
+		t.Errorf("a capture that debits the account of an incoming hold: %v", code)
+	}
+	credit := func(amount string) *ledgerv1.CaptureHoldRequest {
+		return &ledgerv1.CaptureHoldRequest{
+			Meta: f.meta(), AccountId: a, HoldId: h, Amount: amount, Remainder: ledgerv1.Remainder_REMAINDER_KEEP, TypeCode: "TRANSFER",
+			Postings: []*ledgerv1.PostingInput{f.credit(a, amount), f.debit(world, amount)},
+		}
+	}
+	captured := call(t, f.c.CaptureHold, credit("50"))
+	if captured.RejectionReason != "" || !captured.Hold.Open || captured.Hold.Amount != "30" {
+		t.Fatalf("capture: %v", captured)
+	}
+	f.wantBalance(a, "50", "0", "0", "50")
+	wantReason(t, "capture beyond the hold", call(t, f.c.CaptureHold, credit("31")), "capture_exceeds_hold")
+	wantReason(t, "raise", f.adjust(a, h, "40", ""), "")
+
+	// A credit block stops what a debit block stops for the other kinds.
+	f.constrain(a, func(r *ledgerv1.SetAccountConstraintsRequest) { r.BlockCredits = true })
+	wantReason(t, "create under a credit block", create("1"), "credits_blocked")
+	wantReason(t, "raise under a credit block", f.adjust(a, h, "41", ""), "credits_blocked")
+	wantReason(t, "lower under a credit block", f.adjust(a, h, "40", ""), "")
+	wantReason(t, "capture under a credit block", call(t, f.c.CaptureHold, credit("1")), "credits_blocked")
+	f.constrain(a, func(*ledgerv1.SetAccountConstraintsRequest) {})
+	// A debit block does not stop it.
+	f.constrain(a, func(r *ledgerv1.SetAccountConstraintsRequest) { r.BlockDebits = true })
+	other := create("5")
+	wantReason(t, "create under a debit block", other, "")
+	wantReason(t, "release", f.release(a, other.Hold.HoldId), "")
+
+	wantReason(t, "a sweep into an incoming hold", call(t, f.c.SetAccountConstraints, &ledgerv1.SetAccountConstraintsRequest{
+		Meta: f.meta(), AccountId: a, SweepHoldId: h,
+	}), "sweep_hold_incoming")
+	if b := call(t, f.c.GetBalances, &ledgerv1.GetBalancesRequest{AccountIds: []string{a}}).Balances[0]; b.PendingCredit != "40" || b.Available != "50" {
+		t.Errorf("balance with the hold open: %v", b)
+	}
+	wantReason(t, "release", f.release(a, h), "")
+	if b := call(t, f.c.GetBalances, &ledgerv1.GetBalancesRequest{AccountIds: []string{a}}).Balances[0]; b.PendingCredit != "0" {
+		t.Errorf("pending credit after the release: %v", b)
+	}
+	f.wantEvents(h, "created 80", "captured 30", "adjusted 40", "adjusted 40", "released 0")
+	f.wantPostings(a, "1 C 50 50")
+	f.wantPostings(world, "1 D 50 -50")
+}
+
+// Every posting and hold event carries the account's stored balance as it
+// left it, so the publication needs no row of the mutable balances table
+// (ch. 5). Two events of one transaction each have their own.
+func TestRowsCarryBalances(t *testing.T) {
+	f := newEnv(t).seed(t)
+	world, a := f.account(false), f.account(true)
+	f.post(f.debit(world, "100"), f.credit(a, "100"))
+	f.limit(a, "7")
+	h := f.hold(a, ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION, "50")
+	wantReason(t, "capture", f.capture(a, h, "30", ledgerv1.Remainder_REMAINDER_RELEASE, world), "")
+	var got []string
+	f.inTx(t, f.tenantID, func(tx pgx.Tx) {
+		for _, p := range query[store.Posting](t, tx, "SELECT * FROM postings WHERE account_id = '"+a+"' ORDER BY seq") {
+			got = append(got, fmt.Sprint("posting ", p.Seq, p.BalanceAfter, p.PendingDebitAfter, p.ReservedAfter, p.PendingCreditAfter, p.CreditLimitAfter))
+		}
+		for _, e := range query[store.HoldEvent](t, tx, "SELECT * FROM hold_events ORDER BY event_seq") {
+			got = append(got, fmt.Sprint(e.Event, " ", e.AccountSeq, e.BookedAfter, e.PendingDebitAfter, e.ReservedAfter, e.PendingCreditAfter, e.CreditLimitAfter))
+		}
+	})
+	// seq, booked, pending debit, reserved, pending credit, limit.
+	want := []string{
+		"posting 1 100 0 0 0 0",
+		"posting 2 70 50 0 0 7", // the capture's debit; its hold events follow
+		"created 1 100 50 0 0 7",
+		"captured 2 70 20 0 0 7",
+		"released 2 70 0 0 0 7",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("balances on the rows:\n got %q\nwant %q", got, want)
+	}
 }

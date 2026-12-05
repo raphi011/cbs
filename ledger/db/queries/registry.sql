@@ -22,8 +22,8 @@ INSERT INTO metadata_fields (tenant_id, field, type, classification) VALUES ($1,
 SELECT * FROM metadata_fields WHERE field = ANY(sqlc.arg(fields)::text[]);
 
 -- name: InsertAccount :exec
-INSERT INTO accounts (tenant_id, account_id, entity_id, asset_id, checked, status, created_at)
-VALUES ($1, $2, $3, $4, $5, 'open', $6);
+INSERT INTO accounts (tenant_id, account_id, entity_id, asset_id, normal_side, checked, status, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, 'open', $7);
 
 -- name: InsertBalance :exec
 INSERT INTO balances (tenant_id, account_id) VALUES ($1, $2);

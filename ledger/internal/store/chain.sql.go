@@ -69,7 +69,7 @@ func (q *Queries) ListChainHeads(ctx context.Context) ([]ListChainHeadsRow, erro
 }
 
 const listChainPostings = `-- name: ListChainPostings :many
-SELECT p.tenant_id, p.account_id, p.seq, p.transaction_id, p.entity_id, p.asset_id, p.direction, p.amount, p.booked_at, p.business_date, p.value_date, p.balance_after, p.hash_version, p.hash, t.tenant_id, t.transaction_id, t.idempotency_key, t.type_code, t.reverses_transaction_id, t.hold_id, t.booked_at, t.hash_version, t.metadata, t.metadata_field_hashes, t.metadata_hash, t.header_hash, t.correlation_id, t.causation_id, t.traceparent, t.actor
+SELECT p.tenant_id, p.account_id, p.seq, p.transaction_id, p.entity_id, p.asset_id, p.direction, p.amount, p.booked_at, p.business_date, p.value_date, p.balance_after, p.pending_debit_after, p.reserved_after, p.pending_credit_after, p.credit_limit_after, p.hash_version, p.hash, t.tenant_id, t.transaction_id, t.idempotency_key, t.type_code, t.reverses_transaction_id, t.hold_id, t.booked_at, t.hash_version, t.metadata, t.metadata_field_hashes, t.metadata_hash, t.header_hash, t.correlation_id, t.causation_id, t.traceparent, t.actor
 FROM postings p
 JOIN transactions t ON t.tenant_id = p.tenant_id AND t.transaction_id = p.transaction_id AND t.booked_at = p.booked_at
 WHERE p.account_id = $1 AND p.seq > $3 AND p.seq <= $4
@@ -118,6 +118,10 @@ func (q *Queries) ListChainPostings(ctx context.Context, arg ListChainPostingsPa
 			&i.Posting.BusinessDate,
 			&i.Posting.ValueDate,
 			&i.Posting.BalanceAfter,
+			&i.Posting.PendingDebitAfter,
+			&i.Posting.ReservedAfter,
+			&i.Posting.PendingCreditAfter,
+			&i.Posting.CreditLimitAfter,
 			&i.Posting.HashVersion,
 			&i.Posting.Hash,
 			&i.Transaction.TenantID,

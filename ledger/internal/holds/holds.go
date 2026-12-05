@@ -6,6 +6,7 @@ package holds
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,8 +19,13 @@ import (
 )
 
 // Authorisation is the kind that counts in pending_debit and may expire.
-// Earmark, seizure and collateral count in reserved.
-const Authorisation = "authorisation"
+// Earmark, seizure and collateral count in reserved. Incoming counts in
+// pending_credit, which is not part of available: the hold reserves nothing,
+// so the funds rule never rejects it, and its capture is a credit.
+const (
+	Authorisation = "authorisation"
+	Incoming      = accounts.IncomingHold
+)
 
 // Events.
 const (
@@ -51,9 +57,12 @@ type Result struct {
 // of the balance its kind counts in. Record and UpdateBalance store it.
 func Shift(b *store.Balance, h *store.OpenHold, amount money.Amount) {
 	delta := amount.Sub(h.Amount)
-	if h.HoldKind == Authorisation {
+	switch h.HoldKind {
+	case Authorisation:
 		b.PendingDebit = b.PendingDebit.Add(delta)
-	} else {
+	case Incoming:
+		b.PendingCredit = b.PendingCredit.Add(delta)
+	default:
 		b.Reserved = b.Reserved.Add(delta)
 	}
 	h.Amount = amount
@@ -61,8 +70,9 @@ func Shift(b *store.Balance, h *store.OpenHold, amount money.Amount) {
 
 // Record appends the event that led to the hold's current amount and stores
 // the open_holds row, or deletes it when the event closes the hold. A sweep
-// flag that points at a closed hold ends with it.
-func Record(ctx context.Context, q *store.Queries, m Meta, a *store.Account, h *store.OpenHold, event string, closes bool, transactionID *id.ID) error {
+// flag that points at a closed hold ends with it. b is the account's balance
+// as the event leaves it; the event row carries it for the publication.
+func Record(ctx context.Context, q *store.Queries, m Meta, a *store.Account, b *store.Balance, h *store.OpenHold, event string, closes bool, transactionID *id.ID) error {
 	h.LastEventSeq++
 	err := q.InsertHoldEvent(ctx, store.InsertHoldEventParams{
 		TenantID: m.TenantID, HoldID: h.HoldID, EventSeq: h.LastEventSeq, Event: event, AccountID: h.AccountID,
@@ -70,6 +80,8 @@ func Record(ctx context.Context, q *store.Queries, m Meta, a *store.Account, h *
 		Rank: h.Rank, Reason: h.Reason, ExternalRef: h.ExternalRef, TransactionID: transactionID, Actor: m.Actor,
 		CorrelationID: m.CorrelationID, CausationID: m.CausationID, Traceparent: m.Traceparent,
 		OccurredAt: pgtype.Timestamptz{Time: m.At, Valid: true},
+		AccountSeq: b.LastSeq, BookedAfter: b.Booked, PendingDebitAfter: b.PendingDebit, ReservedAfter: b.Reserved,
+		PendingCreditAfter: b.PendingCredit, CreditLimitAfter: b.CreditLimit,
 	})
 	switch {
 	case err != nil:
@@ -88,6 +100,18 @@ func Record(ctx context.Context, q *store.Queries, m Meta, a *store.Account, h *
 	return q.DeleteOpenHold(ctx, h.HoldID)
 }
 
+// blocked is the rejection of a new hold or a raise by the block on the side
+// the hold's capture posts to.
+func blocked(a *store.Account, kind string) string {
+	switch {
+	case kind == Incoming && a.BlockCredits:
+		return accounts.CreditsBlocked
+	case kind != Incoming && a.BlockDebits:
+		return accounts.DebitsBlocked
+	}
+	return ""
+}
+
 // lock takes the locks of a hold command: the calendar of the account's
 // asset, then the balance. It returns nil for both when the account does not
 // exist.
@@ -101,7 +125,7 @@ func lock(ctx context.Context, q *store.Queries, accountID id.ID) (*store.Balanc
 func save(ctx context.Context, q *store.Queries, b *store.Balance) error {
 	return q.UpdateBalance(ctx, store.UpdateBalanceParams{
 		AccountID: b.AccountID, Booked: b.Booked, PendingDebit: b.PendingDebit, Reserved: b.Reserved,
-		LastSeq: b.LastSeq, LastHash: b.LastHash,
+		PendingCredit: b.PendingCredit, LastSeq: b.LastSeq, LastHash: b.LastHash,
 	})
 }
 
@@ -116,7 +140,8 @@ type CreateInput struct {
 	ExternalRef  *string
 }
 
-// Create opens a hold. It is checked against available like a debit.
+// Create opens a hold. It is checked against available like a debit, unless
+// it is an incoming one.
 func Create(ctx context.Context, q *store.Queries, m Meta, in CreateInput) (Result, error) {
 	b, a, err := lock(ctx, q, in.AccountID)
 	switch {
@@ -126,8 +151,8 @@ func Create(ctx context.Context, q *store.Queries, m Meta, in CreateInput) (Resu
 		return Result{Rejection: accounts.NotFound}, nil
 	case a.Status != accounts.Open:
 		return Result{Rejection: accounts.Closed}, nil
-	case a.BlockDebits:
-		return Result{Rejection: accounts.DebitsBlocked}, nil
+	case blocked(a, in.Kind) != "":
+		return Result{Rejection: blocked(a, in.Kind)}, nil
 	}
 	h := store.OpenHold{
 		TenantID: m.TenantID, HoldID: id.NewAt(m.At), AccountID: in.AccountID, HoldKind: in.Kind,
@@ -141,7 +166,7 @@ func Create(ctx context.Context, q *store.Queries, m Meta, in CreateInput) (Resu
 	if accounts.Short(*a, before, accounts.Available(*b), in.MinAvailable) {
 		return Result{Rejection: accounts.InsufficientFunds}, nil
 	}
-	if err := Record(ctx, q, m, a, &h, Created, false, nil); err != nil {
+	if err := Record(ctx, q, m, a, b, &h, Created, false, nil); err != nil {
 		return Result{}, err
 	}
 	return Result{Hold: h, Open: true, Balance: *b}, save(ctx, q, b)
@@ -169,18 +194,81 @@ func Adjust(ctx context.Context, q *store.Queries, m Meta, accountID, holdID id.
 	if err != nil || rejection != "" {
 		return Result{Rejection: rejection}, err
 	}
-	if amount.Cmp(h.Amount) > 0 && a.BlockDebits {
-		return Result{Rejection: accounts.DebitsBlocked}, nil
+	if reason := blocked(a, h.HoldKind); amount.Cmp(h.Amount) > 0 && reason != "" {
+		return Result{Rejection: reason}, nil
 	}
 	before := accounts.Available(*b)
 	Shift(b, &h, amount)
 	if accounts.Short(*a, before, accounts.Available(*b), minAvailable) {
 		return Result{Rejection: accounts.InsufficientFunds}, nil
 	}
-	if err := Record(ctx, q, m, a, &h, Adjusted, false, nil); err != nil {
+	if err := Record(ctx, q, m, a, b, &h, Adjusted, false, nil); err != nil {
 		return Result{}, err
 	}
 	return Result{Hold: h, Open: true, Balance: *b}, save(ctx, q, b)
+}
+
+// Constrain replaces the constraints of an open account, as
+// accounts.SetConstraints does, and can change the sweep hold with them in
+// the same transaction. release ends the hold the sweep flag points at, if
+// there is one. sweep opens a hold for the account's own free money, booked
+// less the open holds and not below 0, and points the flag at it: no credit
+// lands between the hold and the flag, and no block stops the hold, which
+// is the constraint's own. It returns the hold it opened.
+func Constrain(ctx context.Context, q *store.Queries, m Meta, in accounts.Constraints, sweep *CreateInput, release bool) (accounts.Result, *store.OpenHold, error) {
+	b, a, err := lock(ctx, q, in.AccountID)
+	switch {
+	case err != nil:
+		return accounts.Result{}, nil, err
+	case b == nil:
+		return accounts.Result{Rejection: accounts.NotFound}, nil, nil
+	case a.Status != accounts.Open:
+		return accounts.Result{Rejection: accounts.Closed}, nil, nil
+	}
+	// A rejection is recorded in this transaction, so it comes before any
+	// change: the named hold is checked here, and as released if it is the
+	// one to release.
+	if in.SweepHoldID != nil {
+		if release && a.SweepHoldID != nil && *a.SweepHoldID == *in.SweepHoldID {
+			return accounts.Result{Rejection: accounts.HoldNotFound}, nil, nil
+		}
+		if rejection, err := accounts.SweepRejection(ctx, q, in.AccountID, *in.SweepHoldID); err != nil || rejection != "" {
+			return accounts.Result{Rejection: rejection}, nil, err
+		}
+	}
+	if release && a.SweepHoldID != nil {
+		h, err := q.GetOpenHold(ctx, store.GetOpenHoldParams{HoldID: *a.SweepHoldID, AccountID: in.AccountID})
+		if err != nil {
+			return accounts.Result{}, nil, fmt.Errorf("sweep hold %s of account %s: %w", *a.SweepHoldID, in.AccountID, err)
+		}
+		Shift(b, &h, money.Amount{})
+		if err := Record(ctx, q, m, a, b, &h, Released, true, nil); err != nil {
+			return accounts.Result{}, nil, err
+		}
+	}
+	var opened *store.OpenHold
+	if sweep != nil {
+		opened = &store.OpenHold{
+			TenantID: m.TenantID, HoldID: id.NewAt(m.At), AccountID: in.AccountID, HoldKind: sweep.Kind,
+			Reason: sweep.Reason, ExternalRef: sweep.ExternalRef,
+		}
+		free := b.Booked.Sub(b.PendingDebit).Sub(b.Reserved)
+		if free.Sign() < 0 {
+			free = money.Amount{}
+		}
+		Shift(b, opened, free)
+		if err := Record(ctx, q, m, a, b, opened, Created, false, nil); err != nil {
+			return accounts.Result{}, nil, err
+		}
+		in.SweepHoldID = &opened.HoldID
+	}
+	if release || sweep != nil {
+		if err := save(ctx, q, b); err != nil {
+			return accounts.Result{}, nil, err
+		}
+	}
+	res, err := accounts.SetConstraints(ctx, q, in)
+	return res, opened, err
 }
 
 // Release ends an open hold. No restriction stops it.
@@ -190,7 +278,7 @@ func Release(ctx context.Context, q *store.Queries, m Meta, accountID, holdID id
 		return Result{Rejection: rejection}, err
 	}
 	Shift(b, &h, money.Amount{})
-	if err := Record(ctx, q, m, a, &h, Released, true, nil); err != nil {
+	if err := Record(ctx, q, m, a, b, &h, Released, true, nil); err != nil {
 		return Result{}, err
 	}
 	return Result{Hold: h, Balance: *b}, save(ctx, q, b)

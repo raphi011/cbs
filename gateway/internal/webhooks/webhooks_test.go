@@ -45,7 +45,8 @@ type env struct {
 	t                  *testing.T
 	pool               *pgxpool.Pool
 	queue              *Queue
-	signer             signing.KeySigner
+	wrapper            signing.Wrapper
+	keys               map[string]Endpoint // by the endpoint's path
 	clock              *clock.Test
 	tenant             id.ID
 	public, restricted string
@@ -62,13 +63,13 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, clock: clock.NewTest(time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)), fail: map[string]bool{}}
+	e := &env{t: t, clock: clock.NewTest(time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)), fail: map[string]bool{}, keys: map[string]Endpoint{}}
 	e.pool = testdb.Pool(t, gatewaytest.DSN(gatewaytest.New(t), "gateway_app"))
 	var err error
-	if e.queue, err = Open(e.pool); err != nil {
+	if e.wrapper, err = signing.NewWrapper(bytes.Repeat([]byte{7}, 32)); err != nil {
 		t.Fatal(err)
 	}
-	if e.signer, err = signing.NewKeySigner(bytes.Repeat([]byte{7}, 32)); err != nil {
+	if e.queue, err = Open(e.pool, e.wrapper); err != nil {
 		t.Fatal(err)
 	}
 	e.tenant = id.New(clock.System{})
@@ -79,8 +80,12 @@ func newEnv(t *testing.T) *env {
 	}
 	e.receiver = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if err := Verify(e.signer.Public(), r.Header, body); err != nil || r.Header.Get(HeaderKeyID) != e.signer.KeyID() {
-			t.Errorf("a delivery that does not verify: %v, key id %q", err, r.Header.Get(HeaderKeyID))
+		// Signed with the key of the endpoint it is sent to, and no other.
+		e.mu.Lock()
+		key := e.keys[r.URL.Path]
+		e.mu.Unlock()
+		if err := Verify(key.PublicKey, r.Header, body); err != nil || r.Header.Get(HeaderKeyID) != key.KeyID {
+			t.Errorf("a delivery to %s that does not verify with its endpoint's key: %v, key id %q", r.URL.Path, err, r.Header.Get(HeaderKeyID))
 		}
 		var event eventsv1.Event
 		if err := protojson.Unmarshal(body, &event); err != nil || event.EventId != r.Header.Get(HeaderID) {
@@ -121,7 +126,7 @@ func (e *env) start(schedule ...time.Duration) {
 	done := make(chan error, 1)
 	go func() {
 		done <- Run(ctx, e.pool, Config{
-			Brokers: []string{broker}, Group: e.group, Signer: e.signer, Clock: e.clock, AllowPrivate: true,
+			Brokers: []string{broker}, Group: e.group, Wrapper: e.wrapper, Clock: e.clock, AllowPrivate: true,
 			Schedule: schedule, MetadataInterval: 200 * time.Millisecond,
 		})
 	}()
@@ -136,10 +141,19 @@ func (e *env) start(schedule ...time.Duration) {
 
 func (e *env) endpoint(path string, restricted bool) id.ID {
 	e.t.Helper()
-	endpointID, err := e.queue.AddEndpoint(context.Background(), e.clock, e.tenant, e.receiver.URL+path, restricted, true)
+	added, err := e.queue.AddEndpoint(context.Background(), e.clock, e.tenant, e.receiver.URL+path, restricted, true)
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	e.mu.Lock()
+	for other, key := range e.keys {
+		if key.KeyID == added.KeyID {
+			e.t.Errorf("the endpoints %s and %s share the signing key %s", other, path, key.KeyID)
+		}
+	}
+	e.keys[path] = added
+	e.mu.Unlock()
+	endpointID := added.ID
 	return endpointID
 }
 
@@ -504,12 +518,12 @@ func TestTargets(t *testing.T) {
 	reached := false
 	local := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	defer local.Close()
-	strict := newSender(signer, c, time.Second, false)
-	if err := strict.send(context.Background(), local.URL, id.New(c), event); !errors.Is(err, ErrTarget) || reached {
+	strict := newSender(c, time.Second, false)
+	if err := strict.send(context.Background(), signer, local.URL, id.New(c), event); !errors.Is(err, ErrTarget) || reached {
 		t.Errorf("an https endpoint on loopback: %v, reached %t; want ErrTarget before a connection", err, reached)
 	}
 	// A name that resolves to loopback is refused like the address.
-	if err := strict.send(context.Background(), "https://localhost:"+local.URL[strings.LastIndex(local.URL, ":")+1:], id.New(c), event); !errors.Is(err, ErrTarget) || reached {
+	if err := strict.send(context.Background(), signer, "https://localhost:"+local.URL[strings.LastIndex(local.URL, ":")+1:], id.New(c), event); !errors.Is(err, ErrTarget) || reached {
 		t.Errorf("an https endpoint at a name for loopback: %v, reached %t", err, reached)
 	}
 
@@ -517,11 +531,11 @@ func TestTargets(t *testing.T) {
 	defer target.Close()
 	redirect := httptest.NewServer(http.RedirectHandler(target.URL, http.StatusTemporaryRedirect))
 	defer redirect.Close()
-	dev := newSender(signer, c, time.Second, true)
-	if err := dev.send(context.Background(), redirect.URL, id.New(c), event); err == nil || !strings.Contains(err.Error(), "307") || reached {
+	dev := newSender(c, time.Second, true)
+	if err := dev.send(context.Background(), signer, redirect.URL, id.New(c), event); err == nil || !strings.Contains(err.Error(), "307") || reached {
 		t.Errorf("a redirect: %v, followed %t; want a failed attempt", err, reached)
 	}
-	if err := dev.send(context.Background(), target.URL, id.New(c), event); err != nil || !reached {
+	if err := dev.send(context.Background(), signer, target.URL, id.New(c), event); err != nil || !reached {
 		t.Errorf("with the dev flag: %v, reached %t", err, reached)
 	}
 }
@@ -538,7 +552,7 @@ func TestVerify(t *testing.T) {
 	}))
 	defer receiver.Close()
 	event, _ := proto.Marshal(&eventsv1.Event{EventId: "e", Type: "account.blocked"})
-	if err := newSender(signer, c, time.Second, true).send(context.Background(), receiver.URL, id.New(c), event); err != nil {
+	if err := newSender(c, time.Second, true).send(context.Background(), signer, receiver.URL, id.New(c), event); err != nil {
 		t.Fatal(err)
 	}
 	if err := Verify(signer.Public(), header, body); err != nil {

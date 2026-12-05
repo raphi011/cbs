@@ -14,7 +14,7 @@ import (
 )
 
 const getAccounts = `-- name: GetAccounts :many
-SELECT tenant_id, account_id, entity_id, asset_id, checked, block_debits, block_credits, sweep_hold_id, type_code_allowlist, status, created_at FROM accounts WHERE account_id = ANY($1::uuid[])
+SELECT tenant_id, account_id, entity_id, asset_id, normal_side, checked, block_debits, block_credits, sweep_hold_id, type_code_allowlist, status, created_at FROM accounts WHERE account_id = ANY($1::uuid[])
 `
 
 // Read only after LockBalances.
@@ -32,6 +32,7 @@ func (q *Queries) GetAccounts(ctx context.Context, accountIds []id.ID) ([]Accoun
 			&i.AccountID,
 			&i.EntityID,
 			&i.AssetID,
+			&i.NormalSide,
 			&i.Checked,
 			&i.BlockDebits,
 			&i.BlockCredits,
@@ -97,25 +98,30 @@ func (q *Queries) GetReversalOf(ctx context.Context, transactionID id.ID) (id.ID
 
 const insertPosting = `-- name: InsertPosting :exec
 INSERT INTO postings (tenant_id, account_id, seq, transaction_id, entity_id, asset_id, direction, amount, booked_at,
-    business_date, value_date, balance_after, hash_version, hash)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    business_date, value_date, balance_after, pending_debit_after, reserved_after, pending_credit_after,
+    credit_limit_after, hash_version, hash)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 `
 
 type InsertPostingParams struct {
-	TenantID      id.ID
-	AccountID     id.ID
-	Seq           int64
-	TransactionID id.ID
-	EntityID      id.ID
-	AssetID       id.ID
-	Direction     string
-	Amount        money.Amount
-	BookedAt      pgtype.Timestamptz
-	BusinessDate  pgtype.Date
-	ValueDate     pgtype.Date
-	BalanceAfter  money.Amount
-	HashVersion   int16
-	Hash          []byte
+	TenantID           id.ID
+	AccountID          id.ID
+	Seq                int64
+	TransactionID      id.ID
+	EntityID           id.ID
+	AssetID            id.ID
+	Direction          string
+	Amount             money.Amount
+	BookedAt           pgtype.Timestamptz
+	BusinessDate       pgtype.Date
+	ValueDate          pgtype.Date
+	BalanceAfter       money.Amount
+	PendingDebitAfter  money.Amount
+	ReservedAfter      money.Amount
+	PendingCreditAfter money.Amount
+	CreditLimitAfter   money.Amount
+	HashVersion        int16
+	Hash               []byte
 }
 
 func (q *Queries) InsertPosting(ctx context.Context, arg InsertPostingParams) error {
@@ -132,6 +138,10 @@ func (q *Queries) InsertPosting(ctx context.Context, arg InsertPostingParams) er
 		arg.BusinessDate,
 		arg.ValueDate,
 		arg.BalanceAfter,
+		arg.PendingDebitAfter,
+		arg.ReservedAfter,
+		arg.PendingCreditAfter,
+		arg.CreditLimitAfter,
 		arg.HashVersion,
 		arg.Hash,
 	)
@@ -210,7 +220,7 @@ func (q *Queries) InsertTransactionPII(ctx context.Context, arg InsertTransactio
 }
 
 const lockBalances = `-- name: LockBalances :many
-SELECT tenant_id, account_id, booked, pending_debit, reserved, credit_limit, last_seq, last_hash FROM balances WHERE account_id = ANY($1::uuid[]) ORDER BY account_id FOR UPDATE
+SELECT tenant_id, account_id, booked, pending_debit, reserved, pending_credit, credit_limit, last_seq, last_hash FROM balances WHERE account_id = ANY($1::uuid[]) ORDER BY account_id FOR UPDATE
 `
 
 // The row lock every command on an account takes first, in account id order.
@@ -229,6 +239,7 @@ func (q *Queries) LockBalances(ctx context.Context, accountIds []id.ID) ([]Balan
 			&i.Booked,
 			&i.PendingDebit,
 			&i.Reserved,
+			&i.PendingCredit,
 			&i.CreditLimit,
 			&i.LastSeq,
 			&i.LastHash,
@@ -275,16 +286,18 @@ func (q *Queries) LockReversal(ctx context.Context, arg LockReversalParams) erro
 }
 
 const updateBalance = `-- name: UpdateBalance :exec
-UPDATE balances SET booked = $2, pending_debit = $3, reserved = $4, last_seq = $5, last_hash = $6 WHERE account_id = $1
+UPDATE balances SET booked = $2, pending_debit = $3, reserved = $4, last_seq = $5, last_hash = $6, pending_credit = $7
+WHERE account_id = $1
 `
 
 type UpdateBalanceParams struct {
-	AccountID    id.ID
-	Booked       money.Amount
-	PendingDebit money.Amount
-	Reserved     money.Amount
-	LastSeq      int64
-	LastHash     []byte
+	AccountID     id.ID
+	Booked        money.Amount
+	PendingDebit  money.Amount
+	Reserved      money.Amount
+	LastSeq       int64
+	LastHash      []byte
+	PendingCredit money.Amount
 }
 
 // Everything a posting or a hold changes; credit_limit is a constraint.
@@ -296,6 +309,7 @@ func (q *Queries) UpdateBalance(ctx context.Context, arg UpdateBalanceParams) er
 		arg.Reserved,
 		arg.LastSeq,
 		arg.LastHash,
+		arg.PendingCredit,
 	)
 	return err
 }

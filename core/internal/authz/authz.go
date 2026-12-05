@@ -39,6 +39,8 @@ var may = map[string][]Role{
 	"SetPartyStatus":        {Maker},
 	"BlockAccount":          {Maker},
 	"UnblockAccount":        {Maker},
+	"FreezeAccount":         {Maker},
+	"UnfreezeAccount":       {Maker},
 	"SetOverdraftLimit":     {Maker},
 	"PostManualAdjustment":  {Maker},
 	"SetPartyRole":          {Maker},

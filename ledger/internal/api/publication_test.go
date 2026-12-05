@@ -115,8 +115,9 @@ func decodeUntil(t *testing.T, conn *pgconn.PgConn, slot, lastKey string) (out [
 }
 
 // P9: the relay role decodes ledger_events through pgoutput. Every committed
-// transaction appears once, in commit order, with all its postings and the
-// resulting balances rows, under the parent table names.
+// transaction appears once, in commit order, with all its postings and, on
+// their rows and those of its hold events, the resulting balances, under
+// the parent table names. No row of the mutable balances table appears.
 func TestLogicalDecoding(t *testing.T) {
 	f := newEnv(t).seed(t)
 	conn, err := pgconn.Connect(ctx, ledgertest.DSN(f.db.Name, "ledger_relay")+"&replication=database")
@@ -185,7 +186,7 @@ func TestLogicalDecoding(t *testing.T) {
 
 	stream := decodeUntil(t, conn, slot, lastRequest.Meta.IdempotencyKey)
 
-	published := []string{"public.balances", "public.commands", "public.hold_events", "public.postings", "public.transactions"}
+	published := []string{"public.commands", "public.hold_events", "public.postings", "public.transactions"}
 	var streamOrder []string
 	seen := map[string]bool{}
 	keys := map[string]bool{}
@@ -224,7 +225,7 @@ func TestLogicalDecoding(t *testing.T) {
 			continue
 		}
 		transactionID := transactions[0]["transaction_id"]
-		if len(transactions) != 1 || seen[transactionID] || commands[0]["transaction_id"] != transactionID {
+		if len(transactions) != 1 || seen[transactionID] {
 			t.Fatalf("transaction %d: transactions rows %v, commands row %v; want one transaction, seen for the first time", i, transactions, commands[0])
 		}
 		seen[transactionID] = true
@@ -253,10 +254,22 @@ func TestLogicalDecoding(t *testing.T) {
 			t.Errorf("transaction %s: postings in the stream\n got %q\nwant %q", transactionID, got, want)
 		}
 
-		// The balances rows it left, as the command's response states them.
+		// The balances it left, as the command's response states them: per
+		// account on the last row that changed it, a hold event after a
+		// posting.
 		got, want = nil, nil
-		for _, r := range d.of("public.balances") {
-			got = append(got, fmt.Sprint(r["account_id"], r["booked"], r["pending_debit"], r["reserved"], r["credit_limit"], r["last_seq"]))
+		left := map[string]string{}
+		for _, c := range d.changes {
+			r := c.row
+			switch c.relation {
+			case "public.postings":
+				left[r["account_id"]] = fmt.Sprint(r["account_id"], r["balance_after"], r["pending_debit_after"], r["reserved_after"], r["credit_limit_after"], r["seq"])
+			case "public.hold_events":
+				left[r["account_id"]] = fmt.Sprint(r["account_id"], r["booked_after"], r["pending_debit_after"], r["reserved_after"], r["credit_limit_after"], r["account_seq"])
+			}
+		}
+		for _, b := range left {
+			got = append(got, b)
 		}
 		for _, r := range balances[transactionID] {
 			want = append(want, fmt.Sprint(r.AccountId, r.Booked, r.PendingDebit, r.Reserved, r.CreditLimit, r.LastSeq))

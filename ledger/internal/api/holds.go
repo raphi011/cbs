@@ -88,16 +88,32 @@ func (s *service) SetAccountConstraints(ctx context.Context, req *connect.Reques
 		in.SweepHoldID = &holdID
 	}
 	hash.OptID(in.SweepHoldID)
+	var sweep *holds.CreateInput
+	if o := m.GetOpenSweepHold(); o != nil {
+		kind := strings.ToLower(strings.TrimPrefix(o.GetKind().String(), "HOLD_KIND_"))
+		switch {
+		case in.SweepHoldID != nil || m.GetReleaseSweepHold():
+			return nil, invalid("open_sweep_hold: not together with sweep_hold_id or release_sweep_hold")
+		case kind != "earmark" && kind != "seizure" && kind != "collateral":
+			return nil, invalid("open_sweep_hold.kind: must be earmark, seizure or collateral")
+		}
+		sweep = &holds.CreateInput{AccountID: in.AccountID, Kind: kind, Reason: optional(o.GetReason()), ExternalRef: optional(o.GetExternalRef())}
+		hash.Str("open").Str(kind).Str(o.GetReason()).Str(o.GetExternalRef())
+	}
+	hash.Int(flag(m.GetReleaseSweepHold()))
 
 	resp := &ledgerv1.SetAccountConstraintsResponse{}
 	err = s.run(ctx, req.Header(), m.GetMeta(), "SetAccountConstraints", hash, resp,
-		func(q *store.Queries, _ id.ID) (outcome, error) {
-			res, err := accounts.SetConstraints(ctx, q, in)
+		func(q *store.Queries, tenantID id.ID) (outcome, error) {
+			res, opened, err := holds.Constrain(ctx, q, s.holdMeta(tenantID, req.Header(), m.GetMeta()), in, sweep, m.GetReleaseSweepHold())
 			if err != nil || res.Rejection != "" {
 				resp.RejectionReason = res.Rejection
 				return outcome{rejection: res.Rejection}, err
 			}
 			resp.Balance = toBalance(res.Balance)
+			if opened != nil {
+				resp.SweepHold = toHold(*opened, true)
+			}
 			return outcome{}, nil
 		})
 	if err != nil {
@@ -273,14 +289,20 @@ func (s *service) CaptureHold(ctx context.Context, req *connect.Request[ledgerv1
 		return nil, err
 	}
 	hashMetadata(hash, m.GetMetadata())
-	var debited money.Amount
+	// Which side the hold's kind captures on is known under the balance
+	// lock only (posting.Post); a request that fits neither is refused here.
+	var debited, credited money.Amount
 	for _, p := range in.Postings {
-		if p.AccountID == capture.AccountID && p.Direction == posting.Debit {
+		switch {
+		case p.AccountID != capture.AccountID:
+		case p.Direction == posting.Debit:
 			debited = debited.Add(p.Amount)
+		default:
+			credited = credited.Add(p.Amount)
 		}
 	}
-	if !debited.Equal(capture.Amount) {
-		return nil, invalid("postings: the debits on the held account must add up to amount")
+	if !debited.Equal(capture.Amount) && !credited.Equal(capture.Amount) {
+		return nil, invalid("postings: the debits on the held account, or the credits for an incoming hold, must add up to amount")
 	}
 
 	resp := &ledgerv1.CaptureHoldResponse{}

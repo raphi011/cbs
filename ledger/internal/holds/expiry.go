@@ -93,7 +93,7 @@ func expireAccount(ctx context.Context, q *store.Queries, m Meta, accountID id.I
 	}
 	for i := range claimed {
 		Shift(b, &claimed[i], money.Amount{})
-		if err := Record(ctx, q, m, a, &claimed[i], Expired, true, nil); err != nil {
+		if err := Record(ctx, q, m, a, b, &claimed[i], Expired, true, nil); err != nil {
 			return 0, err
 		}
 	}

@@ -15,6 +15,7 @@ type Account struct {
 	AccountID         id.ID
 	EntityID          id.ID
 	AssetID           id.ID
+	NormalSide        string
 	Checked           bool
 	BlockDebits       bool
 	BlockCredits      bool
@@ -35,14 +36,15 @@ type Asset struct {
 }
 
 type Balance struct {
-	TenantID     id.ID
-	AccountID    id.ID
-	Booked       money.Amount
-	PendingDebit money.Amount
-	Reserved     money.Amount
-	CreditLimit  money.Amount
-	LastSeq      int64
-	LastHash     []byte
+	TenantID      id.ID
+	AccountID     id.ID
+	Booked        money.Amount
+	PendingDebit  money.Amount
+	Reserved      money.Amount
+	PendingCredit money.Amount
+	CreditLimit   money.Amount
+	LastSeq       int64
+	LastHash      []byte
 }
 
 type Calendar struct {
@@ -62,6 +64,7 @@ type ChainRoot struct {
 
 type Command struct {
 	TenantID        id.ID
+	CommandID       id.ID
 	IdempotencyKey  string
 	CommandType     string
 	RequestHash     []byte
@@ -69,13 +72,14 @@ type Command struct {
 	TransactionID   *id.ID
 	HoldID          *id.ID
 	RejectionReason *string
+	AccountID       *id.ID
 	Response        []byte
 	Actor           string
 	CorrelationID   *string
 	CausationID     *string
 	Traceparent     *string
+	IssuedAt        pgtype.Timestamptz
 	ReceivedAt      pgtype.Timestamptz
-	AccountID       *id.ID
 }
 
 type DayClose struct {
@@ -93,25 +97,38 @@ type Entity struct {
 }
 
 type HoldEvent struct {
-	TenantID      id.ID
-	HoldID        id.ID
-	EventSeq      int64
-	Event         string
-	AccountID     id.ID
-	EntityID      id.ID
-	AssetID       id.ID
-	HoldKind      string
-	AmountAfter   money.Amount
-	ExpiresAt     pgtype.Timestamptz
-	Rank          *int32
-	Reason        *string
-	ExternalRef   *string
-	TransactionID *id.ID
-	Actor         string
-	CorrelationID *string
-	CausationID   *string
-	Traceparent   *string
-	OccurredAt    pgtype.Timestamptz
+	TenantID           id.ID
+	HoldID             id.ID
+	EventSeq           int64
+	Event              string
+	AccountID          id.ID
+	EntityID           id.ID
+	AssetID            id.ID
+	HoldKind           string
+	AmountAfter        money.Amount
+	AccountSeq         int64
+	BookedAfter        money.Amount
+	PendingDebitAfter  money.Amount
+	ReservedAfter      money.Amount
+	PendingCreditAfter money.Amount
+	CreditLimitAfter   money.Amount
+	ExpiresAt          pgtype.Timestamptz
+	Rank               *int32
+	Reason             *string
+	ExternalRef        *string
+	TransactionID      *id.ID
+	Actor              string
+	CorrelationID      *string
+	CausationID        *string
+	Traceparent        *string
+	OccurredAt         pgtype.Timestamptz
+}
+
+type IdempotencyKey struct {
+	TenantID       id.ID
+	IdempotencyKey string
+	ReceivedAt     pgtype.Timestamptz
+	CommandID      id.ID
 }
 
 type MetadataField struct {
@@ -135,20 +152,24 @@ type OpenHold struct {
 }
 
 type Posting struct {
-	TenantID      id.ID
-	AccountID     id.ID
-	Seq           int64
-	TransactionID id.ID
-	EntityID      id.ID
-	AssetID       id.ID
-	Direction     string
-	Amount        money.Amount
-	BookedAt      pgtype.Timestamptz
-	BusinessDate  pgtype.Date
-	ValueDate     pgtype.Date
-	BalanceAfter  money.Amount
-	HashVersion   int16
-	Hash          []byte
+	TenantID           id.ID
+	AccountID          id.ID
+	Seq                int64
+	TransactionID      id.ID
+	EntityID           id.ID
+	AssetID            id.ID
+	Direction          string
+	Amount             money.Amount
+	BookedAt           pgtype.Timestamptz
+	BusinessDate       pgtype.Date
+	ValueDate          pgtype.Date
+	BalanceAfter       money.Amount
+	PendingDebitAfter  money.Amount
+	ReservedAfter      money.Amount
+	PendingCreditAfter money.Amount
+	CreditLimitAfter   money.Amount
+	HashVersion        int16
+	Hash               []byte
 }
 
 type Tenant struct {

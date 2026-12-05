@@ -1,10 +1,10 @@
 -- name: Insert :exec
 INSERT INTO intents (tenant_id, intent_id, idempotency_key, command_type, request_hash, account_id, ledger_request,
-    status, actor, correlation_id, traceparent, created_at, executes, hook_request, hook_policy_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14);
+    status, actor, correlation_id, traceparent, created_at, executes, hook_request, hook_policy_version, issued_at, divert_request)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14, $15, $16);
 
--- name: ByKey :one
-SELECT * FROM intents WHERE idempotency_key = $1;
+-- name: Get :one
+SELECT * FROM intents WHERE intent_id = $1;
 
 -- name: Done :exec
 UPDATE intents SET status = 'done', completed_at = $2 WHERE intent_id = $1;

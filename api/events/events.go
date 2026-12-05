@@ -42,6 +42,8 @@ var Types = map[string]string{
 	"hold_captured":               "hold.captured",
 	"hold_released":               "hold.released",
 	"hold_expired":                "hold.expired",
+	"payment_received":            "payment.received",
+	"payment_returned":            "payment.returned",
 }
 
 // TypeOf returns the catalogue name of the payload that is set, or "" if

@@ -16,6 +16,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/fees"
+	"github.com/raphi011/cbs/core/internal/hooks"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/parties"
@@ -65,7 +66,7 @@ func (s *Service) PostTransaction(ctx context.Context, req *connect.Request[core
 				if err != nil {
 					return p, err
 				}
-				return p, hooked(ctx, tx, &p, "PostTransaction", m.GetTypeCode(), account, m.GetAmount(), m.GetDetails())
+				return p, s.hooked(ctx, tx, &p, "PostTransaction", m.GetTypeCode(), account, m.GetAmount(), m.GetDetails())
 			}()
 			p.accountID, resp.RejectionReason = &accountID, p.rejection
 			return p, err
@@ -143,8 +144,17 @@ func legs(ctx context.Context, tx pgx.Tx, typeCode string, assetID, entityID id.
 	return postings, "", nil
 }
 
-func applyPostTransaction(ctx context.Context, _ *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
+func applyPostTransaction(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent, answer proto.Message) (proto.Message, string, error) {
 	a := answer.(*ledgerv1.PostTransactionResponse)
+	if in.DivertRequest != nil {
+		// The answer is the diversion's if the hook vetoed: the stored
+		// decision says which request was sent.
+		if d, found, err := hooks.Decided(ctx, tx, in.IntentID); err != nil {
+			return nil, "", err
+		} else if found && d.Outcome == hooks.Vetoed {
+			return s.diverted(ctx, tx, in, a)
+		}
+	}
 	resp := &corev1.PostTransactionResponse{
 		RejectionReason: a.GetRejectionReason(), TransactionId: a.GetTransactionId(), BookedAt: a.GetBookedAt(),
 	}
@@ -163,7 +173,7 @@ func applyPostTransaction(ctx context.Context, _ *Service, tx pgx.Tx, in intents
 func toBalance(b *ledgerv1.Balance) *corev1.Balance {
 	return &corev1.Balance{
 		Booked: b.GetBooked(), PendingDebit: b.GetPendingDebit(), Reserved: b.GetReserved(),
-		CreditLimit: b.GetCreditLimit(), Available: b.GetAvailable(), LastSeq: b.GetLastSeq(),
+		CreditLimit: b.GetCreditLimit(), Available: b.GetAvailable(), LastSeq: b.GetLastSeq(), PendingCredit: b.GetPendingCredit(),
 	}
 }
 
@@ -256,7 +266,7 @@ func describeAccount(ctx context.Context, tx pgx.Tx, a accounts.Account, product
 	account := &corev1.Account{
 		AccountId: a.AccountID.String(), ProductCode: productCode, ProductVersion: a.ProductVersion, Status: a.Status,
 		AssetId: a.AssetID.String(), OpenedAt: timestamppb.New(a.OpenedAt.Time),
-		BlockDebits: a.BlockDebits, BlockCredits: a.BlockCredits,
+		BlockDebits: a.BlockDebits, BlockCredits: a.BlockCredits, Frozen: a.FreezeHoldID != nil,
 	}
 	for _, r := range roles {
 		p := &corev1.AccountParty{PartyId: r.PartyID, Status: corev1.PartyStatus_PARTY_STATUS_UNVERIFIED}

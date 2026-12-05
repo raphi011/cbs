@@ -19,6 +19,8 @@ import (
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/hooks"
 	"github.com/raphi011/cbs/core/internal/intents"
+	"github.com/raphi011/cbs/core/internal/postingrules"
+	"github.com/raphi011/cbs/core/internal/suspense"
 	"github.com/raphi011/cbs/platform/id"
 )
 
@@ -37,6 +39,8 @@ var hookModes = map[corev1.HookMode]string{
 const (
 	screeningVetoed      = "screening_vetoed"
 	screeningUnavailable = "screening_unavailable"
+	// Vetoed under a policy that diverts: the money is in suspense.
+	screeningDiverted = "screening_diverted"
 )
 
 // refused is the Ledger's answer to a hooked command as it would refuse
@@ -61,8 +65,18 @@ func (s *Service) SetHookPolicy(ctx context.Context, req *connect.Request[corev1
 	case mode != hooks.Off && (m.GetTimeoutMs() < 1 || m.GetTimeoutMs() > hooks.MaxTimeoutMs):
 		return nil, invalid("timeout_ms: must be 1 to %d", hooks.MaxTimeoutMs)
 	}
+	switch divert := m.GetVetoAction() == corev1.VetoAction_VETO_ACTION_DIVERT; {
+	case divert && mode == hooks.Off:
+		return nil, invalid("veto_action: a hook that is off diverts nothing")
+	case divert:
+		if err := text("divert_type_code", m.GetDivertTypeCode()); err != nil {
+			return nil, err
+		}
+	case m.GetDivertTypeCode() != "":
+		return nil, invalid("divert_type_code: only with VETO_ACTION_DIVERT")
+	}
 	resp := &corev1.SetHookPolicyResponse{}
-	hash := commandlog.Hash("SetHookPolicy", m.GetTypeCode(), mode, strconv.Itoa(int(m.GetTimeoutMs())))
+	hash := commandlog.Hash("SetHookPolicy", m.GetTypeCode(), mode, strconv.Itoa(int(m.GetTimeoutMs())), m.GetDivertTypeCode())
 	err := s.request(ctx, req, m.GetMeta(), hash, resp, nil,
 		&corev1.PendingCommand{Command: &corev1.PendingCommand_SetHookPolicy{SetHookPolicy: m}},
 		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
@@ -77,10 +91,14 @@ func (s *Service) ListHookPolicies(ctx context.Context, _ *connect.Request[corev
 	err := s.inTx(ctx, func(tx pgx.Tx, _ id.ID) error {
 		policies, err := hooks.Policies(ctx, tx)
 		for _, p := range policies {
-			out.Policies = append(out.Policies, &corev1.HookPolicy{
+			policy := &corev1.HookPolicy{
 				TypeCode: p.TypeCode, Version: p.Version, Mode: hookModeOf(p.Mode), TimeoutMs: p.TimeoutMs,
-				ApprovalId: p.ApprovalID.String(), SetAt: timestamppb.New(p.SetAt.Time),
-			})
+				ApprovalId: p.ApprovalID.String(), SetAt: timestamppb.New(p.SetAt.Time), VetoAction: corev1.VetoAction_VETO_ACTION_REJECT,
+			}
+			if p.DivertTypeCode != nil {
+				policy.VetoAction, policy.DivertTypeCode = corev1.VetoAction_VETO_ACTION_DIVERT, *p.DivertTypeCode
+			}
+			out.Policies = append(out.Policies, policy)
 		}
 		return err
 	})
@@ -144,8 +162,11 @@ func (s *Service) ListHookDecisions(ctx context.Context, req *connect.Request[co
 }
 
 // hooked gives a prepared command the hook of its type code, if the type
-// has one: what the hook will be asked, and the policy as it is now.
-func hooked(ctx context.Context, tx pgx.Tx, p *prepared, commandType, typeCode string, a accounts.Account, amount string, d *corev1.PaymentDetails) error {
+// has one: what the hook will be asked, and the policy as it is now. Under
+// a policy that diverts, also the Ledger request that books the money to
+// screening suspense, with the id of the item it will open: decided here,
+// so that a retry after the veto sends the same request.
+func (s *Service) hooked(ctx context.Context, tx pgx.Tx, p *prepared, commandType, typeCode string, a accounts.Account, amount string, d *corev1.PaymentDetails) error {
 	if p.rejection != "" || p.ledgerRequest == nil {
 		return nil
 	}
@@ -156,6 +177,21 @@ func hooked(ctx context.Context, tx pgx.Tx, p *prepared, commandType, typeCode s
 	assetCode, err := assets.Code(ctx, tx, a.AssetID)
 	if err != nil {
 		return err
+	}
+	if original, ok := p.ledgerRequest.(*ledgerv1.PostTransactionRequest); ok && policy.DivertTypeCode != nil {
+		on := &suspenseLeg{suspense.AccountCode(suspense.Screening), postingrules.Credit}
+		postings, rejection, err := legs(ctx, tx, *policy.DivertTypeCode, a.AssetID, a.EntityID, nil, on, amount, "")
+		if err != nil {
+			return err
+		}
+		if rejection != "" {
+			// Not taken at all: a veto would have nowhere to put the money.
+			p.rejection, p.ledgerRequest = "divert_"+rejection, nil
+			return nil
+		}
+		meta := metadata(d)
+		meta[MetaSuspenseItem] = id.New(s.clock).String()
+		p.divertRequest = &ledgerv1.PostTransactionRequest{Meta: original.GetMeta(), TypeCode: *policy.DivertTypeCode, Postings: postings, Metadata: meta}
 	}
 	p.hookPolicy = &policy.Version
 	p.hookRequest = &portsv1.PreCommitRequest{

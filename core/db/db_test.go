@@ -41,7 +41,7 @@ func TestSecurity(t *testing.T) {
 	router := tenant.Router{Default: app}
 	as := tenant.With(ctx, id.New(clock.System{}))
 	// staff_roles is not append-only: core_app cannot write it at all.
-	for _, table := range []string{"product_versions", "account_state_history", "command_log", "read_audit", "outbox", "identifier_history", "staff_roles"} {
+	for _, table := range []string{"product_versions", "account_state_history", "command_log", "idempotency_keys", "read_audit", "outbox", "identifier_history", "staff_roles"} {
 		for _, statement := range []string{"UPDATE " + table + " SET tenant_id = tenant_id", "DELETE FROM " + table, "TRUNCATE " + table} {
 			err := router.InTx(as, func(tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, statement)
@@ -120,6 +120,20 @@ func TestOutboxPublication(t *testing.T) {
 	if got := column("SELECT pg_get_expr(relpartbound, oid) FROM pg_class WHERE relname = 'outbox_20280102'"); len(got) != 1 ||
 		got[0] != "FOR VALUES FROM ('2028-01-02 00:00:00+00') TO ('2028-01-03 00:00:00+00')" {
 		t.Errorf("bounds of the partition of 2028-01-02: %v", got)
+	}
+
+	// The idempotency keys have the same days, and lose those that ended
+	// by the given time.
+	const keyDays = "SELECT count(*)::text FROM pg_inherits WHERE inhparent = 'idempotency_keys'::regclass"
+	if got := column(keyDays); got[0] != "398" {
+		t.Errorf("%s key partitions, want the outbox's 398", got[0])
+	}
+	dropped, err := db.DropKeyPartitions(ctx, coretest.DSN(database, "core_owner"), from.AddDate(0, 0, 2).Add(-time.Second))
+	if err != nil || !slices.Equal(dropped, []string{"idempotency_keys_20260101"}) {
+		t.Errorf("dropped %v, %v; want the first of January only: the second had not ended", dropped, err)
+	}
+	if got := column(keyDays); got[0] != "397" {
+		t.Errorf("%s key partitions after the drop, want 397", got[0])
 	}
 }
 

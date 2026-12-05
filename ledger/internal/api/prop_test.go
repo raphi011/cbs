@@ -43,7 +43,7 @@ type machine struct {
 
 func (m *machine) meta() *ledgerv1.CommandMeta {
 	m.keys++
-	return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("key-%d", m.keys), Actor: "prop"}
+	return &ledgerv1.CommandMeta{IdempotencyKey: fmt.Sprintf("key-%d", m.keys), Actor: "prop", IssuedAt: timestamppb.New(m.e.db.Clock.Now())}
 }
 
 func draw[T any](t *rapid.T, from []T, label string) T {
@@ -196,8 +196,10 @@ func (m *machine) closeDay(t *rapid.T) {
 
 func (m *machine) openAccount(t *rapid.T) {
 	entityID, assetID := draw(t, m.entities, "entity"), draw(t, m.assets, "asset")
+	side := rapid.SampledFrom([]string{"C", "D"}).Draw(t, "normal side")
 	req := &ledgerv1.OpenAccountRequest{
 		Meta: m.meta(), EntityId: entityID.String(), AssetId: assetID.String(), Checked: rapid.Bool().Draw(t, "checked"),
+		NormalSide: map[string]ledgerv1.Direction{"C": ledgerv1.Direction_DIRECTION_CREDIT, "D": ledgerv1.Direction_DIRECTION_DEBIT}[side],
 	}
 	if !m.model.CanOpenAccount(entityID, assetID) {
 		if code := codeOf(m.c.OpenAccount, req); code != connect.CodeFailedPrecondition {
@@ -207,7 +209,7 @@ func (m *machine) openAccount(t *rapid.T) {
 	}
 	accountID := mustID(t, send(m, t, m.c.OpenAccount, req).AccountId)
 	m.accounts = append(m.accounts, accountID)
-	m.model.OpenAccount(accountID, entityID, assetID, req.Checked)
+	m.model.OpenAccount(accountID, entityID, assetID, side, req.Checked)
 }
 
 // openHolds are the open holds of an account, in creation order.
@@ -256,10 +258,25 @@ func (m *machine) setConstraints(t *rapid.T) {
 			c.SweepHoldID, req.SweepHoldId = &holdID, holdID.String()
 		}
 	}
-	want := m.model.SetConstraints(accountID, c)
+	// The sweep hold opened or released with the constraints.
+	openKind := ""
+	if c.SweepHoldID == nil && oneIn(t, 4, "open sweep hold") {
+		openKind = "seizure"
+		req.OpenSweepHold = &ledgerv1.NewSweepHold{Kind: ledgerv1.HoldKind_HOLD_KIND_SEIZURE}
+	} else if oneIn(t, 4, "release sweep hold") {
+		req.ReleaseSweepHold = true
+	}
+	want, opened := m.model.SetConstraints(accountID, c, openKind, req.ReleaseSweepHold)
 	resp := send(m, t, m.c.SetAccountConstraints, req)
 	m.outcome(t, "SetAccountConstraints", resp.RejectionReason, want)
 	if want == "" {
+		if opened != nil {
+			holdID := mustID(t, resp.SweepHold.GetHoldId())
+			m.model.Register(holdID, opened)
+			m.model.Swept(accountID, holdID)
+			m.holds = append(m.holds, holdID)
+			m.wantHold(t, resp.SweepHold, resp.Balance, opened)
+		}
 		m.wantBalance(t, resp.Balance)
 	}
 }
@@ -280,8 +297,9 @@ func (m *machine) closeAccount(t *rapid.T) {
 func (m *machine) wantBalance(t *rapid.T, got *ledgerv1.Balance) {
 	accountID := mustID(t, got.AccountId)
 	a := m.model.Accounts[accountID]
-	pendingDebit, reserved := m.model.Held(accountID)
+	pendingDebit, reserved, pendingCredit := m.model.Held(accountID)
 	if got.Booked != a.Booked.String() || got.PendingDebit != pendingDebit.String() || got.Reserved != reserved.String() ||
+		got.PendingCredit != pendingCredit.String() ||
 		got.CreditLimit != a.CreditLimit.String() || got.Available != m.model.Available(accountID).String() ||
 		got.LastSeq != int64(len(a.Postings)) {
 		t.Fatalf("balance in the response: got %v, model booked %s pending %s reserved %s limit %s with %d postings",
@@ -304,6 +322,7 @@ func (m *machine) wantHold(t *rapid.T, got *ledgerv1.Hold, balance *ledgerv1.Bal
 var holdKinds = map[string]ledgerv1.HoldKind{
 	"authorisation": ledgerv1.HoldKind_HOLD_KIND_AUTHORISATION, "earmark": ledgerv1.HoldKind_HOLD_KIND_EARMARK,
 	"seizure": ledgerv1.HoldKind_HOLD_KIND_SEIZURE, "collateral": ledgerv1.HoldKind_HOLD_KIND_COLLATERAL,
+	"incoming": ledgerv1.HoldKind_HOLD_KIND_INCOMING,
 }
 
 // floor is now and then a floor for available.
@@ -317,7 +336,7 @@ func floor(t *rapid.T) (money.Amount, string) {
 
 func (m *machine) createHold(t *rapid.T) {
 	accountID := m.anAccount(t, "account")
-	kind := rapid.SampledFrom([]string{"authorisation", "authorisation", "earmark", "seizure", "collateral"}).Draw(t, "kind")
+	kind := rapid.SampledFrom([]string{"authorisation", "authorisation", "earmark", "seizure", "collateral", "incoming", "incoming"}).Draw(t, "kind")
 	amount := money.FromInt64(rapid.SampledFrom([]int64{0, 0, 1, 5, 10, 20, 40, 80}).Draw(t, "amount"))
 	minAvailable, floorText := floor(t)
 	req := &ledgerv1.CreateHoldRequest{
@@ -557,9 +576,15 @@ func (m *machine) captureHold(t *rapid.T) {
 	}
 	credit := draw(t, candidates, "credit account")
 	c := m.model.Accounts[credit]
+	// The held account is debited, or credited from the other one if the
+	// hold is an incoming one.
+	own, other := "D", "C"
+	if hold.Kind == "incoming" {
+		own, other = "C", "D"
+	}
 	in := []model.PostingInput{
-		{AccountID: accountID, EntityID: a.EntityID, AssetID: a.AssetID, Direction: "D", Amount: money.FromInt64(amount)},
-		{AccountID: credit, EntityID: c.EntityID, AssetID: c.AssetID, Direction: "C", Amount: money.FromInt64(amount)},
+		{AccountID: accountID, EntityID: a.EntityID, AssetID: a.AssetID, Direction: own, Amount: money.FromInt64(amount)},
+		{AccountID: credit, EntityID: c.EntityID, AssetID: c.AssetID, Direction: other, Amount: money.FromInt64(amount)},
 	}
 	capture := &model.Capture{AccountID: accountID, HoldID: holdID, Amount: money.FromInt64(amount), Release: rapid.Bool().Draw(t, "release")}
 	req := &ledgerv1.CaptureHoldRequest{
@@ -613,9 +638,9 @@ func (m *machine) check(t *rapid.T) {
 		}
 		for _, b := range balances {
 			a := m.model.Accounts[b.AccountID]
-			pendingDebit, reserved := m.model.Held(b.AccountID)
+			pendingDebit, reserved, pendingCredit := m.model.Held(b.AccountID)
 			if !b.Booked.Equal(a.Booked) || !b.CreditLimit.Equal(a.CreditLimit) || !b.PendingDebit.Equal(pendingDebit) ||
-				!b.Reserved.Equal(reserved) || b.LastSeq != int64(len(a.Postings)) {
+				!b.Reserved.Equal(reserved) || !b.PendingCredit.Equal(pendingCredit) || b.LastSeq != int64(len(a.Postings)) {
 				t.Fatalf("balance %+v, model booked %s limit %s pending %s reserved %s with %d postings",
 					b, a.Booked, a.CreditLimit, pendingDebit, reserved, len(a.Postings))
 			}
@@ -624,7 +649,7 @@ func (m *machine) check(t *rapid.T) {
 			a := m.model.Accounts[got.AccountID]
 			if (got.Status == "open") != a.Open || got.BlockDebits != a.BlockDebits || got.BlockCredits != a.BlockCredits ||
 				(got.TypeCodeAllowlist == nil) != (a.Allowlist == nil) || !slices.Equal(got.TypeCodeAllowlist, a.Allowlist) ||
-				!sameID(got.SweepHoldID, a.SweepHoldID) || got.Checked != a.Checked {
+				!sameID(got.SweepHoldID, a.SweepHoldID) || got.Checked != a.Checked || got.NormalSide != a.NormalSide {
 				t.Fatalf("account %+v, model %+v", got, a)
 			}
 		}

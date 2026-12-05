@@ -1,5 +1,6 @@
 -- name: InsertEndpoint :exec
-INSERT INTO webhook_endpoints (tenant_id, endpoint_id, url, restricted) VALUES ($1, $2, $3, $4);
+INSERT INTO webhook_endpoints (tenant_id, endpoint_id, url, restricted, key_id, public_key, signing_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: ListEndpoints :many
 SELECT * FROM webhook_endpoints WHERE tenant_id = $1 ORDER BY endpoint_id;

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
 	eventsv1 "github.com/raphi011/cbs/api/gen/cbs/events/v1"
@@ -279,7 +280,7 @@ func (s *Service) Fee(ctx context.Context, job scheduler.ChargeFee, key string) 
 	}
 	ctx = authz.With(tenant.With(ctx, tenantID), authz.Staff{Subject: schedulerActor, TenantID: tenantID})
 	resp, err := s.ChargeFee(ctx, connect.NewRequest(&corev1.ChargeFeeRequest{
-		Meta: &corev1.CommandMeta{IdempotencyKey: key}, AccountId: job.AccountID,
+		Meta: &corev1.CommandMeta{IdempotencyKey: key, IssuedAt: timestamppb.New(s.clock.Now())}, AccountId: job.AccountID,
 	}))
 	switch code := connect.CodeOf(err); {
 	case err != nil && (code == connect.CodeUnavailable || code == connect.CodeAborted):

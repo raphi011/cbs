@@ -192,6 +192,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/gateway/internal/adapters/simrail/store
               desc: only gateway/internal/adapters/simrail imports its store
+        gateway-store-outbox:
+          files:
+            - "!**/gateway/internal/outbox/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/gateway/internal/outbox/store
+              desc: only gateway/internal/outbox imports its store
         # Test databases are for tests.
         test-helpers:
           files:

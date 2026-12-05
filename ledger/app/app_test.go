@@ -115,7 +115,7 @@ func TestRun(t *testing.T) {
 	key := 0
 	meta := func() *ledgerv1.CommandMeta {
 		key++
-		return &ledgerv1.CommandMeta{IdempotencyKey: "k" + string(rune('a'+key)), Actor: "test"}
+		return &ledgerv1.CommandMeta{IdempotencyKey: "k" + string(rune('a'+key)), Actor: "test", IssuedAt: timestamppb.New(d.Clock.Now())}
 	}
 	calendar := call(t, c.CreateCalendar, tenantID, &ledgerv1.CreateCalendarRequest{Meta: meta(), CurrentBusinessDate: "2026-01-15"}).CalendarId
 	entity := call(t, c.CreateEntity, tenantID, &ledgerv1.CreateEntityRequest{Meta: meta(), Code: "E1"}).EntityId
@@ -124,7 +124,7 @@ func TestRun(t *testing.T) {
 		CalendarId: calendar,
 	}).AssetId
 	open := func(checked bool) string {
-		return call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: entity, AssetId: asset, Checked: checked}).AccountId
+		return call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta(), EntityId: entity, AssetId: asset, Checked: checked, NormalSide: ledgerv1.Direction_DIRECTION_CREDIT}).AccountId
 	}
 	internal, customer := open(false), open(true)
 	posting := func(account string, direction ledgerv1.Direction) *ledgerv1.PostingInput {
@@ -308,7 +308,7 @@ func TestTLS(t *testing.T) {
 		return ledgerv1connect.NewLedgerServiceClient(&http.Client{Transport: &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true}}, "https://127.0.0.1:"+port, opts...)
 	}
 	calendar := func(c ledgerv1connect.LedgerServiceClient, key string) connect.Code {
-		req := connect.NewRequest(&ledgerv1.CreateCalendarRequest{Meta: &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: "test"}, CurrentBusinessDate: "2026-01-15"})
+		req := connect.NewRequest(&ledgerv1.CreateCalendarRequest{Meta: &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: "test", IssuedAt: timestamppb.New(d.Clock.Now())}, CurrentBusinessDate: "2026-01-15"})
 		req.Header().Set(tenant.Header, tenantID.String())
 		_, err := c.CreateCalendar(ctx, req)
 		if err == nil {
@@ -338,7 +338,7 @@ func TestTLS(t *testing.T) {
 		t.Fatalf("core creating a calendar: %v", code)
 	}
 	// An operation that is not on core's list.
-	entity := connect.NewRequest(&ledgerv1.CreateEntityRequest{Meta: &ledgerv1.CommandMeta{IdempotencyKey: "entity", Actor: "test"}, Code: "E1"})
+	entity := connect.NewRequest(&ledgerv1.CreateEntityRequest{Meta: &ledgerv1.CommandMeta{IdempotencyKey: "entity", Actor: "test", IssuedAt: timestamppb.New(d.Clock.Now())}, Code: "E1"})
 	entity.Header().Set(tenant.Header, tenantID.String())
 	if _, err := core.CreateEntity(ctx, entity); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("core creating an entity: %v", err)
@@ -372,7 +372,7 @@ func TestMonitorDatabase(t *testing.T) {
 	}
 	c := ledgerv1connect.NewLedgerServiceClient(http.DefaultClient, "http://"+served.Addr())
 	meta := func(key string) *ledgerv1.CommandMeta {
-		return &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: "test"}
+		return &ledgerv1.CommandMeta{IdempotencyKey: key, Actor: "test", IssuedAt: timestamppb.New(primary.Clock.Now())}
 	}
 	calendar := call(t, c.CreateCalendar, tenantID, &ledgerv1.CreateCalendarRequest{Meta: meta("c"), CurrentBusinessDate: "2026-01-15"}).CalendarId
 	entity := call(t, c.CreateEntity, tenantID, &ledgerv1.CreateEntityRequest{Meta: meta("e"), Code: "E1"}).EntityId
@@ -380,7 +380,7 @@ func TestMonitorDatabase(t *testing.T) {
 		Meta: meta("a"), Code: "EUR", Class: ledgerv1.AssetClass_ASSET_CLASS_FIAT, Scale: 2,
 		CalendarId: calendar,
 	}).AssetId
-	account := call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta("o"), EntityId: entity, AssetId: asset}).AccountId
+	account := call(t, c.OpenAccount, tenantID, &ledgerv1.OpenAccountRequest{Meta: meta("o"), EntityId: entity, AssetId: asset, NormalSide: ledgerv1.Direction_DIRECTION_CREDIT}).AccountId
 	if rows, err := ledgertest.Exec(replica.Owner, tenantID, "UPDATE balances SET booked = booked + 1 WHERE account_id = $1", account); err != nil || rows != 1 {
 		t.Fatalf("damage: %d rows, %v", rows, err)
 	}

@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/raphi011/cbs/core/coretest"
+	"github.com/raphi011/cbs/gateway/gatewaytest"
 	"github.com/raphi011/cbs/ledger/ledgertest"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/id"
@@ -25,7 +26,7 @@ import (
 // The kill-and-restart test of the relay is e2e.TestRelay.
 func TestLag(t *testing.T) {
 	ctx := context.Background()
-	ledgerDB, coreDB := ledgertest.New(t), coretest.New(t)
+	ledgerDB, coreDB, gatewayDB := ledgertest.New(t), coretest.New(t), gatewaytest.New(t)
 	reader := sdkmetric.NewManualReader()
 	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
 	lag := func(source string) (seconds float64, known bool) {
@@ -71,6 +72,7 @@ func TestLag(t *testing.T) {
 		go func() {
 			done <- Run(run, Config{
 				LedgerDSN: ledgertest.DSN(ledgerDB.Name, "ledger_relay"), CoreDSN: coretest.DSN(coreDB, "core_relay"),
+				GatewayDSN:     gatewaytest.DSN(gatewayDB, "gateway_relay"),
 				Brokers:        []string{silent.Addr().String()},
 				StatusInterval: 50 * time.Millisecond,
 			})
@@ -90,7 +92,7 @@ func TestLag(t *testing.T) {
 	t.Cleanup(stopFirst)
 
 	following := func() bool {
-		for _, source := range []string{"ledger", "core"} {
+		for _, source := range []string{"ledger", "core", "gateway"} {
 			if seconds, known := lag(source); !known || seconds > 1 || seconds < -1 {
 				return false
 			}

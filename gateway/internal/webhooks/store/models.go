@@ -29,6 +29,9 @@ type WebhookEndpoint struct {
 	EndpointID id.ID
 	Url        string
 	Restricted bool
+	KeyID      string
+	PublicKey  []byte
+	SigningKey []byte
 	Status     string
 	CreatedAt  pgtype.Timestamptz
 }

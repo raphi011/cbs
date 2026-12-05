@@ -11,6 +11,21 @@ import (
 	"github.com/raphi011/cbs/platform/id"
 )
 
+const insertCode = `-- name: InsertCode :exec
+INSERT INTO internal_account_codes (tenant_id, code, normal_side) VALUES ($1, $2, $3)
+`
+
+type InsertCodeParams struct {
+	TenantID   id.ID
+	Code       string
+	NormalSide string
+}
+
+func (q *Queries) InsertCode(ctx context.Context, arg InsertCodeParams) error {
+	_, err := q.db.Exec(ctx, insertCode, arg.TenantID, arg.Code, arg.NormalSide)
+	return err
+}
+
 const insertInternalAccount = `-- name: InsertInternalAccount :exec
 INSERT INTO internal_accounts (tenant_id, code, asset_id, entity_id, ledger_account_id) VALUES ($1, $2, $3, $4, $5)
 `
@@ -142,11 +157,10 @@ func (q *Queries) Legs(ctx context.Context, arg LegsParams) ([]LegsRow, error) {
 }
 
 const missing = `-- name: Missing :many
-SELECT e.entity_id::uuid AS entity_id, a.asset_id::uuid AS asset_id, r.code::text AS code
+SELECT e.entity_id::uuid AS entity_id, a.asset_id::uuid AS asset_id, r.code, r.normal_side
 FROM entities e
 CROSS JOIN assets a
-CROSS JOIN (SELECT DISTINCT internal_account_code AS code FROM posting_rule_legs
-            WHERE internal_account_code IS NOT NULL) r
+JOIN internal_account_codes r ON r.code IN (SELECT internal_account_code FROM posting_rule_legs)
 WHERE e.entity_id IS NOT NULL AND a.status = 'active'
   AND NOT EXISTS (SELECT 1 FROM internal_accounts i
                   WHERE i.code = r.code AND i.asset_id = a.asset_id AND i.entity_id = e.entity_id)
@@ -154,9 +168,10 @@ ORDER BY 1, 2, 3
 `
 
 type MissingRow struct {
-	EntityID id.ID
-	AssetID  id.ID
-	Code     string
+	EntityID   id.ID
+	AssetID    id.ID
+	Code       string
+	NormalSide string
 }
 
 // The internal accounts the rules name that an entity the Ledger has lacks
@@ -170,7 +185,12 @@ func (q *Queries) Missing(ctx context.Context) ([]MissingRow, error) {
 	var items []MissingRow
 	for rows.Next() {
 		var i MissingRow
-		if err := rows.Scan(&i.EntityID, &i.AssetID, &i.Code); err != nil {
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.AssetID,
+			&i.Code,
+			&i.NormalSide,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

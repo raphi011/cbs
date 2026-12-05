@@ -34,6 +34,11 @@ const (
 	FailClosed = "fail_closed"
 	FailOpen   = "fail_open"
 	Off        = "off"
+
+	// What a veto does: the command is rejected, or its money is booked to
+	// screening suspense.
+	Reject = "reject"
+	Divert = "divert"
 )
 
 // The outcomes of a decision. The first two are the hook's answer, the
@@ -93,9 +98,14 @@ func Decisions(ctx context.Context, db store.DBTX, accountID *id.ID) ([]Listed, 
 
 // Set makes a new version the policy of the type code. approvalID is the
 // approval of the change.
-func Set(ctx context.Context, db store.DBTX, tenantID id.ID, typeCode, mode string, timeoutMs int32, approvalID id.ID, at time.Time) error {
+// divertTypeCode is empty unless the veto action is Divert.
+func Set(ctx context.Context, db store.DBTX, tenantID id.ID, typeCode, mode string, timeoutMs int32, divertTypeCode string, approvalID id.ID, at time.Time) error {
+	action, divert := Reject, (*string)(nil)
+	if divertTypeCode != "" {
+		action, divert = Divert, &divertTypeCode
+	}
 	return store.New(db).Set(ctx, store.SetParams{
-		TenantID: tenantID, TypeCode: typeCode, Mode: mode, TimeoutMs: timeoutMs, ApprovalID: approvalID,
+		TenantID: tenantID, TypeCode: typeCode, Mode: mode, TimeoutMs: timeoutMs, VetoAction: action, DivertTypeCode: divert, ApprovalID: approvalID,
 		SetAt: pgtype.Timestamptz{Time: at, Valid: true},
 	})
 }

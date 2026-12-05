@@ -46,7 +46,7 @@ func isNoTenant(err error) bool {
 	return sqlState(err) == "42704" || sqlState(err) == "22P02"
 }
 
-var appendOnly = []string{"entities", "metadata_fields", "day_closes", "commands", "transactions", "postings", "transaction_pii", "hold_events", "chain_roots"}
+var appendOnly = []string{"entities", "metadata_fields", "day_closes", "commands", "idempotency_keys", "transactions", "postings", "transaction_pii", "hold_events", "chain_roots"}
 
 // sample inserts one row into every tenant table, parents first. $1 is the tenant.
 var sample = []struct{ table, insert string }{
@@ -55,19 +55,22 @@ var sample = []struct{ table, insert string }{
 	{"assets", `INSERT INTO assets VALUES ($1, '00000000-0000-7000-8000-00000000000a', 'EUR', 'fiat', 2, '00000000-0000-7000-8000-00000000000c', 'active')`},
 	{"entities", `INSERT INTO entities VALUES ($1, '00000000-0000-7000-8000-00000000000e', 'E1')`},
 	{"metadata_fields", `INSERT INTO metadata_fields VALUES ($1, 'purpose', 'string', 'non_personal')`},
-	{"accounts", `INSERT INTO accounts (tenant_id, account_id, entity_id, asset_id, checked, status, created_at)
-		VALUES ($1, '00000000-0000-7000-8000-0000000000ac', '00000000-0000-7000-8000-00000000000e', '00000000-0000-7000-8000-00000000000a', true, 'open', '2026-01-15 12:00:00+00')`},
+	{"accounts", `INSERT INTO accounts (tenant_id, account_id, entity_id, asset_id, normal_side, checked, status, created_at)
+		VALUES ($1, '00000000-0000-7000-8000-0000000000ac', '00000000-0000-7000-8000-00000000000e', '00000000-0000-7000-8000-00000000000a', 'C', true, 'open', '2026-01-15 12:00:00+00')`},
 	{"balances", `INSERT INTO balances (tenant_id, account_id) VALUES ($1, '00000000-0000-7000-8000-0000000000ac')`},
-	{"commands", `INSERT INTO commands (tenant_id, idempotency_key, command_type, request_hash, outcome, transaction_id, response, actor, received_at)
-		VALUES ($1, 'key-1', 'PostTransaction', sha256('r'), 'accepted', '019bc186-de00-7000-8000-000000000071', '\x00', 'test', '2026-01-15 12:00:00+00')`},
+	{"commands", `INSERT INTO commands (tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, transaction_id, response, actor, issued_at, received_at)
+		VALUES ($1, '019bc186-de00-7000-8000-0000000000c0', 'key-1', 'PostTransaction', sha256('r'), 'accepted', '019bc186-de00-7000-8000-000000000071', '\x00', 'test',
+		'2026-01-15 12:00:00+00', '2026-01-15 12:00:00+00')`},
+	{"idempotency_keys", `INSERT INTO idempotency_keys VALUES ($1, 'key-1', '2026-01-15 12:00:00+00', '019bc186-de00-7000-8000-0000000000c0')`},
 	{"transactions", `INSERT INTO transactions (tenant_id, transaction_id, idempotency_key, type_code, booked_at, hash_version, metadata_hash, header_hash, actor)
 		VALUES ($1, '019bc186-de00-7000-8000-000000000071', 'key-1', 'TEST', '2026-01-15 12:00:00+00', 1, sha256('m'), sha256('h'), 'test')`},
 	{"postings", `INSERT INTO postings VALUES ($1, '00000000-0000-7000-8000-0000000000ac', 1, '019bc186-de00-7000-8000-000000000071',
-		'00000000-0000-7000-8000-00000000000e', '00000000-0000-7000-8000-00000000000a', 'C', 100, '2026-01-15 12:00:00+00', '2026-01-15', '2026-01-15', 100, 1, sha256('p'))`},
+		'00000000-0000-7000-8000-00000000000e', '00000000-0000-7000-8000-00000000000a', 'C', 100, '2026-01-15 12:00:00+00', '2026-01-15', '2026-01-15', 100, 0, 0, 0, 0, 1, sha256('p'))`},
 	{"transaction_pii", `INSERT INTO transaction_pii VALUES ($1, '019bc186-de00-7000-8000-000000000071', 'name', 'Ada', '\x00000000000000000000000000000000')`},
-	{"hold_events", `INSERT INTO hold_events (tenant_id, hold_id, event_seq, event, account_id, entity_id, asset_id, hold_kind, amount_after, actor, occurred_at)
+	{"hold_events", `INSERT INTO hold_events (tenant_id, hold_id, event_seq, event, account_id, entity_id, asset_id, hold_kind, amount_after,
+		account_seq, booked_after, pending_debit_after, reserved_after, pending_credit_after, credit_limit_after, actor, occurred_at)
 		VALUES ($1, '00000000-0000-7000-8000-000000000040', 1, 'created', '00000000-0000-7000-8000-0000000000ac', '00000000-0000-7000-8000-00000000000e',
-		'00000000-0000-7000-8000-00000000000a', 'earmark', 10, 'test', '2026-01-15 12:00:00+00')`},
+		'00000000-0000-7000-8000-00000000000a', 'earmark', 10, 1, 100, 0, 10, 0, 0, 'test', '2026-01-15 12:00:00+00')`},
 	{"open_holds", `INSERT INTO open_holds (tenant_id, hold_id, account_id, hold_kind, amount, last_event_seq)
 		VALUES ($1, '00000000-0000-7000-8000-000000000040', '00000000-0000-7000-8000-0000000000ac', 'earmark', 10, 1)`},
 	{"chain_roots", `INSERT INTO chain_roots VALUES ($1, '00000000-0000-7000-8000-000000000050', '2026-01-15 12:00:00+00', sha256('c'), '\x01', 'key-1')`},
@@ -176,7 +179,7 @@ func TestGrants(t *testing.T) {
 	grant("ledger_app", "INSERT,SELECT", appendOnly...)
 	grant("ledger_redaction", "DELETE", "transaction_pii")
 	grant("ledger_redaction", "SELECT", "transaction_pii.tenant_id", "transaction_pii.transaction_id", "transaction_pii.field")
-	grant("ledger_relay", "SELECT", "transactions", "postings", "hold_events", "commands", "balances", "transaction_pii")
+	grant("ledger_relay", "SELECT", "transactions", "postings", "hold_events", "commands", "transaction_pii")
 	slices.Sort(want)
 
 	got := column[string](t, d.Owner, `
@@ -347,10 +350,16 @@ func TestPartitions(t *testing.T) {
 			want = append(want, db.PartitionName(table, ledgertest.Epoch.AddDate(0, m, 0)))
 		}
 	}
+	// The key store has a partition per day of those months, from the
+	// epoch's day on.
+	end := ledgertest.Epoch.AddDate(0, ledgertest.Months+1, -ledgertest.Epoch.Day()+1)
+	for day := ledgertest.Epoch; day.Before(end); day = day.AddDate(0, 0, 1) {
+		want = append(want, db.KeyPartitionName(day))
+	}
 	slices.Sort(existing)
 	slices.Sort(want)
 	if !slices.Equal(existing, want) {
-		t.Fatalf("partitions\n got %v\nwant %v", existing, want)
+		t.Fatalf("%d partitions, want %d: first %s, last %s", len(existing), len(want), existing[0], existing[len(existing)-1])
 	}
 
 	// Creating them again changes nothing.
@@ -408,13 +417,34 @@ func TestPublication(t *testing.T) {
 	var ins, upd, del, trunc, viaRoot, allTables bool
 	err := d.Owner.QueryRow(ctx, "SELECT pubinsert, pubupdate, pubdelete, pubtruncate, pubviaroot, puballtables FROM pg_publication WHERE pubname = 'ledger_events'").
 		Scan(&ins, &upd, &del, &trunc, &viaRoot, &allTables)
-	if err != nil || !ins || !upd || del || trunc || !viaRoot || allTables {
+	// Inserts only: every published table is append-only.
+	if err != nil || !ins || upd || del || trunc || !viaRoot || allTables {
 		t.Fatalf("publication options: insert=%v update=%v delete=%v truncate=%v via_root=%v all_tables=%v, %v", ins, upd, del, trunc, viaRoot, allTables, err)
 	}
 	published := column[string](t, d.Owner, "SELECT tablename::text FROM pg_publication_tables WHERE pubname = 'ledger_events' ORDER BY 1")
-	want := []string{"balances", "commands", "hold_events", "postings", "transaction_pii", "transactions"}
+	want := []string{"commands", "hold_events", "postings", "transaction_pii", "transactions"}
 	if !slices.Equal(published, want) {
 		t.Fatalf("published tables %v, want %v", published, want)
+	}
+	// The contract (ch. 5): these columns and no other. The relay names the
+	// ones it reads (gateway/internal/relay, ledgerColumns) and refuses a
+	// table that lacks one. What must never be listed: a hash, a salt, a
+	// stored response, the mutable balances table.
+	columns := map[string]string{
+		"commands":        "tenant_id idempotency_key command_type outcome rejection_reason account_id actor correlation_id causation_id traceparent received_at",
+		"hold_events":     "tenant_id hold_id event_seq event account_id entity_id asset_id hold_kind amount_after account_seq booked_after pending_debit_after reserved_after pending_credit_after credit_limit_after expires_at rank reason external_ref transaction_id actor correlation_id causation_id traceparent occurred_at",
+		"postings":        "tenant_id account_id seq transaction_id entity_id asset_id direction amount business_date value_date balance_after pending_debit_after reserved_after pending_credit_after credit_limit_after",
+		"transaction_pii": "tenant_id transaction_id field value",
+		"transactions":    "tenant_id transaction_id type_code reverses_transaction_id hold_id booked_at metadata correlation_id causation_id traceparent actor",
+	}
+	for _, table := range want {
+		got := column[string](t, d.Owner, "SELECT array_to_string(attnames, ' ') FROM pg_publication_tables WHERE pubname = 'ledger_events' AND tablename = '"+table+"'")
+		wantCols, gotCols := strings.Fields(columns[table]), strings.Fields(got[0])
+		slices.Sort(wantCols)
+		slices.Sort(gotCols)
+		if !slices.Equal(gotCols, wantCols) {
+			t.Errorf("published columns of %s:\n got %v\nwant %v", table, gotCols, wantCols)
+		}
 	}
 	// The relay role reads the published tables and nothing else.
 	readable := column[string](t, d.Owner, `
