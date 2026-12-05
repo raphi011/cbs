@@ -15,6 +15,7 @@ type Approval struct {
 	CommandType    string
 	Request        []byte
 	AccountID      *id.ID
+	EntityID       *id.ID
 	Status         string
 	Maker          string
 	IdempotencyKey string

@@ -15,7 +15,6 @@ import (
 	"github.com/raphi011/cbs/core/internal/assets"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
-	"github.com/raphi011/cbs/core/internal/entities"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/outbox"
 	"github.com/raphi011/cbs/core/internal/readaudit"
@@ -255,19 +254,18 @@ func (s *Service) ResolveIdentifier(ctx context.Context, req *connect.Request[co
 		} else if err != nil {
 			return err
 		}
+		if err := entitled(ctx, a.EntityID); err != nil {
+			return err
+		}
 		out.AccountStatus, out.AssetId, out.BlockCredits = a.Status, a.AssetID.String(), a.BlockCredits
 		if out.AssetCode, err = assets.Code(ctx, tx, a.AssetID); err != nil {
 			return err
 		}
-		all, err := entities.List(ctx, tx)
+		codes, err := entityCodes(ctx, tx)
 		if err != nil {
 			return err
 		}
-		for _, e := range all {
-			if e.EntityID != nil && *e.EntityID == a.EntityID {
-				out.EntityCode = e.Code
-			}
-		}
+		out.EntityCode = codes[a.EntityID]
 		return readaudit.Record(ctx, tx, tenantID, id.New(s.clock), s.clock.Now(), authz.From(ctx).Subject, "ResolveIdentifier", a.AccountID)
 	})
 	if err != nil {
@@ -298,6 +296,10 @@ func (s *Service) ListIdentifierHistory(ctx context.Context, req *connect.Reques
 				change.AccountId = h.AccountID.String()
 				if !shown[*h.AccountID] {
 					shown[*h.AccountID] = true
+					// The history names accounts: all of them the caller's.
+					if err := commandEntitled(ctx, tx, "", h.AccountID); err != nil {
+						return err
+					}
 					err := readaudit.Record(ctx, tx, tenantID, id.New(s.clock), s.clock.Now(), authz.From(ctx).Subject, "ListIdentifierHistory", *h.AccountID)
 					if err != nil {
 						return err

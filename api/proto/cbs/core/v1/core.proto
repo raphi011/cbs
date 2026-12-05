@@ -13,6 +13,14 @@ import "google/protobuf/timestamp.proto";
 // Without an accepted token a call is unauthenticated; without a role, or
 // with a role that may not call the operation, permission_denied.
 //
+// A member of staff works for some of the tenant's legal entities, or for
+// all of them. A command or query about an account, an approval or a
+// suspense item of another entity is permission_denied, and a list leaves
+// those out. What is about the whole tenant needs every entity: the entity,
+// asset, calendar and hook policy commands, the failed-job queue, and a
+// stuck intent without an account. The party status and the reference lists
+// (entities, assets, calendars, hook policies) are open to every role.
+//
 // A second listener takes the platform's own services, such as the Gateway
 // with its rail adapters, by their certificate (mutual TLS). An allow-list
 // names the operations of each and the prefixes of the type codes it may
@@ -395,10 +403,14 @@ message Approval {
   string checker = 7; // set once decided
   google.protobuf.Timestamp decided_at = 8;
   PendingCommand command = 9;
+  string entity_code = 10; // the entity the command is about; empty: the whole tenant
 }
 
+// The caller sees the approvals of their entities, and those about the
+// whole tenant if they work for every entity.
 message ListApprovalsRequest {
   string status = 1; // pending if empty
+  string entity_code = 2; // optional: only the approvals of this entity
 }
 
 message ListApprovalsResponse {
@@ -463,6 +475,7 @@ message Account {
   repeated FeeCharge fees = 10; // oldest month first
   repeated Identifier identifiers = 11; // by type and value, the retired ones too
   bool frozen = 12; // FreezeAccount was approved and UnfreezeAccount was not
+  string entity_code = 13; // the legal entity whose account it is
 }
 
 // What the outside world names an account by. Type and value are unique in
@@ -638,7 +651,10 @@ message GetAccountResponse {
   Account account = 1;
 }
 
-message ListAccountsRequest {}
+// The caller sees the accounts of their entities.
+message ListAccountsRequest {
+  string entity_code = 1; // optional: only the accounts of this entity
+}
 
 message ListAccountsResponse {
   repeated Account accounts = 1; // the newest 100, each as GetAccount returns it

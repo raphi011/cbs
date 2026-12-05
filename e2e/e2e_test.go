@@ -104,10 +104,11 @@ func (e *env) as(email string) corev1connect.CoreServiceClient {
 type env struct {
 	t      *testing.T
 	tenant id.ID
-	// newTenant bootstraps another tenant; setRole gives a dev user a tenant and a role.
+	// newTenant bootstraps another tenant; setRole gives a dev user a tenant,
+	// a role and the entities of the codes, every entity without one.
 	newTenant func() id.ID
 	feeTenant func(fee, option string)
-	setRole   func(email string, tenantID id.ID, role string)
+	setRole   func(email string, tenantID id.ID, role string, entityCodes ...string)
 	coreDB    string // Core's database
 	gatewayDB string // the Gateway's, once a test needs it
 	ledgerDB  string
@@ -243,9 +244,9 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 		e.setRole(devstack.Checker, tenantID, "checker")
 		e.tenant = tenantID
 	}
-	e.setRole = func(email string, tenantID id.ID, role string) {
+	e.setRole = func(email string, tenantID id.ID, role string, entityCodes ...string) {
 		_, subject := signIn(t, email)
-		if err := coreapp.SetStaffRole(ctx, coretest.DSN(database, "core_owner"), subject, tenantID, role); err != nil {
+		if err := coreapp.SetStaffRole(ctx, coretest.DSN(database, "core_owner"), subject, tenantID, role, entityCodes...); err != nil {
 			t.Fatal(err)
 		}
 	}

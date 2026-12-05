@@ -12,33 +12,68 @@ import (
 )
 
 const get = `-- name: Get :one
-SELECT tenant_id, role FROM staff_roles WHERE subject = $1
+SELECT r.tenant_id, r.role, r.all_entities,
+       ARRAY(SELECT e.entity_id FROM staff_entities e WHERE e.subject = r.subject ORDER BY 1)::uuid[] AS entities
+FROM staff_roles r WHERE r.subject = $1
 `
 
 type GetRow struct {
-	TenantID id.ID
-	Role     string
+	TenantID    id.ID
+	Role        string
+	AllEntities bool
+	Entities    []id.ID
 }
 
 func (q *Queries) Get(ctx context.Context, subject string) (GetRow, error) {
 	row := q.db.QueryRow(ctx, get, subject)
 	var i GetRow
-	err := row.Scan(&i.TenantID, &i.Role)
+	err := row.Scan(
+		&i.TenantID,
+		&i.Role,
+		&i.AllEntities,
+		&i.Entities,
+	)
 	return i, err
 }
 
 const set = `-- name: Set :exec
-INSERT INTO staff_roles (subject, tenant_id, role) VALUES ($1, $2, $3)
-ON CONFLICT (subject) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, role = EXCLUDED.role
+INSERT INTO staff_roles (subject, tenant_id, role, all_entities) VALUES ($1, $2, $3, $4)
+ON CONFLICT (subject) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, role = EXCLUDED.role, all_entities = EXCLUDED.all_entities
 `
 
 type SetParams struct {
-	Subject  string
-	TenantID id.ID
-	Role     string
+	Subject     string
+	TenantID    id.ID
+	Role        string
+	AllEntities bool
 }
 
 func (q *Queries) Set(ctx context.Context, arg SetParams) error {
-	_, err := q.db.Exec(ctx, set, arg.Subject, arg.TenantID, arg.Role)
+	_, err := q.db.Exec(ctx, set,
+		arg.Subject,
+		arg.TenantID,
+		arg.Role,
+		arg.AllEntities,
+	)
+	return err
+}
+
+const setEntities = `-- name: SetEntities :exec
+WITH gone AS (
+    DELETE FROM staff_entities WHERE subject = $1 AND entity_id <> ALL ($2::uuid[])
+)
+INSERT INTO staff_entities (subject, entity_id)
+SELECT $1, unnest($2::uuid[])
+ON CONFLICT DO NOTHING
+`
+
+type SetEntitiesParams struct {
+	Subject  string
+	Entities []id.ID
+}
+
+// The subject's entities become exactly the given ones.
+func (q *Queries) SetEntities(ctx context.Context, arg SetEntitiesParams) error {
+	_, err := q.db.Exec(ctx, setEntities, arg.Subject, arg.Entities)
 	return err
 }

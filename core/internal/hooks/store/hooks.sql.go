@@ -56,10 +56,18 @@ func (q *Queries) Decided(ctx context.Context, intentID id.ID) (HookDecision, er
 
 const decisions = `-- name: Decisions :many
 SELECT d.tenant_id, d.intent_id, d.idempotency_key, d.type_code, d.policy_version, d.outcome, d.reason, d.reference, d.decided_at, i.command_type, i.account_id
-FROM hook_decisions d JOIN intents i USING (tenant_id, intent_id)
-WHERE $1::uuid IS NULL OR i.account_id = $1
+FROM hook_decisions d
+JOIN intents i USING (tenant_id, intent_id)
+LEFT JOIN account_ledger_accounts l ON l.tenant_id = i.tenant_id AND l.account_id = i.account_id AND l.role = 'main'
+WHERE ($1::uuid IS NULL OR i.account_id = $1)
+  AND ($2::uuid[] IS NULL OR l.entity_id = ANY ($2::uuid[]))
 ORDER BY d.decided_at DESC, d.intent_id DESC LIMIT 100
 `
+
+type DecisionsParams struct {
+	AccountID *id.ID
+	Entities  []id.ID
+}
 
 type DecisionsRow struct {
 	TenantID       id.ID
@@ -75,10 +83,11 @@ type DecisionsRow struct {
 	AccountID      *id.ID
 }
 
-// The newest decisions, of one account if account_id is set. The intent
-// says which command and account the decision is about.
-func (q *Queries) Decisions(ctx context.Context, accountID *id.ID) ([]DecisionsRow, error) {
-	rows, err := q.db.Query(ctx, decisions, accountID)
+// The newest decisions, of one account if account_id is set, and of
+// accounts of the given entities if any are. The intent says which command
+// and account the decision is about: a hooked command is on an account.
+func (q *Queries) Decisions(ctx context.Context, arg DecisionsParams) ([]DecisionsRow, error) {
+	rows, err := q.db.Query(ctx, decisions, arg.AccountID, arg.Entities)
 	if err != nil {
 		return nil, err
 	}

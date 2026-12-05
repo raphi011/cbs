@@ -36,8 +36,8 @@ func (q *Queries) Decide(ctx context.Context, arg DecideParams) error {
 }
 
 const insert = `-- name: Insert :exec
-INSERT INTO approvals (tenant_id, approval_id, command_type, request, account_id, status, maker, idempotency_key, requested_at)
-VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8)
+INSERT INTO approvals (tenant_id, approval_id, command_type, request, account_id, entity_id, status, maker, idempotency_key, requested_at)
+VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9)
 `
 
 type InsertParams struct {
@@ -46,6 +46,7 @@ type InsertParams struct {
 	CommandType    string
 	Request        []byte
 	AccountID      *id.ID
+	EntityID       *id.ID
 	Maker          string
 	IdempotencyKey string
 	RequestedAt    pgtype.Timestamptz
@@ -58,6 +59,7 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 		arg.CommandType,
 		arg.Request,
 		arg.AccountID,
+		arg.EntityID,
 		arg.Maker,
 		arg.IdempotencyKey,
 		arg.RequestedAt,
@@ -66,16 +68,22 @@ func (q *Queries) Insert(ctx context.Context, arg InsertParams) error {
 }
 
 const list = `-- name: List :many
-SELECT tenant_id, approval_id, command_type, request, account_id, status, maker, idempotency_key, requested_at, checker, decision_key, decided_at FROM approvals WHERE status = $1 ORDER BY approval_id DESC LIMIT $2
+SELECT tenant_id, approval_id, command_type, request, account_id, entity_id, status, maker, idempotency_key, requested_at, checker, decision_key, decided_at FROM approvals
+WHERE status = $1
+  AND ($2::uuid[] IS NULL OR entity_id = ANY ($2::uuid[]))
+ORDER BY approval_id DESC LIMIT $3
 `
 
 type ListParams struct {
-	Status string
-	Limit  int32
+	Status   string
+	Entities []id.ID
+	Max      int32
 }
 
+// Of the given entities, which leaves out the approvals about the whole
+// tenant; every approval if there are none given.
 func (q *Queries) List(ctx context.Context, arg ListParams) ([]Approval, error) {
-	rows, err := q.db.Query(ctx, list, arg.Status, arg.Limit)
+	rows, err := q.db.Query(ctx, list, arg.Status, arg.Entities, arg.Max)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +97,7 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]Approval, error) 
 			&i.CommandType,
 			&i.Request,
 			&i.AccountID,
+			&i.EntityID,
 			&i.Status,
 			&i.Maker,
 			&i.IdempotencyKey,
@@ -108,7 +117,7 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]Approval, error) 
 }
 
 const lock = `-- name: Lock :one
-SELECT tenant_id, approval_id, command_type, request, account_id, status, maker, idempotency_key, requested_at, checker, decision_key, decided_at FROM approvals WHERE approval_id = $1 FOR UPDATE
+SELECT tenant_id, approval_id, command_type, request, account_id, entity_id, status, maker, idempotency_key, requested_at, checker, decision_key, decided_at FROM approvals WHERE approval_id = $1 FOR UPDATE
 `
 
 func (q *Queries) Lock(ctx context.Context, approvalID id.ID) (Approval, error) {
@@ -120,6 +129,7 @@ func (q *Queries) Lock(ctx context.Context, approvalID id.ID) (Approval, error) 
 		&i.CommandType,
 		&i.Request,
 		&i.AccountID,
+		&i.EntityID,
 		&i.Status,
 		&i.Maker,
 		&i.IdempotencyKey,

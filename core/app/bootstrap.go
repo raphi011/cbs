@@ -296,14 +296,26 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 	})
 }
 
-// SetStaffRole gives the subject of an identity provider's token a tenant
-// and a role in it, maker or checker, replacing what it had. It needs
-// core_owner.
-func SetStaffRole(ctx context.Context, ownerDSN, subject string, tenantID id.ID, role string) error {
-	owner, err := pgx.Connect(ctx, ownerDSN)
+// SetStaffRole gives the subject of an identity provider's token a tenant,
+// a role in it, maker or checker, and the legal entities they work for, by
+// code, replacing what it had. Without codes they work for every entity,
+// also one created later. It needs core_owner.
+func SetStaffRole(ctx context.Context, ownerDSN, subject string, tenantID id.ID, role string, entityCodes ...string) error {
+	owner, err := pgxpool.New(ctx, ownerDSN)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = owner.Close(ctx) }()
-	return authz.SetRole(ctx, owner, subject, tenantID, authz.Role(role))
+	defer owner.Close()
+	router := tenant.Router{Default: owner}
+	return router.InTx(tenant.With(ctx, tenantID), func(tx pgx.Tx) error {
+		var ids []id.ID
+		for _, code := range entityCodes {
+			e, err := entities.ByCode(ctx, tx, code)
+			if err != nil || e.EntityID == nil {
+				return fmt.Errorf("entity %q: unknown, or the Ledger does not have it yet: %w", code, err)
+			}
+			ids = append(ids, *e.EntityID)
+		}
+		return authz.SetRole(ctx, tx, subject, tenantID, authz.Role(role), len(ids) == 0, ids)
+	})
 }

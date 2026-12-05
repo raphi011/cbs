@@ -278,7 +278,7 @@ func (s *Service) Fee(ctx context.Context, job scheduler.ChargeFee, key string) 
 	if err != nil {
 		return err
 	}
-	ctx = authz.With(tenant.With(ctx, tenantID), authz.Staff{Subject: schedulerActor, TenantID: tenantID})
+	ctx = authz.With(tenant.With(ctx, tenantID), authz.Staff{Subject: schedulerActor, TenantID: tenantID, AllEntities: true})
 	resp, err := s.ChargeFee(ctx, connect.NewRequest(&corev1.ChargeFeeRequest{
 		Meta: &corev1.CommandMeta{IdempotencyKey: key, IssuedAt: timestamppb.New(s.clock.Now())}, AccountId: job.AccountID,
 	}))

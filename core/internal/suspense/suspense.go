@@ -111,8 +111,8 @@ func Clear(ctx context.Context, db store.DBTX, itemID, transactionID id.ID, by s
 }
 
 // List returns the oldest 100 items of a status.
-func List(ctx context.Context, db store.DBTX, status string) ([]Item, error) {
-	return store.New(db).List(ctx, status)
+func List(ctx context.Context, db store.DBTX, status string, entities []id.ID) ([]Item, error) {
+	return store.New(db).List(ctx, store.ListParams{Status: status, Entities: entities})
 }
 
 // Totals is what the items say each suspense account holds.

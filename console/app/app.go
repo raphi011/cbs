@@ -336,7 +336,8 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 // not be shown ends up: key is the opening form's, outcome what to say.
 func (a *App) showHome(w http.ResponseWriter, r *http.Request, status int, key, outcome string, failed bool) {
 	var accounts []*corev1.Account
-	list, err := a.core.ListAccounts(r.Context(), connect.NewRequest(&corev1.ListAccountsRequest{}))
+	entity := r.URL.Query().Get("entity") // the filter of the list
+	list, err := a.core.ListAccounts(r.Context(), connect.NewRequest(&corev1.ListAccountsRequest{EntityCode: entity}))
 	switch {
 	case err == nil:
 		accounts = list.Msg.Accounts
@@ -353,7 +354,7 @@ func (a *App) showHome(w http.ResponseWriter, r *http.Request, status int, key, 
 		_, outcome = problem(r.Context(), err)
 		failed = true
 	}
-	render(w, r, status, home(signedIn(r.Context()).email, key, outcome, failed, accounts, entities))
+	render(w, r, status, home(signedIn(r.Context()).email, key, outcome, failed, accounts, entities, entity))
 }
 
 func (a *App) showEntities(w http.ResponseWriter, r *http.Request, status int, outcome string, failed bool) {
@@ -793,7 +794,12 @@ func (a *App) decide(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) showApprovals(w http.ResponseWriter, r *http.Request, status int, d decision) {
-	list, err := a.core.ListApprovals(r.Context(), connect.NewRequest(&corev1.ListApprovalsRequest{}))
+	entity := r.URL.Query().Get("entity") // the filter of the list
+	list, err := a.core.ListApprovals(r.Context(), connect.NewRequest(&corev1.ListApprovalsRequest{EntityCode: entity}))
+	var entities *connect.Response[corev1.ListEntitiesResponse]
+	if err == nil {
+		entities, err = a.core.ListEntities(r.Context(), connect.NewRequest(&corev1.ListEntitiesRequest{}))
+	}
 	// The unit of each request that names an amount, by approval id.
 	units := map[string]unit{}
 	for i := 0; err == nil && i < len(list.Msg.Approvals); i++ {
@@ -807,7 +813,7 @@ func (a *App) showApprovals(w http.ResponseWriter, r *http.Request, status int, 
 		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
-	render(w, r, status, approvalsPage(signedIn(r.Context()).email, list.Msg.Approvals, units, d))
+	render(w, r, status, approvalsPage(signedIn(r.Context()).email, list.Msg.Approvals, units, d, entities.Msg.Entities, entity))
 }
 
 // repair is what the operations page says about the form just sent.
@@ -876,6 +882,11 @@ func (a *App) showOperations(w http.ResponseWriter, r *http.Request, status int,
 	var failed *connect.Response[corev1.ListFailedJobsResponse]
 	if err == nil {
 		failed, err = a.core.ListFailedJobs(ctx, connect.NewRequest(&corev1.ListFailedJobsRequest{}))
+		// The queue of the whole tenant: someone of one entity sees the rest
+		// of the page without it.
+		if connect.CodeOf(err) == connect.CodePermissionDenied {
+			failed, err = connect.NewResponse(&corev1.ListFailedJobsResponse{}), nil
+		}
 	}
 	if err != nil {
 		status, text := problem(ctx, err)

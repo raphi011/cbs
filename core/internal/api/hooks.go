@@ -130,7 +130,11 @@ func (s *Service) ListHookDecisions(ctx context.Context, req *connect.Request[co
 	}
 	out := &corev1.ListHookDecisionsResponse{}
 	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
-		decisions, err := hooks.Decisions(ctx, tx, accountID)
+		of, err := scope(ctx, tx, "")
+		if err != nil {
+			return err
+		}
+		decisions, err := hooks.Decisions(ctx, tx, accountID, of)
 		if err != nil {
 			return err
 		}

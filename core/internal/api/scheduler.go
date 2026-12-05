@@ -188,7 +188,7 @@ func (s *Service) Closure(ctx context.Context, job scheduler.CompleteClosure, ke
 	if err != nil {
 		return err
 	}
-	ctx = authz.With(tenant.With(ctx, tenantID), authz.Staff{Subject: schedulerActor, TenantID: tenantID})
+	ctx = authz.With(tenant.With(ctx, tenantID), authz.Staff{Subject: schedulerActor, TenantID: tenantID, AllEntities: true})
 	var ledgerAccount string
 	err = s.router.InTx(ctx, func(tx pgx.Tx) error {
 		a, err := accounts.Get(ctx, tx, accountID)
@@ -244,6 +244,12 @@ func (s *Service) ListStuckIntents(ctx context.Context, _ *connect.Request[corev
 			return err
 		}
 		for _, in := range list {
+			// Shown to those who may resolve it.
+			if err := commandEntitled(ctx, tx, "ResolveIntent", in.AccountID); connect.CodeOf(err) == connect.CodePermissionDenied {
+				continue
+			} else if err != nil {
+				return err
+			}
 			item := &corev1.StuckIntent{
 				IntentId: in.IntentID.String(), CommandType: in.CommandType, Executes: in.Executes, Actor: in.Actor,
 				CreatedAt: timestamppb.New(in.CreatedAt.Time), Attempts: in.Attempts,
@@ -346,7 +352,12 @@ func (s *Service) ResolveIntent(ctx context.Context, req *connect.Request[corev1
 	return connect.NewResponse(resp), nil
 }
 
+// ListFailedJobs is the queue of the tenant's jobs, most of them about no
+// one entity: its reader works for every entity.
 func (s *Service) ListFailedJobs(ctx context.Context, _ *connect.Request[corev1.ListFailedJobsRequest]) (*connect.Response[corev1.ListFailedJobsResponse], error) {
+	if err := entitled(ctx); err != nil {
+		return nil, err
+	}
 	out := &corev1.ListFailedJobsResponse{}
 	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
 		jobs, err := s.jobs.Failed(ctx, tx, tenantID)

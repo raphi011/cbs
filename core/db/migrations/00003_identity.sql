@@ -5,11 +5,23 @@
 -- read to find the tenant, so like tenants it has no row-level security.
 -- Rows are written with the owner role; core_app can only read them.
 CREATE TABLE staff_roles (
-    subject   text PRIMARY KEY,
-    tenant_id uuid NOT NULL REFERENCES tenants,
-    role      text NOT NULL CHECK (role IN ('maker', 'checker'))
+    subject      text PRIMARY KEY,
+    tenant_id    uuid NOT NULL REFERENCES tenants,
+    role         text NOT NULL CHECK (role IN ('maker', 'checker')),
+    -- They work for every legal entity of the tenant, also one created
+    -- later: what a command about the whole tenant needs (ch. 9).
+    all_entities boolean NOT NULL
 );
 GRANT SELECT ON staff_roles TO core_app;
+
+-- The legal entities a member of staff works for, unless all_entities says
+-- every one. Read with staff_roles, and like it without row-level security.
+CREATE TABLE staff_entities (
+    subject   text NOT NULL REFERENCES staff_roles ON DELETE CASCADE,
+    entity_id uuid NOT NULL, -- the Ledger's
+    PRIMARY KEY (subject, entity_id)
+);
+GRANT SELECT ON staff_entities TO core_app;
 
 -- One row per query that disclosed an account to a member of staff.
 -- Append-only.

@@ -45,7 +45,8 @@ func Decide(ctx context.Context, db store.DBTX, approvalID id.ID, status, checke
 	})
 }
 
-// List returns the newest approvals of a status.
-func List(ctx context.Context, db store.DBTX, status string, limit int32) ([]Approval, error) {
-	return store.New(db).List(ctx, store.ListParams{Status: status, Limit: limit})
+// List returns the newest approvals of a status that are about one of the
+// entities; every one, those about the whole tenant too, if entities is nil.
+func List(ctx context.Context, db store.DBTX, status string, entities []id.ID, limit int32) ([]Approval, error) {
+	return store.New(db).List(ctx, store.ListParams{Status: status, Entities: entities, Max: limit})
 }

@@ -32,7 +32,7 @@ func TestSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 	// River's tables are bookkeeping across tenants, like goose's.
-	want := []string{"goose_db_version", "river_job", "river_leader", "river_notification", "river_queue", "staff_roles", "tenants"}
+	want := []string{"goose_db_version", "river_job", "river_leader", "river_notification", "river_queue", "staff_entities", "staff_roles", "tenants"}
 	if !slices.Equal(open, want) {
 		t.Errorf("tables without forced row-level security: %v, want %v", open, want)
 	}

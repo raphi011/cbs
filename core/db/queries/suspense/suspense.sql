@@ -28,8 +28,12 @@ WHERE item_id = $1 AND status = 'clearing';
 UPDATE suspense_items SET status = 'cleared', cleared_tx = $2, cleared_by = $3, cleared_at = $4
 WHERE item_id = $1 AND status = 'clearing';
 
+-- Of the given entities; of every entity if there are none given.
 -- name: List :many
-SELECT * FROM suspense_items WHERE status = $1 ORDER BY opened_at, item_id LIMIT 100;
+SELECT * FROM suspense_items
+WHERE status = sqlc.arg(status)
+  AND (sqlc.narg(entities)::uuid[] IS NULL OR entity_id = ANY (sqlc.narg(entities)::uuid[]))
+ORDER BY opened_at, item_id LIMIT 100;
 
 -- What is in suspense per reason, asset and entity: the control total of
 -- the suspense accounts.

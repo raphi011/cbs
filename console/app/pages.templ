@@ -100,7 +100,23 @@ templ layout(title, user string) {
 	</html>
 }
 
-templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, entities []*corev1.Entity) {
+// entityFilter narrows the list of a page to one legal entity.
+templ entityFilter(action string, entities []*corev1.Entity, chosen string) {
+	<form method="get" action={ templ.URL(action) }>
+		<label>
+			Entity
+			<select name="entity">
+				<option value="">All of mine</option>
+				for _, e := range entities {
+					<option value={ e.Code } selected?={ e.Code == chosen }>{ e.Code }</option>
+				}
+			</select>
+		</label>
+		<button>Show</button>
+	</form>
+}
+
+templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, entities []*corev1.Entity, entity string) {
 	@layout("Accounts", user) {
 		if outcome != "" {
 			<p role="status" class={ templ.KV("failed", failed) }>{ outcome }</p>
@@ -112,6 +128,7 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, e
 		</datalist>
 		<section>
 			<h2>Accounts</h2>
+			@entityFilter("/", entities, entity)
 			if len(accounts) == 0 {
 				<p>None yet. Open one below; it appears once a checker approves.</p>
 			} else {
@@ -119,6 +136,7 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, e
 				<table>
 					<tr>
 						<th>Account</th>
+						<th>Entity</th>
 						<th>IBAN</th>
 						<th>Parties</th>
 						<th>Status</th>
@@ -127,6 +145,7 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, e
 					for _, a := range accounts {
 						<tr>
 							<td class="id"><a href={ templ.URL("/accounts/" + a.AccountId) }>{ a.AccountId }</a></td>
+							<td>{ a.EntityCode }</td>
 							<td class="id">{ iban(a) }</td>
 							<td>
 								for _, p := range a.Parties {
@@ -432,9 +451,10 @@ templ hooksPage(user, outcome string, failed bool, policies []*corev1.HookPolicy
 	}
 }
 
-templ approvalsPage(user string, approvals []*corev1.Approval, units map[string]unit, d decision) {
+templ approvalsPage(user string, approvals []*corev1.Approval, units map[string]unit, d decision, entities []*corev1.Entity, entity string) {
 	@layout("Approvals", user) {
 		<h2>Approvals</h2>
+		@entityFilter("/approvals", entities, entity)
 		if d.Outcome != "" {
 			<p role="status" class={ templ.KV("failed", d.Failed) }>
 				{ d.Outcome }
@@ -450,6 +470,7 @@ templ approvalsPage(user string, approvals []*corev1.Approval, units map[string]
 			<table>
 				<tr>
 					<th>Request</th>
+					<th>Entity</th>
 					<th>Account</th>
 					<th>Maker</th>
 					<th>Requested at</th>
@@ -459,6 +480,7 @@ templ approvalsPage(user string, approvals []*corev1.Approval, units map[string]
 				for _, a := range approvals {
 					<tr>
 						<td>{ details(a.Command, units[a.ApprovalId]) }</td>
+						<td>{ cmp.Or(a.EntityCode, "every") }</td>
 						<td class="id">
 							if a.AccountId != "" {
 								<a href={ templ.URL("/accounts/" + a.AccountId) }>{ a.AccountId }</a>
@@ -639,6 +661,8 @@ templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.
 			<p role="status" class={ templ.KV("failed", form.Failed) }>{ form.Outcome }</p>
 		}
 		<dl>
+			<dt>Entity</dt>
+			<dd>{ account.EntityCode }</dd>
 			<dt>Product</dt>
 			<dd>{ account.ProductCode } version { strconv.Itoa(int(account.ProductVersion)) }</dd>
 			<dt>Status</dt>

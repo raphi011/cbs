@@ -231,6 +231,9 @@ func (s *Service) copyProduct(ctx context.Context, tx pgx.Tx, tenantID id.ID, m 
 	if err != nil || rejection != "" {
 		return rejection, err
 	}
+	if err := entitled(ctx, *from.EntityID, *to.EntityID); err != nil {
+		return "", err
+	}
 	// Until then it may lack the internal accounts the product posts to.
 	if to.Status != entities.Active {
 		return "entity_not_active", nil

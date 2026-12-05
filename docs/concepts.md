@@ -185,6 +185,14 @@ The working answer is always the same shape: make one write the source of truth,
 - No service role bypasses it; the exceptions are listed in D74.
 - `TestTenantBoundary`.
 
+### Separation inside a tenant
+
+**Problem.** A banking group runs two licensed banks as one tenant. Staff of one bank must not see or change the other's accounts, and row-level security by tenant does not help: both banks are the same tenant.
+
+**Rule.** Where the database does not separate, one place in the service does, and every path goes through it: commands, queries, lists and approvals. A refusal keeps nothing. What concerns the whole tenant needs a grant of everything, which is its own fact and not the list of what exists today.
+
+**Here.** `core/internal/api/access.go` (C174 to C177): `run` checks every command after it found its account, lists filter in SQL, an approval carries its entity so the checker needs it too. `TestEntityAccess`, and `TestAuthorisation` runs its matrix again for staff without an entity.
+
 ### Maker-checker
 
 **Problem.** One person, or one stolen login, should not be able to move money or change a product alone.

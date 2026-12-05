@@ -54,6 +54,7 @@ Tools are pinned in `go.mod` and run as `go tool <name>`. Install nothing beside
 ## Rules of the code
 
 - **Tenant.** Every table starts with `tenant_id` and has forced row-level security; every transaction goes through `platform/tenant`, which sets the tenant. The tenant comes from the caller's credential, never from the payload. The tables that are exceptions are listed in `docs/decisions.md` (D74).
+- **Entity.** Staff work for some legal entities or for all. The database does not separate entities: a new command or query of Core checks the caller's entities, and a new list filters by them (C175, `core/internal/api/access.go`).
 - **Append-only.** History tables take `INSERT` and `SELECT` only, by grant. A correction is a new row: a reversal, a new event, a new version.
 - **Idempotency.** Every command of the Ledger and Core carries a key. The same key with the same payload returns the stored response; with another payload it is an error. The Gateway's edge has none yet (G139).
 - **Money.** An amount in a contract or a posting is a positive integer in the asset's smallest unit, with a direction; `money.Amount` holds it. Floats never hold money.

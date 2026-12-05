@@ -181,9 +181,15 @@ SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
 FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
 WHERE l.role = 'main'
+  AND ($1::uuid[] IS NULL OR l.entity_id = ANY ($1::uuid[]))
 ORDER BY a.opened_at DESC, a.account_id DESC
-LIMIT $1
+LIMIT $2
 `
+
+type ListNewestParams struct {
+	Entities []id.ID
+	Max      int32
+}
 
 type ListNewestRow struct {
 	AccountID       id.ID
@@ -201,8 +207,9 @@ type ListNewestRow struct {
 }
 
 // An account that is still opening has no main ledger account and is left out.
-func (q *Queries) ListNewest(ctx context.Context, limit int32) ([]ListNewestRow, error) {
-	rows, err := q.db.Query(ctx, listNewest, limit)
+// Of the given entities; of every entity if there are none given.
+func (q *Queries) ListNewest(ctx context.Context, arg ListNewestParams) ([]ListNewestRow, error) {
+	rows, err := q.db.Query(ctx, listNewest, arg.Entities, arg.Max)
 	if err != nil {
 		return nil, err
 	}

@@ -191,6 +191,9 @@ func (s *Service) account(ctx context.Context, operation, text string, also ...f
 		} else if err != nil {
 			return err
 		}
+		if err := entitled(ctx, account.EntityID); err != nil {
+			return err
+		}
 		if productCode, err = products.Code(ctx, tx, account.ProductID); err != nil {
 			return err
 		}
@@ -216,13 +219,18 @@ func (s *Service) GetAccount(ctx context.Context, req *connect.Request[corev1.Ge
 	return connect.NewResponse(&corev1.GetAccountResponse{Account: account}), nil
 }
 
-// ListAccounts shows the newest accounts; each one is a read of that account.
-func (s *Service) ListAccounts(ctx context.Context, _ *connect.Request[corev1.ListAccountsRequest]) (*connect.Response[corev1.ListAccountsResponse], error) {
+// ListAccounts shows the newest accounts of the caller's entities; each one
+// is a read of that account.
+func (s *Service) ListAccounts(ctx context.Context, req *connect.Request[corev1.ListAccountsRequest]) (*connect.Response[corev1.ListAccountsResponse], error) {
 	out := &corev1.ListAccountsResponse{}
 	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
+		of, err := scope(ctx, tx, req.Msg.GetEntityCode())
+		if err != nil {
+			return err
+		}
 		// shortcut: a few queries per account and no pages; join and page
 		// when staff need more than the newest 100.
-		list, err := accounts.ListNewest(ctx, tx, 100)
+		list, err := accounts.ListNewest(ctx, tx, of, 100)
 		if err != nil {
 			return err
 		}
@@ -263,8 +271,13 @@ func describeAccount(ctx context.Context, tx pgx.Tx, a accounts.Account, product
 	if err != nil {
 		return nil, err
 	}
+	codes, err := entityCodes(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	account := &corev1.Account{
-		AccountId: a.AccountID.String(), ProductCode: productCode, ProductVersion: a.ProductVersion, Status: a.Status,
+		EntityCode: codes[a.EntityID],
+		AccountId:  a.AccountID.String(), ProductCode: productCode, ProductVersion: a.ProductVersion, Status: a.Status,
 		AssetId: a.AssetID.String(), OpenedAt: timestamppb.New(a.OpenedAt.Time),
 		BlockDebits: a.BlockDebits, BlockCredits: a.BlockCredits, Frozen: a.FreezeHoldID != nil,
 	}

@@ -23,10 +23,14 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 -- name: Policies :many
 SELECT DISTINCT ON (type_code) * FROM hook_policies ORDER BY type_code, version DESC;
 
--- The newest decisions, of one account if account_id is set. The intent
--- says which command and account the decision is about.
+-- The newest decisions, of one account if account_id is set, and of
+-- accounts of the given entities if any are. The intent says which command
+-- and account the decision is about: a hooked command is on an account.
 -- name: Decisions :many
 SELECT d.*, i.command_type, i.account_id
-FROM hook_decisions d JOIN intents i USING (tenant_id, intent_id)
-WHERE sqlc.narg(account_id)::uuid IS NULL OR i.account_id = sqlc.narg(account_id)
+FROM hook_decisions d
+JOIN intents i USING (tenant_id, intent_id)
+LEFT JOIN account_ledger_accounts l ON l.tenant_id = i.tenant_id AND l.account_id = i.account_id AND l.role = 'main'
+WHERE (sqlc.narg(account_id)::uuid IS NULL OR i.account_id = sqlc.narg(account_id))
+  AND (sqlc.narg(entities)::uuid[] IS NULL OR l.entity_id = ANY (sqlc.narg(entities)::uuid[]))
 ORDER BY d.decided_at DESC, d.intent_id DESC LIMIT 100;

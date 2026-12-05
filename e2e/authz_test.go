@@ -3,14 +3,18 @@ package e2e
 import (
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 
 	corev1 "github.com/raphi011/cbs/api/gen/cbs/core/v1"
+	"github.com/raphi011/cbs/api/gen/cbs/core/v1/corev1connect"
+	coreapp "github.com/raphi011/cbs/core/app"
 	"github.com/raphi011/cbs/core/coretest"
 	"github.com/raphi011/cbs/devstack"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -198,6 +202,179 @@ func TestAuthorisation(t *testing.T) {
 	if entries := e.entries(account); len(entries) != 1 || entries[0].Amount != "5" {
 		t.Errorf("entries: %v", entries)
 	}
+
+	// The matrix again for staff who have their role and work for no legal
+	// entity: refused wherever the request is about an entity or the whole
+	// tenant. What is left: the party's status, the reference data, lists
+	// that are empty for them, and two commands that name nothing that exists.
+	owner, err := pgx.Connect(ctx, coretest.DSN(e.coreDB, "core_owner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = owner.Close(ctx) }()
+	if _, err := owner.Exec(ctx, "UPDATE staff_roles SET all_entities = false"); err != nil {
+		t.Fatal(err)
+	}
+	open := []string{
+		"SetPartyStatus", "ListAccounts", "ListApprovals", "ListStuckIntents", "ListCalendars", "ListEntities", "ListAssets",
+		"ListSuspenseItems", "ListHookPolicies", "ListHookDecisions", "RetireIdentifier", "ClearSuspenseItem",
+	}
+	for name, op := range operations {
+		token, want := makerToken, allowed[op.maker && slices.Contains(open, name)]
+		if op.checker && !op.maker {
+			token, want = checkerToken, allowed[slices.Contains(open, name)]
+		}
+		if got := status(name, op.request, "Bearer "+token); got != want {
+			t.Errorf("%s without an entity: HTTP %d, want %d", name, got, want)
+		}
+	}
+	// The three commands that were not refused, and no other.
+	for i, c := range query[command](e, "SELECT command_type, actor, count(*) FROM command_log GROUP BY 1, 2 ORDER BY 1, 2") {
+		if slices.Contains([]string{"SetPartyStatus", "RetireIdentifier", "ClearSuspenseItem"}, c.Type) {
+			c.N--
+		}
+		if c != want[i] {
+			t.Errorf("command log row %d after the refusals: %v, want %v", i, c, want[i])
+		}
+	}
+}
+
+// Two legal entities in one tenant: staff of one do not see or change the
+// accounts of the other, a checker needs the entity as the maker did, and
+// what is about the whole tenant needs every entity.
+func TestEntityAccess(t *testing.T) {
+	e := newEnv(t)
+	mainAccount := e.open()
+	created := call(t, e.c.CreateEntity, &corev1.CreateEntityRequest{
+		Meta: e.meta(), Code: "DE", Name: "DE Bank", Country: "DE", FunctionalCurrency: "EUR", BankCode: "10020030", AccountDigits: 10,
+	})
+	if got := e.decide(created.ApprovalId); got.RejectionReason != "" {
+		t.Fatalf("the entity: %v", got)
+	}
+	if _, _, _, err := e.core.Dispatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := call(t, e.c.CopyProduct, &corev1.CopyProductRequest{
+		Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, FromEntityCode: coreapp.EntityMain, ToEntityCode: "DE",
+	}); got.RejectionReason != "" {
+		t.Fatalf("the product: %v", got)
+	}
+	inDE := func() *corev1.OpenAccountRequest {
+		return &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: "DE", PartyId: party}
+	}
+	deAccount := e.approve(call(t, e.c.OpenAccount, inDE()).ApprovalId).AccountId
+	deIBAN := e.account(deAccount).Identifiers[0].Value
+	if got := e.account(deAccount).EntityCode; got != "DE" {
+		t.Errorf("the account's entity: %q", got)
+	}
+	// Across entities an identifier does not move: an IBAN has its bank's code.
+	if got := e.move("iban", deIBAN, mainAccount); got.RejectionReason != "entity_mismatch" {
+		t.Errorf("moving an IBAN to another entity: %v", got)
+	}
+
+	// The maker works for MAIN, the checker for DE.
+	e.setRole(devstack.Maker, e.tenant, "maker", coreapp.EntityMain)
+	e.setRole(devstack.Checker, e.tenant, "checker", "DE")
+	type n struct{ N int }
+	logged := func() int { return query[n](e, "SELECT count(*)::int FROM command_log")[0].N }
+	audited := func() int { return query[n](e, "SELECT count(*)::int FROM read_audit")[0].N }
+	before, read := logged(), audited()
+	limit := func(account string) *corev1.SetOverdraftLimitRequest {
+		return &corev1.SetOverdraftLimitRequest{Meta: e.meta(), AccountId: account, Limit: "7"}
+	}
+	for what, got := range map[string]connect.Code{
+		"GetAccount":                codeOf(e.c.GetAccount, &corev1.GetAccountRequest{AccountId: deAccount}),
+		"GetBalance":                codeOf(e.c.GetBalance, &corev1.GetBalanceRequest{AccountId: deAccount}),
+		"ListTransactions":          codeOf(e.c.ListTransactions, &corev1.ListTransactionsRequest{AccountId: deAccount}),
+		"ResolveIdentifier":         codeOf(e.c.ResolveIdentifier, &corev1.ResolveIdentifierRequest{Type: "iban", Value: deIBAN}),
+		"ListIdentifierHistory":     codeOf(e.c.ListIdentifierHistory, &corev1.ListIdentifierHistoryRequest{Type: "iban", Value: deIBAN}),
+		"ListAccounts of DE":        codeOf(e.c.ListAccounts, &corev1.ListAccountsRequest{EntityCode: "DE"}),
+		"ListApprovals of DE":       codeOf(e.c.ListApprovals, &corev1.ListApprovalsRequest{EntityCode: "DE"}),
+		"ListFailedJobs":            codeOf(e.c.ListFailedJobs, &corev1.ListFailedJobsRequest{}),
+		"PostTransaction":           codeOf(e.c.PostTransaction, e.post(coreapp.TypeDeposit, deAccount, "5")),
+		"BlockAccount":              codeOf(e.c.BlockAccount, &corev1.BlockAccountRequest{Meta: e.meta(), AccountId: deAccount, Debits: true}),
+		"SetOverdraftLimit":         codeOf(e.c.SetOverdraftLimit, limit(deAccount)),
+		"RetireIdentifier":          codeOf(e.c.RetireIdentifier, &corev1.RetireIdentifierRequest{Meta: e.meta(), Type: "iban", Value: deIBAN}),
+		"OpenAccount in DE":         codeOf(e.c.OpenAccount, inDE()),
+		"CopyProduct from DE":       codeOf(e.c.CopyProduct, &corev1.CopyProductRequest{Meta: e.meta(), ProductCode: "x", FromEntityCode: "DE", ToEntityCode: coreapp.EntityMain}),
+		"SetCalendarDay":            codeOf(e.c.SetCalendarDay, &corev1.SetCalendarDayRequest{Meta: e.meta(), CalendarId: mainAccount, Day: "2026-02-02"}),
+		"SetHookPolicy":             codeOf(e.c.SetHookPolicy, &corev1.SetHookPolicyRequest{Meta: e.meta(), TypeCode: coreapp.TypeDeposit, Mode: corev1.HookMode_HOOK_MODE_FAIL_OPEN, TimeoutMs: 100}),
+		"GetAccount by the checker": codeOf(e.checker.GetAccount, &corev1.GetAccountRequest{AccountId: mainAccount}),
+	} {
+		if got != connect.CodePermissionDenied {
+			t.Errorf("%s of another entity, or of the whole tenant: %v, want permission_denied", what, got)
+		}
+	}
+	if logged() != before || audited() != read {
+		t.Errorf("the refusals left %d commands and %d reads", logged()-before, audited()-read)
+	}
+
+	// The lists leave the other entity out; one's own entity works as before.
+	if got := call(t, e.c.ListAccounts, &corev1.ListAccountsRequest{}).Accounts; len(got) != 1 || got[0].AccountId != mainAccount || got[0].EntityCode != coreapp.EntityMain {
+		t.Errorf("the maker's accounts: %v", got)
+	}
+	if got := call(t, e.checker.ListAccounts, &corev1.ListAccountsRequest{EntityCode: "DE"}).Accounts; len(got) != 1 || got[0].AccountId != deAccount {
+		t.Errorf("the checker's accounts: %v", got)
+	}
+	if got := call(t, e.c.PostTransaction, e.post(coreapp.TypeDeposit, mainAccount, "5")); got.RejectionReason != "" {
+		t.Errorf("a deposit in one's own entity: %v", got)
+	}
+
+	// An approval is of its account's entity: the checker of DE neither sees
+	// nor decides one of MAIN.
+	pending := func(c corev1connect.CoreServiceClient) []string {
+		t.Helper()
+		var ids []string
+		for _, a := range call(t, c.ListApprovals, &corev1.ListApprovalsRequest{}).Approvals {
+			ids = append(ids, a.ApprovalId+" "+a.EntityCode)
+		}
+		return ids
+	}
+	ofMain := call(t, e.c.SetOverdraftLimit, limit(mainAccount)).ApprovalId
+	if got := pending(e.c); !slices.Equal(got, []string{ofMain + " MAIN"}) {
+		t.Errorf("the maker's approvals: %v", got)
+	}
+	if got := pending(e.checker); len(got) != 0 {
+		t.Errorf("the approvals of a checker of another entity: %v", got)
+	}
+	for what, got := range map[string]connect.Code{
+		"Approve": codeOf(e.checker.Approve, &corev1.ApproveRequest{Meta: e.meta(), ApprovalId: ofMain}),
+		"Reject":  codeOf(e.checker.Reject, &corev1.RejectRequest{Meta: e.meta(), ApprovalId: ofMain}),
+	} {
+		if got != connect.CodePermissionDenied {
+			t.Errorf("%s by a checker of another entity: %v", what, got)
+		}
+	}
+	e.setRole(devstack.Checker, e.tenant, "checker", coreapp.EntityMain, "DE")
+	if got := e.decide(ofMain); got.RejectionReason != "" {
+		t.Errorf("the approval by a checker of the entity: %v", got)
+	}
+
+	// The whole tenant needs every entity: the two there are today are not
+	// the one of tomorrow.
+	policy := func() *corev1.SetHookPolicyRequest {
+		return &corev1.SetHookPolicyRequest{Meta: e.meta(), TypeCode: coreapp.TypeDeposit, Mode: corev1.HookMode_HOOK_MODE_FAIL_OPEN, TimeoutMs: 100}
+	}
+	e.setRole(devstack.Maker, e.tenant, "maker", coreapp.EntityMain, "DE")
+	if got := codeOf(e.c.SetHookPolicy, policy()); got != connect.CodePermissionDenied {
+		t.Errorf("a tenant-wide command with both entities by name: %v", got)
+	}
+	e.setRole(devstack.Maker, e.tenant, "maker")
+	tenantWide := call(t, e.c.SetHookPolicy, policy()).ApprovalId
+	if got := pending(e.c); !slices.Equal(got, []string{tenantWide + " "}) {
+		t.Errorf("the approvals of a maker of every entity: %v", got)
+	}
+	if got := pending(e.checker); len(got) != 0 {
+		t.Errorf("a tenant-wide approval shown to a checker of two entities: %v", got)
+	}
+	if got := codeOf(e.checker.Approve, &corev1.ApproveRequest{Meta: e.meta(), ApprovalId: tenantWide}); got != connect.CodePermissionDenied {
+		t.Errorf("a tenant-wide approval by a checker of two entities: %v", got)
+	}
+	e.setRole(devstack.Checker, e.tenant, "checker")
+	if got := e.decide(tenantWide); got.RejectionReason != "" {
+		t.Errorf("the tenant-wide approval by a checker of every entity: %v", got)
+	}
+	e.wantBooked(deAccount, "0") // nothing of the refused commands was booked
 }
 
 // A query that shows an account leaves a row saying who was shown it. One

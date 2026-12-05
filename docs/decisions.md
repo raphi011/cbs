@@ -32,15 +32,15 @@ Standard library or Postgres instead of a dependency: amounts as `numeric(38,0)`
 
 The design is in ch. 9 (legal entities and branches), decided with the user. The build is M1 to M6 in `roadmap.md`.
 
-Legal questions, to answer before M2 and M4:
+Legal questions. L1, L2, L5 and L7 are assumptions of the user (2026-12-05), not legal advice; the others are to answer before M4:
 
-- L1 May staff and systems of one group bank see the other's customer data, and is a check in Core an accepted control?
-- L2 May one bank rely on the other's KYC, and what must the relying bank hold?
+- L1 May staff and systems of one group bank see the other's customer data, and is a check in Core an accepted control? Assumed: no access without the entity, and the check in Core is the control.
+- L2 May one bank rely on the other's KYC, and what must the relying bank hold? Assumed: yes. One verification status per party and tenant; what the relying bank must hold is not modelled.
 - L3 Is a book transfer between two licensed banks without a payment system allowed, and how is it reported?
 - L4 Intercompany balances: large-exposure limits, open overnight, settlement.
-- L5 One business date and cut-off for two banks: accepted by both supervisors and customer terms?
+- L5 One business date and cut-off for two banks: accepted by both supervisors and customer terms? Assumed: accepted.
 - L6 Must each bank be separable on its own, with its own export, keys and audit trail?
-- L7 Data location and retention per bank and country; one database and topic for both?
+- L7 Data location and retention per bank and country; one database and topic for both? Assumed: accepted.
 - L8 When is a branch its own book, and does a foreign branch's number range come from the host country?
 
 ## Repository and database rules
@@ -80,7 +80,12 @@ Legal questions, to answer before M2 and M4:
 - C57 The console shows and takes decimals with the asset's code, from `ListAssets`. Typed decimal places beyond the scale are refused, not rounded; an asset Core did not list is shown in integers and says so. Refusing is not confirmed by the user.
 - C65 An unmapped Ledger error is logged with its text and answered `internal error`. Mapped unique and foreign key violations name the constraint.
 - C69 Callers present the ID token, made out to the console's client id: Dex's access tokens are not meant for a third party. Core checks signature, issuer, audience, expiry per request, then `staff_roles`.
-- C71 (user) `staff_roles`: one tenant and one role per subject; read to find the tenant, so no row-level security; written by `core admin set-staff-role` as the owner. Takes effect with the next request.
+- C71 (user) `staff_roles`: one tenant and one role per subject, with its entities (C174); read to find the tenant, so no row-level security; written by `core admin set-staff-role` as the owner. Takes effect with the next request.
+- C174 (user) Staff and entities: `staff_roles.all_entities`, or the rows of `staff_entities`. The grant of all is its own fact, not the set of today's entities: a new entity would otherwise take the tenant-wide commands from everyone until an administrator acted. `set-staff-role` without entity codes grants all.
+- C175 The entity check is in `core/internal/api/access.go`. A command is checked in `run` after `prepare`, by the account `prepare` names or as tenant-wide by its type, so a refusal keeps nothing: no key, no log row, no read audit. A command without an account checks for itself (`request` for an opening and the return of a suspense item, `copyProduct`). Lists filter in SQL. A service and the scheduler have every entity.
+- C176 An approval carries the entity of its command (`approvals.entity_id`, NULL for the whole tenant); `decide` checks it before anything else, so `Reject` needs it too.
+- C177 (user) Tenant-wide, needing every entity: the entity, asset, calendar and hook policy commands, `RetryJob` and `ListFailedJobs` (one queue, mostly of jobs without an account), and a stuck intent that names no existing account. Open to every role: `SetPartyStatus` (L2: the status is the group's, and verifying activates accounts of every entity), and the lists of entities, assets, calendars and hook policies.
+- C178 (user) `MoveIdentifier` across entities is `entity_mismatch`: an IBAN carries the bank code of the entity that issued it. It also keeps an identifier's history within one entity.
 - D28 Intent, Ledger call and outcome are orchestrated in `core/internal/api`, not in `intents` (as D5). `intents.Recover` calls back into the API.
 - D35 Mutual TLS is on the Ledger's listener only. Core's listener for staff is plain and loopback only; its callers present a token.
 - D36, D40 The mTLS allow-list and the role check are HTTP middleware, not Connect interceptors: the certificate and the caller are on the `http.Request`.
@@ -158,7 +163,7 @@ Legal questions, to answer before M2 and M4:
 - D48 (user) River's schema is seven goose files, River's SQL unchanged, one per River version 2 to 8 (version 4 adds an enum value a later one uses, which Postgres refuses in one transaction). `TestRiverSchema` fails after an upgrade that adds a version; `CBS_UPDATE_RIVER=1` rewrites them.
 - D69 The relay's test is in `e2e`: it needs Ledger and Core, and runs the binary so the kill is real.
 - D72 Webhooks are tested with events the test writes to the broker. The path from posting to webhook is `make demo-gateway` and the stack, not `make test`.
-- D74 Tables without `tenant_id` first and without row-level security: `tenants`, Core's `staff_roles` and the Gateway's `credentials` (each read to find the tenant), and goose's and River's tables.
+- D74 Tables without `tenant_id` first and without row-level security: `tenants`, Core's `staff_roles` with `staff_entities` and the Gateway's `credentials` (each read to find the tenant), and goose's and River's tables.
 
 ## Schema and hash form
 

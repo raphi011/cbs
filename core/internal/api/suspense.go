@@ -312,7 +312,11 @@ func (s *Service) ListSuspenseItems(ctx context.Context, req *connect.Request[co
 	}
 	out := &corev1.ListSuspenseItemsResponse{}
 	err := s.inTx(ctx, func(tx pgx.Tx, _ id.ID) error {
-		items, err := suspense.List(ctx, tx, status)
+		of, err := scope(ctx, tx, "")
+		if err != nil {
+			return err
+		}
+		items, err := suspense.List(ctx, tx, status, of)
 		for _, i := range items {
 			out.Items = append(out.Items, toSuspenseItem(i))
 		}

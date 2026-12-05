@@ -80,9 +80,12 @@ const usage = `usage: core <command>
                -monthly-fee             in the asset's smallest unit (0)
                -fee-insufficient-funds  overdraw, partial, defer or waive (overdraw)
 
-  admin set-staff-role <tenant id> <subject> <maker|checker>
-             give the subject of the issuer's tokens a tenant and a role
-             in it, replacing what it had. Needs CORE_OWNER_DSN.
+  admin set-staff-role <tenant id> <subject> <maker|checker> [entity code...]
+             give the subject of the issuer's tokens a tenant, a role in it
+             and the legal entities they work for, replacing what it had.
+             Without entity codes: every entity, also one created later,
+             which a command about the whole tenant needs.
+             Needs CORE_OWNER_DSN.
 `
 
 func main() {
@@ -229,7 +232,7 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return app.BootstrapTenant(ctx, app.Bootstrap{OwnerDSN: ownerDSN, AppDSN: appDSN, LedgerURL: *ledgerURL, LedgerTLS: files, TenantID: tenantID, CutOff: *cutOff, Zone: *zone, MonthlyFee: *monthlyFee, FeeInsufficientFunds: *feeOption})
-	case len(args) == 5 && args[0] == "admin" && args[1] == "set-staff-role":
+	case len(args) >= 5 && args[0] == "admin" && args[1] == "set-staff-role":
 		tenantID, err := id.Parse(args[2])
 		if err != nil || tenantID.IsZero() {
 			return errors.New("set-staff-role: not a tenant id")
@@ -238,7 +241,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return app.SetStaffRole(ctx, ownerDSN, args[3], tenantID, args[4])
+		return app.SetStaffRole(ctx, ownerDSN, args[3], tenantID, args[4], args[5:]...)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return errors.New("unknown command")

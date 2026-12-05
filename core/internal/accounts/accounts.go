@@ -37,9 +37,10 @@ func Get(ctx context.Context, db store.DBTX, accountID id.ID) (Account, error) {
 	return a, err
 }
 
-// ListNewest returns up to limit accounts, the newest first.
-func ListNewest(ctx context.Context, db store.DBTX, limit int32) ([]Account, error) {
-	rows, err := store.New(db).ListNewest(ctx, limit)
+// ListNewest returns up to limit accounts of the entities, the newest
+// first; of every entity if entities is nil.
+func ListNewest(ctx context.Context, db store.DBTX, entities []id.ID, limit int32) ([]Account, error) {
+	rows, err := store.New(db).ListNewest(ctx, store.ListNewestParams{Entities: entities, Max: limit})
 	out := make([]Account, len(rows))
 	for i, r := range rows {
 		out[i] = Account(r)

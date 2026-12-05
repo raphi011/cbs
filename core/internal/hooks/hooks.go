@@ -92,8 +92,8 @@ func Policies(ctx context.Context, db store.DBTX) ([]Policy, error) {
 }
 
 // Decisions returns the newest decisions, of one account if accountID is set.
-func Decisions(ctx context.Context, db store.DBTX, accountID *id.ID) ([]Listed, error) {
-	return store.New(db).Decisions(ctx, accountID)
+func Decisions(ctx context.Context, db store.DBTX, accountID *id.ID, entities []id.ID) ([]Listed, error) {
+	return store.New(db).Decisions(ctx, store.DecisionsParams{AccountID: accountID, Entities: entities})
 }
 
 // Set makes a new version the policy of the type code. approvalID is the

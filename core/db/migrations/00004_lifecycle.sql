@@ -42,6 +42,9 @@ CREATE TABLE approvals (
     command_type    text NOT NULL,
     request         bytea NOT NULL, -- the serialised cbs.core.v1.PendingCommand
     account_id      uuid, -- absent: the command opens the account
+    -- The legal entity the command is about: the checker needs it too.
+    -- Absent: the whole tenant, which needs every entity.
+    entity_id       uuid,
     status          text NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
     maker           text NOT NULL,
     idempotency_key text NOT NULL, -- of the maker's command

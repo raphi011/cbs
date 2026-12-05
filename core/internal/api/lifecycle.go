@@ -206,6 +206,13 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 		case *i.AccountID == a.AccountID:
 			return a, "same_account", nil
 		}
+		// An identifier is of the entity that issued or took it: an IBAN
+		// carries its bank code.
+		if from, err := accounts.Get(ctx, tx, *i.AccountID); err != nil {
+			return a, "", err
+		} else if from.EntityID != a.EntityID {
+			return a, "entity_mismatch", nil
+		}
 	}
 	return a, "", nil
 }
@@ -219,7 +226,15 @@ func (s *Service) request(
 	commandType, _ := describe(cmd)
 	return s.run(ctx, req.Header(), meta, commandType, hash, resp,
 		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
-			_, rejection, err := check(ctx, tx, cmd, false)
+			a, rejection, err := check(ctx, tx, cmd, false)
+			var entityID *id.ID
+			if err == nil {
+				entityID, err = entityOf(ctx, tx, cmd, a)
+			}
+			// A command that names nothing that exists is rejected for that.
+			if err == nil && (entityID != nil || rejection == "") {
+				err = entitled(ctx, one(entityID)...)
+			}
 			if err == nil && rejection == "" && cmd.GetOpenAccount() != nil {
 				rejection, err = s.reserve(ctx, tx, tenantID, cmd, origin(ctx, req.Header(), meta))
 			}
@@ -235,7 +250,7 @@ func (s *Service) request(
 			answer("", approvalID.String())
 			return prepared{accountID: accountID}, approvals.Insert(ctx, tx, approvals.New{
 				TenantID: tenantID, ApprovalID: approvalID, CommandType: commandType, Request: request, AccountID: accountID,
-				Maker: authz.From(ctx).Subject, IdempotencyKey: meta.GetIdempotencyKey(),
+				EntityID: entityID, Maker: authz.From(ctx).Subject, IdempotencyKey: meta.GetIdempotencyKey(),
 				RequestedAt: pgtype.Timestamptz{Time: s.clock.Now(), Valid: true},
 			})
 		})
@@ -410,7 +425,8 @@ func (s *Service) CloseAccount(ctx context.Context, req *connect.Request[corev1.
 }
 
 // decide records the caller's decision on a pending approval. The caller
-// must not be its maker, whatever role they have today.
+// must not be its maker, whatever role they have today, and must work for
+// the approval's entity as the maker did.
 func (s *Service) decide(ctx context.Context, tx pgx.Tx, approvalID id.ID, status, key string) (a approvals.Approval, rejection string, err error) {
 	a, found, err := approvals.Lock(ctx, tx, approvalID)
 	caller := authz.From(ctx).Subject
@@ -419,6 +435,11 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx, approvalID id.ID, statu
 		return a, "", err
 	case !found:
 		return a, "approval_not_found", nil
+	}
+	if err := entitled(ctx, one(a.EntityID)...); err != nil {
+		return a, "", err
+	}
+	switch {
 	case a.Status != approvals.Pending:
 		return a, "approval_not_pending", nil
 	case a.Maker == caller:
@@ -970,8 +991,8 @@ func applyCompleteClosure(ctx context.Context, s *Service, tx pgx.Tx, in intents
 	return &corev1.CompleteClosureResponse{}, "", err
 }
 
-// ListApprovals shows the approvals of one status. Each one that names an
-// account is a read of that account.
+// ListApprovals shows the approvals of one status that are about the
+// caller's entities. Each one that names an account is a read of that account.
 func (s *Service) ListApprovals(ctx context.Context, req *connect.Request[corev1.ListApprovalsRequest]) (*connect.Response[corev1.ListApprovalsResponse], error) {
 	status := req.Msg.GetStatus()
 	switch status {
@@ -983,7 +1004,15 @@ func (s *Service) ListApprovals(ctx context.Context, req *connect.Request[corev1
 	}
 	out := &corev1.ListApprovalsResponse{}
 	err := s.inTx(ctx, func(tx pgx.Tx, tenantID id.ID) error {
-		list, err := approvals.List(ctx, tx, status, 100)
+		of, err := scope(ctx, tx, req.Msg.GetEntityCode())
+		if err != nil {
+			return err
+		}
+		list, err := approvals.List(ctx, tx, status, of, 100)
+		if err != nil {
+			return err
+		}
+		codes, err := entityCodes(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -997,6 +1026,9 @@ func (s *Service) ListApprovals(ctx context.Context, req *connect.Request[corev1
 			}
 			if a.Checker != nil {
 				item.Checker, item.DecidedAt = *a.Checker, timestamppb.New(a.DecidedAt.Time)
+			}
+			if a.EntityID != nil {
+				item.EntityCode = codes[*a.EntityID]
 			}
 			if a.AccountID != nil {
 				item.AccountId = a.AccountID.String()

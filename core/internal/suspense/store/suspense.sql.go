@@ -146,11 +146,20 @@ func (q *Queries) Get(ctx context.Context, itemID id.ID) (SuspenseItem, error) {
 }
 
 const list = `-- name: List :many
-SELECT tenant_id, item_id, reason, asset_id, entity_id, amount, type_code, status, end_to_end_ref, answers_ref, counterparty_name, reference_text, identifier, opened_by, opened_at, opened_tx, resolution, applied_account_id, cleared_tx, cleared_by, cleared_at FROM suspense_items WHERE status = $1 ORDER BY opened_at, item_id LIMIT 100
+SELECT tenant_id, item_id, reason, asset_id, entity_id, amount, type_code, status, end_to_end_ref, answers_ref, counterparty_name, reference_text, identifier, opened_by, opened_at, opened_tx, resolution, applied_account_id, cleared_tx, cleared_by, cleared_at FROM suspense_items
+WHERE status = $1
+  AND ($2::uuid[] IS NULL OR entity_id = ANY ($2::uuid[]))
+ORDER BY opened_at, item_id LIMIT 100
 `
 
-func (q *Queries) List(ctx context.Context, status string) ([]SuspenseItem, error) {
-	rows, err := q.db.Query(ctx, list, status)
+type ListParams struct {
+	Status   string
+	Entities []id.ID
+}
+
+// Of the given entities; of every entity if there are none given.
+func (q *Queries) List(ctx context.Context, arg ListParams) ([]SuspenseItem, error) {
+	rows, err := q.db.Query(ctx, list, arg.Status, arg.Entities)
 	if err != nil {
 		return nil, err
 	}

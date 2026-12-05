@@ -1,7 +1,7 @@
 // Package authz says who the caller of a request is and what they may do.
 // The caller is a member of staff with a token of the identity provider;
-// their tenant and role are Core's own data (staff_roles), found by the
-// token's subject.
+// their tenant, role and legal entities are Core's own data (staff_roles,
+// staff_entities), found by the token's subject.
 package authz
 
 import (
@@ -90,6 +90,20 @@ type Staff struct {
 	// for staff: their commands say what they book.
 	TypeCodes []string
 	Service   bool // one of the platform's services, by its certificate
+	// Entities are the legal entities the caller works for (ch. 9).
+	// AllEntities: every one of the tenant, also one created later. A
+	// service and the scheduler have all.
+	Entities    []id.ID
+	AllEntities bool
+}
+
+// Has reports whether the caller works for each of the entities. Without
+// any, the question is about the whole tenant, which needs all of them.
+func (s Staff) Has(entities ...id.ID) bool {
+	if s.AllEntities {
+		return true
+	}
+	return len(entities) > 0 && !slices.ContainsFunc(entities, func(e id.ID) bool { return !slices.Contains(s.Entities, e) })
 }
 
 // MayBook reports whether the caller may book the type code.
@@ -144,14 +158,24 @@ func (a *Authenticator) Authenticate(r *http.Request) (Staff, error) {
 		slog.ErrorContext(r.Context(), "core: staff lookup failed", "error", err)
 		return Staff{}, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
-	return Staff{Subject: token.Subject, TenantID: row.TenantID, Role: Role(row.Role)}, nil
+	return Staff{
+		Subject: token.Subject, TenantID: row.TenantID, Role: Role(row.Role), Entities: row.Entities, AllEntities: row.AllEntities,
+	}, nil
 }
 
-// SetRole gives a subject its tenant and role, replacing what it had. It
-// needs the owner role.
-func SetRole(ctx context.Context, db store.DBTX, subject string, tenantID id.ID, role Role) error {
+// SetRole gives a subject its tenant, its role and its entities, replacing
+// what it had: every entity if all, the given ones otherwise. It needs the
+// owner role, and a transaction: it is two statements.
+func SetRole(ctx context.Context, tx pgx.Tx, subject string, tenantID id.ID, role Role, all bool, entities []id.ID) error {
 	if subject == "" || (role != Maker && role != Checker) {
 		return fmt.Errorf("authz: subject must be set and role must be %s or %s", Maker, Checker)
 	}
-	return store.New(db).Set(ctx, store.SetParams{Subject: subject, TenantID: tenantID, Role: string(role)})
+	if all == (len(entities) > 0) {
+		return errors.New("authz: either every entity or at least one")
+	}
+	q := store.New(tx)
+	if err := q.Set(ctx, store.SetParams{Subject: subject, TenantID: tenantID, Role: string(role), AllEntities: all}); err != nil {
+		return err
+	}
+	return q.SetEntities(ctx, store.SetEntitiesParams{Subject: subject, Entities: entities})
 }

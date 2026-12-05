@@ -113,7 +113,9 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G152 Untested: commands racing for one identifier, move events on a webhook, two asset commands at once. Retiring the last identifier of an open account is allowed.
 - G153 `MAIN`'s name is its code and its functional currency `EUR`; no command changes an entity (M3).
 - G154 Untested in the entity registry: racing approvals for one code, a delisted asset when the job runs, the job as a River job.
-- G156 Staff see every entity (M2); account events name the entity only in `account.opened` and postings (M3).
+- G156 Account events name the entity only in `account.opened` and postings (M3).
+- G199 Entity access: a replay of a stored command is answered before the entity check, to anyone of the tenant with the role, the key and the same payload. A refused attempt is not recorded anywhere. An unknown account id is told apart from one of another entity (`account_not_found` against `permission_denied`). No command grants entities: only `core admin set-staff-role`, as the owner.
+- G200 Untested per entity: the filters of `ListSuspenseItems`, `ListHookDecisions` and `ListStuckIntents` with rows of two entities, the approval of a suspense return, the console's filter with two entities.
 
 ## Suspense, simulated rail, hooks
 

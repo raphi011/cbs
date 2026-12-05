@@ -103,7 +103,7 @@ func (s *Service) ServiceHandler(typeCodes map[string][]string, opts ...connect.
 			return
 		}
 		h.ServeHTTP(w, r.WithContext(authz.With(tenant.With(r.Context(), tenantID), authz.Staff{
-			Subject: ServiceActor + caller, TenantID: tenantID, Service: true, TypeCodes: typeCodes[caller],
+			Subject: ServiceActor + caller, TenantID: tenantID, Service: true, TypeCodes: typeCodes[caller], AllEntities: true,
 		})))
 	})
 }
@@ -359,6 +359,11 @@ func (s *Service) run(
 			IssuedAt: timestamppb.New(now.Time),
 		})
 		if err != nil {
+			return err
+		}
+		// After prepare, which found the account, and before anything is
+		// kept: a refusal here leaves no trace of the command.
+		if err := commandEntitled(ctx, tx, commandType, p.accountID); err != nil {
 			return err
 		}
 		if err := commandlog.InsertKey(ctx, tx, tenantID, key, at, intentID); err != nil {

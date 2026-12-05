@@ -22,6 +22,7 @@ JOIN account_ledger_accounts l USING (tenant_id, account_id)
 WHERE a.account_id = $1 AND l.role = 'main';
 
 -- An account that is still opening has no main ledger account and is left out.
+-- Of the given entities; of every entity if there are none given.
 -- name: ListNewest :many
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
        a.block_debits, a.block_credits, a.credit_limit, a.freeze_hold_id,
@@ -29,8 +30,9 @@ SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,
 FROM accounts a
 JOIN account_ledger_accounts l USING (tenant_id, account_id)
 WHERE l.role = 'main'
+  AND (sqlc.narg(entities)::uuid[] IS NULL OR l.entity_id = ANY (sqlc.narg(entities)::uuid[]))
 ORDER BY a.opened_at DESC, a.account_id DESC
-LIMIT $1;
+LIMIT sqlc.arg(max);
 
 -- name: LockAccount :one
 SELECT a.account_id, a.product_id, a.product_version, a.status, a.opened_at,

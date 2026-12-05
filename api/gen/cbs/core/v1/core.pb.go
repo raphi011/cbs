@@ -2500,6 +2500,7 @@ type Approval struct {
 	Checker       string                 `protobuf:"bytes,7,opt,name=checker,proto3" json:"checker,omitempty"` // set once decided
 	DecidedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
 	Command       *PendingCommand        `protobuf:"bytes,9,opt,name=command,proto3" json:"command,omitempty"`
+	EntityCode    string                 `protobuf:"bytes,10,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"` // the entity the command is about; empty: the whole tenant
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2597,9 +2598,19 @@ func (x *Approval) GetCommand() *PendingCommand {
 	return nil
 }
 
+func (x *Approval) GetEntityCode() string {
+	if x != nil {
+		return x.EntityCode
+	}
+	return ""
+}
+
+// The caller sees the approvals of their entities, and those about the
+// whole tenant if they work for every entity.
 type ListApprovalsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // pending if empty
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`                           // pending if empty
+	EntityCode    string                 `protobuf:"bytes,2,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"` // optional: only the approvals of this entity
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2637,6 +2648,13 @@ func (*ListApprovalsRequest) Descriptor() ([]byte, []int) {
 func (x *ListApprovalsRequest) GetStatus() string {
 	if x != nil {
 		return x.Status
+	}
+	return ""
+}
+
+func (x *ListApprovalsRequest) GetEntityCode() string {
+	if x != nil {
+		return x.EntityCode
 	}
 	return ""
 }
@@ -3033,10 +3051,11 @@ type Account struct {
 	OpenedAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
 	BlockDebits    bool                   `protobuf:"varint,7,opt,name=block_debits,json=blockDebits,proto3" json:"block_debits,omitempty"`
 	BlockCredits   bool                   `protobuf:"varint,8,opt,name=block_credits,json=blockCredits,proto3" json:"block_credits,omitempty"`
-	Parties        []*AccountParty        `protobuf:"bytes,9,rep,name=parties,proto3" json:"parties,omitempty"`          // by party id
-	Fees           []*FeeCharge           `protobuf:"bytes,10,rep,name=fees,proto3" json:"fees,omitempty"`               // oldest month first
-	Identifiers    []*Identifier          `protobuf:"bytes,11,rep,name=identifiers,proto3" json:"identifiers,omitempty"` // by type and value, the retired ones too
-	Frozen         bool                   `protobuf:"varint,12,opt,name=frozen,proto3" json:"frozen,omitempty"`          // FreezeAccount was approved and UnfreezeAccount was not
+	Parties        []*AccountParty        `protobuf:"bytes,9,rep,name=parties,proto3" json:"parties,omitempty"`                          // by party id
+	Fees           []*FeeCharge           `protobuf:"bytes,10,rep,name=fees,proto3" json:"fees,omitempty"`                               // oldest month first
+	Identifiers    []*Identifier          `protobuf:"bytes,11,rep,name=identifiers,proto3" json:"identifiers,omitempty"`                 // by type and value, the retired ones too
+	Frozen         bool                   `protobuf:"varint,12,opt,name=frozen,proto3" json:"frozen,omitempty"`                          // FreezeAccount was approved and UnfreezeAccount was not
+	EntityCode     string                 `protobuf:"bytes,13,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"` // the legal entity whose account it is
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -3153,6 +3172,13 @@ func (x *Account) GetFrozen() bool {
 		return x.Frozen
 	}
 	return false
+}
+
+func (x *Account) GetEntityCode() string {
+	if x != nil {
+		return x.EntityCode
+	}
+	return ""
 }
 
 // What the outside world names an account by. Type and value are unique in
@@ -4447,8 +4473,10 @@ func (x *GetAccountResponse) GetAccount() *Account {
 	return nil
 }
 
+// The caller sees the accounts of their entities.
 type ListAccountsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntityCode    string                 `protobuf:"bytes,1,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"` // optional: only the accounts of this entity
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4481,6 +4509,13 @@ func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListAccountsRequest) Descriptor() ([]byte, []int) {
 	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *ListAccountsRequest) GetEntityCode() string {
+	if x != nil {
+		return x.EntityCode
+	}
+	return ""
 }
 
 type ListAccountsResponse struct {
@@ -8015,7 +8050,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x10unfreeze_account\x18\r \x01(\v2#.cbs.core.v1.UnfreezeAccountRequestH\x00R\x0funfreezeAccount\x12#\n" +
 	"\rreserved_iban\x18\n" +
 	" \x01(\tR\freservedIbanB\t\n" +
-	"\acommand\"\xe6\x02\n" +
+	"\acommand\"\x87\x03\n" +
 	"\bApproval\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12!\n" +
@@ -8028,9 +8063,14 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\achecker\x18\a \x01(\tR\achecker\x129\n" +
 	"\n" +
 	"decided_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x125\n" +
-	"\acommand\x18\t \x01(\v2\x1b.cbs.core.v1.PendingCommandR\acommand\".\n" +
+	"\acommand\x18\t \x01(\v2\x1b.cbs.core.v1.PendingCommandR\acommand\x12\x1f\n" +
+	"\ventity_code\x18\n" +
+	" \x01(\tR\n" +
+	"entityCode\"O\n" +
 	"\x14ListApprovalsRequest\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"L\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x1f\n" +
+	"\ventity_code\x18\x02 \x01(\tR\n" +
+	"entityCode\"L\n" +
 	"\x15ListApprovalsResponse\x123\n" +
 	"\tapprovals\x18\x01 \x03(\v2\x15.cbs.core.v1.ApprovalR\tapprovals\"\xf0\x01\n" +
 	"\x16PostTransactionRequest\x12,\n" +
@@ -8064,7 +8104,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\fcredit_limit\x18\x04 \x01(\tR\vcreditLimit\x12\x1c\n" +
 	"\tavailable\x18\x05 \x01(\tR\tavailable\x12\x19\n" +
 	"\blast_seq\x18\x06 \x01(\x03R\alastSeq\x12%\n" +
-	"\x0epending_credit\x18\a \x01(\tR\rpendingCredit\"\xdc\x03\n" +
+	"\x0epending_credit\x18\a \x01(\tR\rpendingCredit\"\xfd\x03\n" +
 	"\aAccount\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12!\n" +
@@ -8079,7 +8119,9 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x04fees\x18\n" +
 	" \x03(\v2\x16.cbs.core.v1.FeeChargeR\x04fees\x129\n" +
 	"\videntifiers\x18\v \x03(\v2\x17.cbs.core.v1.IdentifierR\videntifiers\x12\x16\n" +
-	"\x06frozen\x18\f \x01(\bR\x06frozen\"m\n" +
+	"\x06frozen\x18\f \x01(\bR\x06frozen\x12\x1f\n" +
+	"\ventity_code\x18\r \x01(\tR\n" +
+	"entityCode\"m\n" +
 	"\n" +
 	"Identifier\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
@@ -8175,8 +8217,10 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\"D\n" +
 	"\x12GetAccountResponse\x12.\n" +
-	"\aaccount\x18\x01 \x01(\v2\x14.cbs.core.v1.AccountR\aaccount\"\x15\n" +
-	"\x13ListAccountsRequest\"H\n" +
+	"\aaccount\x18\x01 \x01(\v2\x14.cbs.core.v1.AccountR\aaccount\"6\n" +
+	"\x13ListAccountsRequest\x12\x1f\n" +
+	"\ventity_code\x18\x01 \x01(\tR\n" +
+	"entityCode\"H\n" +
 	"\x14ListAccountsResponse\x120\n" +
 	"\baccounts\x18\x01 \x03(\v2\x14.cbs.core.v1.AccountR\baccounts\"2\n" +
 	"\x11GetBalanceRequest\x12\x1d\n" +
