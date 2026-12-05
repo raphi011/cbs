@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package cbs.core.v1;
 
+import "gnostic/openapi/v3/annotations.proto";
 import "google/protobuf/timestamp.proto";
 
 // The command and query API of Core: the life of a current account, from
@@ -44,84 +45,319 @@ import "google/protobuf/timestamp.proto";
 // as failed, aborted: nothing was executed, and it can be sent as a new
 // command with a new key.
 service CoreService {
-  rpc OpenAccount(OpenAccountRequest) returns (OpenAccountResponse);
-  rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse);
-  rpc SetPartyStatus(SetPartyStatusRequest) returns (SetPartyStatusResponse);
-  rpc BlockAccount(BlockAccountRequest) returns (BlockAccountResponse);
-  rpc UnblockAccount(UnblockAccountRequest) returns (UnblockAccountResponse);
-  rpc FreezeAccount(FreezeAccountRequest) returns (FreezeAccountResponse);
-  rpc UnfreezeAccount(UnfreezeAccountRequest) returns (UnfreezeAccountResponse);
-  rpc SetOverdraftLimit(SetOverdraftLimitRequest) returns (SetOverdraftLimitResponse);
-  rpc PostManualAdjustment(PostManualAdjustmentRequest) returns (PostManualAdjustmentResponse);
-  rpc SetPartyRole(SetPartyRoleRequest) returns (SetPartyRoleResponse);
-  rpc SetSigningRule(SetSigningRuleRequest) returns (SetSigningRuleResponse);
-  rpc CloseAccount(CloseAccountRequest) returns (CloseAccountResponse);
-  rpc CompleteClosure(CompleteClosureRequest) returns (CompleteClosureResponse);
-  rpc Approve(ApproveRequest) returns (ApproveResponse);
-  rpc Reject(RejectRequest) returns (RejectResponse);
-  rpc ResolveIntent(ResolveIntentRequest) returns (ResolveIntentResponse);
-  rpc RetryJob(RetryJobRequest) returns (RetryJobResponse);
-  rpc SetCalendarDay(SetCalendarDayRequest) returns (SetCalendarDayResponse);
-  rpc ChargeFee(ChargeFeeRequest) returns (ChargeFeeResponse);
-  rpc AssignIdentifier(AssignIdentifierRequest) returns (AssignIdentifierResponse);
-  rpc RetireIdentifier(RetireIdentifierRequest) returns (RetireIdentifierResponse);
-  rpc MoveIdentifier(MoveIdentifierRequest) returns (MoveIdentifierResponse);
-  rpc AddAsset(AddAssetRequest) returns (AddAssetResponse);
-  rpc SetAssetStatus(SetAssetStatusRequest) returns (SetAssetStatusResponse);
-  rpc CreateEntity(CreateEntityRequest) returns (CreateEntityResponse);
-  rpc CopyProduct(CopyProductRequest) returns (CopyProductResponse);
-  rpc CreateHold(CreateHoldRequest) returns (CreateHoldResponse);
-  rpc CaptureHold(CaptureHoldRequest) returns (CaptureHoldResponse);
-  rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
-  rpc PostInternalTransaction(PostInternalTransactionRequest) returns (PostInternalTransactionResponse);
-  rpc OpenSuspenseItem(OpenSuspenseItemRequest) returns (OpenSuspenseItemResponse);
-  rpc ClearSuspenseItem(ClearSuspenseItemRequest) returns (ClearSuspenseItemResponse);
-  rpc SetHookPolicy(SetHookPolicyRequest) returns (SetHookPolicyResponse);
-
+  // OpenAccount opens a current account for a known party, under a product
+  // of the entity. It takes the next IBAN of the number range of the
+  // product's entity and answers with it. The IBAN is reserved until the
+  // account is active, and retired if the opening is rejected or the account
+  // is closed. Needs a checker when staff ask: Approve returns the account's id. A
+  // service of the onboarding system opens it at once: no approval, and the
+  // answer has the account's id. Either way the account is pending until its
+  // owner is verified (SetPartyStatus), then active.
+  rpc OpenAccount(OpenAccountRequest) returns (OpenAccountResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+  // GetAccount returns one account: its status, flags, parties, fees,
+  // identifiers and signing rule.
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
   }
+  // ListAccounts returns the newest 100 accounts of the caller's entities,
+  // each as GetAccount returns it.
   rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
   }
+  // BlockAccount sets the block flags that are true; the others stay as they
+  // are. Lifting a block is UnblockAccount, which needs a checker.
+  rpc BlockAccount(BlockAccountRequest) returns (BlockAccountResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+  // UnblockAccount lifts the block flags that are true. Needs a checker.
+  rpc UnblockAccount(UnblockAccountRequest) returns (UnblockAccountResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+  // FreezeAccount freezes an account in full: debits are blocked, the
+  // account's own money that is free goes into a hold without expiry, and
+  // every later credit goes into that hold in the transaction that books it.
+  // Credits still book, so the frozen money is on the account. Blocking
+  // credits too is BlockAccount's. Needs a checker.
+  rpc FreezeAccount(FreezeAccountRequest) returns (FreezeAccountResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+  // UnfreezeAccount releases the freeze hold and lifts the debit block, also
+  // one that was set before the freeze. Needs a checker.
+  rpc UnfreezeAccount(UnfreezeAccountRequest) returns (UnfreezeAccountResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+  // SetOverdraftLimit sets how far the account may go below zero: the
+  // credit_limit of its balance, which counts in available. Needs a checker.
+  rpc SetOverdraftLimit(SetOverdraftLimitRequest) returns (SetOverdraftLimitResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+  // CloseAccount starts the closure of an account. Needs a checker.
+  // Approved, the account is closing: it takes manual adjustments only, until
+  // CompleteClosure.
+  rpc CloseAccount(CloseAccountRequest) returns (CloseAccountResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+  // CompleteClosure closes an account that is closing, once its balance is
+  // zero and it has no open hold.
+  rpc CompleteClosure(CompleteClosureRequest) returns (CompleteClosureResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Accounts"};
+  }
+
+  // SetPartyStatus sets what the customer master says of a party: its kind
+  // and the status its identity check gave it. The first call makes the
+  // party known; a later one names the same kind. Verifying a party makes the
+  // pending accounts it owns active.
+  rpc SetPartyStatus(SetPartyStatusRequest) returns (SetPartyStatusResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Parties and signers"};
+  }
+  // SetPartyRole gives a known party its one role on the account, or with
+  // remove takes the party off it. An account keeps an owner, and only a
+  // natural person signs: a signatory has a signing class, an owner or a
+  // joint holder may, a beneficiary has none. The account's signers stay
+  // enough for its signing rule. Needs a checker.
+  rpc SetPartyRole(SetPartyRoleRequest) returns (SetPartyRoleResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Parties and signers"};
+  }
+  // SetSigningRule gives the account a new signing rule, which its signers
+  // can fulfil: every clause finds enough of them. Needs a checker.
+  rpc SetSigningRule(SetSigningRuleRequest) returns (SetSigningRuleResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Parties and signers"};
+  }
+
+  // PostTransaction books a transaction on a customer's account by the
+  // posting rule of its type code, and answers with the balance after it. A
+  // type code with a pre-commit hook asks the hook first (SetHookPolicy).
+  rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Transactions"};
+  }
+  // GetBalance returns the account's balance as the Ledger has it now.
   rpc GetBalance(GetBalanceRequest) returns (GetBalanceResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Transactions"};
   }
+  // ListTransactions returns the account's entries, newest first, a page at
+  // a time: the next page's before_seq is the seq of this page's last entry.
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Transactions"};
   }
-  rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
+  // PostManualAdjustment is a posting by staff, outside the posting rules of
+  // the product: allowed on an active account and on one that is closing.
+  // Needs a checker.
+  rpc PostManualAdjustment(PostManualAdjustmentRequest) returns (PostManualAdjustmentResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Transactions"};
   }
-  rpc ListStuckIntents(ListStuckIntentsRequest) returns (ListStuckIntentsResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
+  // PostInternalTransaction books a transaction between the tenant's own
+  // accounts, such as a rail's settlement account and its nostro mirror. The
+  // rule of the type code must have no posting on a customer's account.
+  rpc PostInternalTransaction(PostInternalTransactionRequest) returns (PostInternalTransactionResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Transactions"};
   }
-  rpc ListFailedJobs(ListFailedJobsRequest) returns (ListFailedJobsResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
+  // ChargeFee does the next step of the account's monthly fee, if one is
+  // due: collects an open amount of an earlier month that the account can pay
+  // now, or else charges the oldest month that has ended, by the business
+  // date of the product's calendar, and has no fee yet. The fee is pro rata
+  // by the days the account was active. A closing account is charged up to
+  // the day its closure was approved, at once. What is booked of a fee the
+  // account cannot pay is the product's term: all of it (overdraw), what is
+  // available with the rest waived (partial), nothing until it can be paid in
+  // full (defer), or nothing with the fee waived (waive). The scheduler sends
+  // this command for every account that owes; staff may send it too.
+  rpc ChargeFee(ChargeFeeRequest) returns (ChargeFeeResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Transactions"};
   }
-  rpc ListCalendars(ListCalendarsRequest) returns (ListCalendarsResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
+
+  // CreateHold puts an authorisation hold on the account for an outgoing
+  // payment: it counts in pending_debit and lowers available, until
+  // CaptureHold or ReleaseHold ends it, or it expires. Holds are a rail's:
+  // staff have none of the three commands.
+  rpc CreateHold(CreateHoldRequest) returns (CreateHoldResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Holds"};
   }
+  // CaptureHold books the type code's transaction for the amount and ends
+  // the hold; what the hold had beyond the amount is released. The rule must
+  // debit the customer's account.
+  rpc CaptureHold(CaptureHoldRequest) returns (CaptureHoldResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Holds"};
+  }
+  // ReleaseHold ends a hold without booking anything.
+  rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Holds"};
+  }
+
+  // AssignIdentifier gives an account a further identifier: another IBAN
+  // from the number range, to tell payers apart, or a legacy number. It is
+  // active at once, or reserved while the account is pending.
+  rpc AssignIdentifier(AssignIdentifierRequest) returns (AssignIdentifierResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Identifiers"};
+  }
+  // RetireIdentifier retires one identifier of an account that stays open.
+  // Retiring a retired one changes nothing.
+  rpc RetireIdentifier(RetireIdentifierRequest) returns (RetireIdentifierResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Identifiers"};
+  }
+  // MoveIdentifier points an identifier to another account, which must be
+  // active, and makes it active there: also a retired one, such as that of a
+  // closed account for its successor. A reserved one stays with its account.
+  // The history keeps what it pointed to. Needs a checker.
+  rpc MoveIdentifier(MoveIdentifierRequest) returns (MoveIdentifierResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Identifiers"};
+  }
+  // ResolveIdentifier returns what an inbound payment needs to know of the
+  // account an identifier names. An identifier the tenant does not have is
+  // not_found.
   rpc ResolveIdentifier(ResolveIdentifierRequest) returns (ResolveIdentifierResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Identifiers"};
   }
-  rpc ListEntities(ListEntitiesRequest) returns (ListEntitiesResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-  }
-  rpc ListAssets(ListAssetsRequest) returns (ListAssetsResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-  }
+  // ListIdentifierHistory returns every state the identifier had, so that a
+  // late return can be traced to the account it named on the day of the
+  // payment. not_found without one.
   rpc ListIdentifierHistory(ListIdentifierHistoryRequest) returns (ListIdentifierHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Identifiers"};
   }
+
+  // Approve executes the command of a pending approval, by someone other
+  // than its maker. The approval is used up even if the command is then
+  // refused; the refusal is the rejection_reason.
+  rpc Approve(ApproveRequest) returns (ApproveResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Approvals"};
+  }
+  // Reject ends a pending approval without executing its command. Not by its
+  // maker.
+  rpc Reject(RejectRequest) returns (RejectResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Approvals"};
+  }
+  // ListApprovals returns the newest 100 approvals of a status. The caller
+  // sees the approvals of their entities, and those about the whole tenant if
+  // they work for every entity.
+  rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Approvals"};
+  }
+
+  // OpenSuspenseItem books funds that cannot be applied to the suspense
+  // account of the reason and opens an item for them. The rule of the type
+  // code must credit that account once and post to no customer's account.
+  // The balance of a suspense account is the sum of its open items.
+  rpc OpenSuspenseItem(OpenSuspenseItemRequest) returns (OpenSuspenseItemResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Suspense"};
+  }
+  // ClearSuspenseItem takes the item's amount out of suspense: to an active
+  // account of the item's asset and entity (type code SUSPENSE_APPLY_ and the
+  // reason), or back to where it came from (the type code that opened the
+  // item and _RETURN), which is the rail's cue to return the payment. A
+  // screening item has a third end, frozen: applied to an account that is
+  // frozen, so the amount goes into its freeze hold in the same transaction.
+  // Needs a checker.
+  rpc ClearSuspenseItem(ClearSuspenseItemRequest) returns (ClearSuspenseItemResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Suspense"};
+  }
+  // ListSuspenseItems returns the oldest 100 items of a status: the age of
+  // an open item is what matters.
   rpc ListSuspenseItems(ListSuspenseItemsRequest) returns (ListSuspenseItemsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Suspense"};
   }
+
+  // SetHookPolicy sets the pre-commit hook of a transaction type:
+  // PostTransaction and CreateHold with that type code ask
+  // cbs.ports.v1.HookService before the Ledger, and a veto rejects them with
+  // screening_vetoed. A type code that was never set has no hook. Needs a
+  // checker, whatever the change: the policy that applies names its approval.
+  rpc SetHookPolicy(SetHookPolicyRequest) returns (SetHookPolicyResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Pre-commit hooks"};
+  }
+  // ListHookPolicies returns the policy of every type code that was ever
+  // set, off included, as it applies now.
   rpc ListHookPolicies(ListHookPoliciesRequest) returns (ListHookPoliciesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Pre-commit hooks"};
   }
+  // ListHookDecisions returns the newest 100 decisions: what the hook said
+  // about a command, or that it said nothing.
   rpc ListHookDecisions(ListHookDecisionsRequest) returns (ListHookDecisionsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Pre-commit hooks"};
+  }
+
+  // CreateEntity creates a legal entity of the tenant. Needs a checker.
+  // Approved, the entity is created at the Ledger with its number range:
+  // IBANs of the country with the bank code and an account part of so many
+  // digits, from 1. It is creating until a job has opened its internal
+  // accounts, one per code of the posting rules and active asset, and active
+  // then. A job that keeps failing is in the failed-job queue.
+  rpc CreateEntity(CreateEntityRequest) returns (CreateEntityResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+  // ListEntities returns the tenant's legal entities.
+  rpc ListEntities(ListEntitiesRequest) returns (ListEntitiesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+  // CopyProduct gives an entity a product of another: version 1 with the
+  // code, kind, asset and terms of the newest version there. Takes effect at
+  // once.
+  rpc CopyProduct(CopyProductRequest) returns (CopyProductResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+  // AddAsset adds an asset to the tenant's registry at the Ledger. It is
+  // active.
+  rpc AddAsset(AddAssetRequest) returns (AddAssetResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+  // SetAssetStatus delists an asset, or makes it active again. No account is
+  // opened in a delisted asset; postings to the accounts it has go on.
+  // Setting the status it has changes nothing.
+  rpc SetAssetStatus(SetAssetStatusRequest) returns (SetAssetStatusResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+  // ListAssets returns the tenant's assets.
+  rpc ListAssets(ListAssetsRequest) returns (ListAssetsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+  // ListCalendars returns the business calendars and the state of their day
+  // close.
+  rpc ListCalendars(ListCalendarsRequest) returns (ListCalendarsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+  // SetCalendarDay says whether one day is a business day of the calendar,
+  // whatever its weekday: a holiday, or a weekend day that is worked.
+  rpc SetCalendarDay(SetCalendarDayRequest) returns (SetCalendarDayResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Reference data"};
+  }
+
+  // ListStuckIntents returns the oldest 100 stuck intents: commands whose
+  // Ledger call the recovery job gave up on. ResolveIntent ends each.
+  rpc ListStuckIntents(ListStuckIntentsRequest) returns (ListStuckIntentsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Operations"};
+  }
+  // ResolveIntent resolves a stuck intent by asking the Ledger for the
+  // command of its key. If the Ledger executed it, its answer becomes the
+  // command's outcome, as if it had arrived in time. If the Ledger never saw
+  // it, the command has failed and nothing is executed later. The Ledger is
+  // never sent the command again, under this key or another.
+  rpc ResolveIntent(ResolveIntentRequest) returns (ResolveIntentResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Operations"};
+  }
+  // ListFailedJobs returns the oldest 100 scheduled jobs of the tenant that
+  // failed on every attempt.
+  rpc ListFailedJobs(ListFailedJobsRequest) returns (ListFailedJobsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {tags: "Operations"};
+  }
+  // RetryJob runs a failed job again. A job is idempotent: one that had done
+  // its work does nothing the second time.
+  rpc RetryJob(RetryJobRequest) returns (RetryJobResponse) {
+    option (gnostic.openapi.v3.operation) = {tags: "Operations"};
   }
 }
 
@@ -187,14 +423,6 @@ enum PartyStatus {
   PARTY_STATUS_VERIFIED = 2;
 }
 
-// Needs a checker when staff ask: Approve returns the account's id. A
-// service of the onboarding system opens it at once: no approval, and the
-// answer has the account's id. Either way the account is pending until its
-// owner is verified, then active.
-//
-// The request takes the next IBAN of the number range of the product's
-// entity and answers with it. The IBAN is reserved until the account is
-// active, and retired if the opening is rejected or the account is closed.
 message OpenAccountRequest {
   CommandMeta meta = 1;
   string product_code = 2; // of a product of the entity
@@ -220,10 +448,6 @@ message OpenAccountResponse {
   string account_id = 5; // of an account opened at once
 }
 
-// Sets what the customer master says of a party: its kind and the status
-// its identity check gave it. The first call makes the party known; a later
-// one names the same kind. Verifying a party makes the pending accounts it
-// owns active.
 message SetPartyStatusRequest {
   CommandMeta meta = 1;
   string party_id = 2; // the customer master's id, 1 to 255 bytes
@@ -236,7 +460,6 @@ message SetPartyStatusResponse {
   string rejection_reason = 2; // party_kind_fixed
 }
 
-// Sets the block flags that are true; the others stay as they are.
 message BlockAccountRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -248,7 +471,6 @@ message BlockAccountResponse {
   string rejection_reason = 1; // account_not_found, account_closed
 }
 
-// Needs a checker. Lifts the block flags that are true.
 message UnblockAccountRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -263,11 +485,6 @@ message UnblockAccountResponse {
   string approval_id = 2;
 }
 
-// Needs a checker. A full freeze: debits are blocked, the account's own
-// money that is free goes into a hold without expiry, and every later credit
-// goes into that hold in the transaction that books it. Credits still book,
-// so the frozen money is on the account. Blocking credits too is
-// BlockAccount's.
 message FreezeAccountRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -279,8 +496,6 @@ message FreezeAccountResponse {
   string approval_id = 2;
 }
 
-// Needs a checker. Releases the freeze hold and lifts the debit block, also
-// one that was set before the freeze.
 message UnfreezeAccountRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -291,7 +506,6 @@ message UnfreezeAccountResponse {
   string approval_id = 2;
 }
 
-// Needs a checker.
 message SetOverdraftLimitRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -303,8 +517,6 @@ message SetOverdraftLimitResponse {
   string approval_id = 2;
 }
 
-// Needs a checker. A posting by staff, outside the posting rules of the
-// product: allowed on an active account and on one that is closing.
 message PostManualAdjustmentRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -319,11 +531,6 @@ message PostManualAdjustmentResponse {
   string approval_id = 2;
 }
 
-// Needs a checker. Gives a known party its one role on the account, or with
-// remove takes the party off it. An account keeps an owner, and only a
-// natural person signs: a signatory has a signing class, an owner or a
-// joint holder may, a beneficiary has none. The account's signers stay
-// enough for its signing rule.
 message SetPartyRoleRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -341,8 +548,6 @@ message SetPartyRoleResponse {
   string approval_id = 2;
 }
 
-// Needs a checker. Gives the account a new signing rule, which its signers
-// can fulfil: every clause finds enough of them.
 message SetSigningRuleRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -354,8 +559,6 @@ message SetSigningRuleResponse {
   string approval_id = 2;
 }
 
-// Needs a checker. Approved, the account is closing: it takes manual
-// adjustments only, until CompleteClosure.
 message CloseAccountRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -366,8 +569,6 @@ message CloseAccountResponse {
   string approval_id = 2;
 }
 
-// Closes an account that is closing, once its balance is zero and it has no
-// open hold.
 message CompleteClosureRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -377,16 +578,6 @@ message CompleteClosureResponse {
   string rejection_reason = 1; // account_not_found, account_not_closing, fees_due, balance_not_zero, holds_open
 }
 
-// Does the next step of the account's monthly fee, if one is due: collects
-// an open amount of an earlier month that the account can pay now, or else
-// charges the oldest month that has ended, by the business date of the
-// product's calendar, and has no fee yet. The fee is pro rata by the days
-// the account was active. A closing account is charged up to the day its
-// closure was approved, at once. What is booked of a fee the account cannot
-// pay is the product's term: all of it (overdraw), what is available with
-// the rest waived (partial), nothing until it can be paid in full (defer),
-// or nothing with the fee waived (waive). The scheduler sends this command
-// for every account that owes; staff may send it too.
 message ChargeFeeRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -414,8 +605,6 @@ message FeeCharge {
   string insufficient_funds = 9; // the product's term: overdraw, partial, defer, waive
 }
 
-// Executes the command of a pending approval. The approval is used up even
-// if the command is then refused; the refusal is the rejection_reason.
 message ApproveRequest {
   CommandMeta meta = 1;
   string approval_id = 2;
@@ -472,8 +661,6 @@ message Approval {
   string entity_code = 10; // the entity the command is about; empty: the whole tenant
 }
 
-// The caller sees the approvals of their entities, and those about the
-// whole tenant if they work for every entity.
 message ListApprovalsRequest {
   string status = 1; // pending if empty
   string entity_code = 2; // optional: only the approvals of this entity
@@ -561,9 +748,6 @@ message Identifier {
   string account_id = 4; // empty: of an opening that waits, or waited, for its checker
 }
 
-// Gives an account a further identifier: another IBAN from the number
-// range, to tell payers apart, or a legacy number. It is active at once,
-// or reserved while the account is pending.
 message AssignIdentifierRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -578,8 +762,6 @@ message AssignIdentifierResponse {
   Identifier identifier = 2;
 }
 
-// Retires one identifier of an account that stays open. Retiring a retired
-// one changes nothing.
 message RetireIdentifierRequest {
   CommandMeta meta = 1;
   string type = 2;
@@ -593,10 +775,6 @@ message RetireIdentifierResponse {
   Identifier identifier = 2;
 }
 
-// Needs a checker. Points an identifier to another account, which must be
-// active, and makes it active there: also a retired one, such as that of a
-// closed account for its successor. A reserved one stays with its account.
-// The history keeps what it pointed to.
 message MoveIdentifierRequest {
   CommandMeta meta = 1;
   string type = 2;
@@ -611,8 +789,6 @@ message MoveIdentifierResponse {
   string approval_id = 2;
 }
 
-// What an inbound payment needs to know of the account an identifier names.
-// An identifier the tenant does not have is not_found.
 message ResolveIdentifierRequest {
   string type = 1;
   string value = 2;
@@ -637,8 +813,6 @@ message IdentifierChange {
   google.protobuf.Timestamp changed_at = 5;
 }
 
-// Every state the identifier had, so that a late return can be traced to
-// the account it named on the day of the payment. not_found without one.
 message ListIdentifierHistoryRequest {
   string type = 1;
   string value = 2;
@@ -662,7 +836,6 @@ enum AssetStatus {
   ASSET_STATUS_DELISTED = 2;
 }
 
-// Adds an asset to the tenant's registry at the Ledger. It is active.
 message AddAssetRequest {
   CommandMeta meta = 1;
   string code = 2; // unique in the tenant, 1 to 255 bytes
@@ -692,9 +865,6 @@ message ListAssetsResponse {
   repeated Asset assets = 1; // by code
 }
 
-// Delists an asset, or makes it active again. No account is opened in a
-// delisted asset; postings to the accounts it has go on. Setting the status
-// it has changes nothing.
 message SetAssetStatusRequest {
   CommandMeta meta = 1;
   string asset_id = 2;
@@ -721,7 +891,6 @@ message GetAccountResponse {
   Account account = 1;
 }
 
-// The caller sees the accounts of their entities.
 message ListAccountsRequest {
   string entity_code = 1; // optional: only the accounts of this entity
 }
@@ -782,11 +951,6 @@ message ListStuckIntentsResponse {
   repeated StuckIntent intents = 1; // the oldest 100
 }
 
-// Resolves a stuck intent by asking the Ledger for the command of its key.
-// If the Ledger executed it, its answer becomes the command's outcome, as
-// if it had arrived in time. If the Ledger never saw it, the command has
-// failed and nothing is executed later. The Ledger is never sent the
-// command again, under this key or another.
 message ResolveIntentRequest {
   CommandMeta meta = 1;
   string intent_id = 2;
@@ -815,8 +979,6 @@ message ListFailedJobsResponse {
   repeated FailedJob jobs = 1; // the oldest 100
 }
 
-// Runs a failed job again. A job is idempotent: one that had done its work
-// does nothing the second time.
 message RetryJobRequest {
   CommandMeta meta = 1;
   int64 job_id = 2;
@@ -845,8 +1007,6 @@ message ListCalendarsResponse {
   repeated Calendar calendars = 1; // by calendar id
 }
 
-// Says whether one day is a business day of the calendar, whatever its
-// weekday: a holiday, or a weekend day that is worked.
 message SetCalendarDayRequest {
   CommandMeta meta = 1;
   string calendar_id = 2;
@@ -871,11 +1031,6 @@ message Entity {
   int32 account_digits = 8;
 }
 
-// Needs a checker. Approved, the entity is created at the Ledger with its
-// number range: IBANs of the country with the bank code and an account part
-// of so many digits, from 1. It is creating until a job has opened its
-// internal accounts, one per code of the posting rules and active asset,
-// and active then. A job that keeps failing is in the failed-job queue.
 message CreateEntityRequest {
   CommandMeta meta = 1;
   string code = 2; // 1 to 255 bytes, unique in the tenant
@@ -891,8 +1046,6 @@ message CreateEntityResponse {
   string approval_id = 2;
 }
 
-// Gives an entity a product of another: version 1 with the code, kind,
-// asset and terms of the newest version there. Takes effect at once.
 message CopyProductRequest {
   CommandMeta meta = 1;
   string product_code = 2;
@@ -910,11 +1063,6 @@ message ListEntitiesResponse {
   repeated Entity entities = 1; // by code
 }
 
-// Holds are a rail's: an outgoing payment is a hold on the customer, then a
-// capture to the rail's settlement account or a release. Staff have none of
-// the three commands.
-
-// An authorisation hold: it counts in pending_debit and lowers available.
 message CreateHoldRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -938,9 +1086,6 @@ message CreateHoldResponse {
   Balance balance = 3; // of the account with the hold
 }
 
-// Books the type code's transaction for the amount and ends the hold; what
-// the hold had beyond the amount is released. The rule must debit the
-// customer's account.
 message CaptureHoldRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -972,9 +1117,6 @@ message ReleaseHoldResponse {
   Balance balance = 2; // of the account without the hold
 }
 
-// A transaction between the tenant's own accounts, such as a rail's
-// settlement account and its nostro mirror. The rule of the type code must
-// have no posting on a customer's account.
 message PostInternalTransactionRequest {
   CommandMeta meta = 1;
   string type_code = 2;
@@ -1004,10 +1146,6 @@ enum SuspenseReason {
   SUSPENSE_REASON_SCREENING = 3;
 }
 
-// Books funds that cannot be applied to the suspense account of the reason
-// and opens an item for them. The rule of the type code must credit that
-// account once and post to no customer's account. The balance of a suspense
-// account is the sum of its open items.
 message OpenSuspenseItemRequest {
   CommandMeta meta = 1;
   SuspenseReason reason = 2;
@@ -1026,12 +1164,6 @@ message OpenSuspenseItemResponse {
   string transaction_id = 3;
 }
 
-// Needs a checker. Approved, the item's amount leaves suspense: to an active
-// account of the item's asset and entity (type code SUSPENSE_APPLY_ and the
-// reason), or back to where it came from (the type code that opened the
-// item and _RETURN), which is the rail's cue to return the payment. A
-// screening item has a third end, frozen: applied to an account that is
-// frozen, so the amount goes into its freeze hold in the same transaction.
 message ClearSuspenseItemRequest {
   CommandMeta meta = 1;
   string item_id = 2;
@@ -1085,11 +1217,6 @@ enum HookMode {
   HOOK_MODE_OFF = 3; // the type has no hook
 }
 
-// Sets the pre-commit hook of a transaction type: PostTransaction and
-// CreateHold with that type code ask cbs.ports.v1.HookService before the
-// Ledger, and a veto rejects them with screening_vetoed. A type code that
-// was never set has no hook. Needs a checker, whatever the change: the
-// policy that applies names its approval.
 message SetHookPolicyRequest {
   CommandMeta meta = 1;
   string type_code = 2;

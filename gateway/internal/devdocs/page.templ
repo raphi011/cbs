@@ -1,0 +1,24 @@
+package devdocs
+
+// scalarConfig turns off what needs another origin or a credential: the
+// try-it console and the client button (they would call Core from the
+// browser), telemetry, and the AI agent and MCP. Its CSS hides the
+// introduction's client picker: with no SDK to install it is only a name,
+// and each operation has the same picker over its code.
+const scalarConfig = `{"url":"/docs/openapi.yaml","customCss":".scalar-reference-intro-clients{display:none}","hideTestRequestButton":true,"hideClientButton":true,"telemetry":false,"showDeveloperTools":"never","agent":{"disabled":true},"mcp":{"disabled":true},"documentDownloadType":"yaml"}`
+
+// page is Scalar's page, set up by the attributes of #api-reference.
+templ page() {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>CBS docs</title>
+		</head>
+		<body>
+			<script id="api-reference" data-configuration={ scalarConfig }></script>
+			<script src="/docs/scalar.js"></script>
+		</body>
+	</html>
+}

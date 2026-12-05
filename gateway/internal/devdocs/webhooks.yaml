@@ -1,0 +1,52 @@
+# The event delivery for the site's reference: what an endpoint receives,
+# which no RPC describes. devdocs adds it to the reference's webhooks.
+webhooks:
+  event:
+    post:
+      summary: Event
+      operationId: event
+      description: |-
+        One event of the tenant, sent to every active endpoint (AddEndpoint)
+        as the JSON form of cbs.events.v1.Event. Verify the signature with the
+        endpoint's public key before anything else, and refuse a timestamp
+        that is not of the last minutes.
+
+        Any answer but 2xx is a failed attempt: the Gateway tries again with
+        growing waits, for about a day, then parks the stream (ListParked,
+        Replay). An event can arrive more than once: skip a Webhook-Id already
+        stored.
+      parameters:
+        - name: Webhook-Id
+          in: header
+          required: true
+          description: The event's id, the same on every attempt.
+          schema:
+            type: string
+        - name: Webhook-Timestamp
+          in: header
+          required: true
+          description: When this attempt was made, in seconds since the Unix epoch.
+          schema:
+            type: string
+        - name: Webhook-Signature
+          in: header
+          required: true
+          description: '`v1a,` and the base64 of an Ed25519 signature over `<Webhook-Id>.<Webhook-Timestamp>.<body>`.'
+          schema:
+            type: string
+        - name: Webhook-Key-Id
+          in: header
+          required: true
+          description: The id of the endpoint's signing key.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.events.v1.Event'
+      responses:
+        "200":
+          description: Stored. Any 2xx is.
+      security: []

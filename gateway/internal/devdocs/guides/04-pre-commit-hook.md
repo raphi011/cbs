@@ -4,7 +4,7 @@ A pre-commit hook decides on a payment before it is booked: Core asks it after r
 
 ## The contract
 
-The hook implements `cbs.ports.v1.HookService` and its one operation, `PreCommit`. Core calls it; the hook calls nobody. The request names the command (`PostTransaction` or `CreateHold`), the type code, the account, the amount and what the rail knows of the payment, such as the counterparty's name. The answer is a verdict:
+The hook implements `cbs.ports.v1.HookService` and its one operation, `PreCommit` (under **Webhooks** in the reference). Core calls it; the hook calls nobody. The request names the command (`PostTransaction` or `CreateHold`), the type code, the account, the amount and what the rail knows of the payment, such as the counterparty's name. The answer is a verdict:
 
 - `VERDICT_ALLOW`: the command goes on.
 - `VERDICT_VETO`: the command ends with `screening_vetoed`; under a policy with `VETO_ACTION_DIVERT` the money is booked to screening suspense instead (`screening_diverted`). `reason` and `reference` (your case id) are stored with the decision, at most 255 bytes each.

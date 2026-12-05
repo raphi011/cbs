@@ -2,6 +2,9 @@ version: v2
 clean: true
 managed:
   enabled: true
+  disable:
+    # Its Go package is the gnostic module's own.
+    - module: buf.build/gnostic/gnostic
   override:
     - file_option: go_package_prefix
       value: github.com/raphi011/cbs/api/gen
@@ -23,3 +26,7 @@ plugins:
       - path=openapi.yaml
       - base=api/openapi.base.yaml
       - fully-qualified-message-names
+      # Tags come from each rpc's gnostic annotation; the service's own
+      # comment goes to info.description.
+      - without-default-tags
+      - with-service-descriptions

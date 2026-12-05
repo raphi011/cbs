@@ -7,6 +7,7 @@
 package portsv1
 
 import (
+	_ "github.com/google/gnostic/openapiv3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -260,7 +261,7 @@ var File_cbs_ports_v1_hooks_proto protoreflect.FileDescriptor
 
 const file_cbs_ports_v1_hooks_proto_rawDesc = "" +
 	"\n" +
-	"\x18cbs/ports/v1/hooks.proto\x12\fcbs.ports.v1\"\x85\x03\n" +
+	"\x18cbs/ports/v1/hooks.proto\x12\fcbs.ports.v1\x1a$gnostic/openapi/v3/annotations.proto\"\x85\x03\n" +
 	"\x10PreCommitRequest\x12!\n" +
 	"\fdecision_key\x18\x01 \x01(\tR\vdecisionKey\x12!\n" +
 	"\fcommand_type\x18\x02 \x01(\tR\vcommandType\x12\x1b\n" +
@@ -286,9 +287,11 @@ const file_cbs_ports_v1_hooks_proto_rawDesc = "" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rVERDICT_ALLOW\x10\x01\x12\x10\n" +
-	"\fVERDICT_VETO\x10\x022[\n" +
-	"\vHookService\x12L\n" +
-	"\tPreCommit\x12\x1e.cbs.ports.v1.PreCommitRequest\x1a\x1f.cbs.ports.v1.PreCommitResponseB\xa6\x01\n" +
+	"\fVERDICT_VETO\x10\x022w\n" +
+	"\vHookService\x12h\n" +
+	"\tPreCommit\x12\x1e.cbs.ports.v1.PreCommitRequest\x1a\x1f.cbs.ports.v1.PreCommitResponse\"\x1a\xbaG\x17Z\x15\n" +
+	"\x13\n" +
+	"\x0fcoreCertificate\x12\x00B\xa6\x01\n" +
 	"\x10com.cbs.ports.v1B\n" +
 	"HooksProtoP\x01Z4github.com/raphi011/cbs/api/gen/cbs/ports/v1;portsv1\xa2\x02\x03CPX\xaa\x02\fCbs.Ports.V1\xca\x02\fCbs\\Ports\\V1\xe2\x02\x18Cbs\\Ports\\V1\\GPBMetadata\xea\x02\x0eCbs::Ports::V1b\x06proto3"
 

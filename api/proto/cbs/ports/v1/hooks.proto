@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package cbs.ports.v1;
 
+import "gnostic/openapi/v3/annotations.proto";
+
 // The pre-commit hook: Core asks it about a command after it has recorded
 // the intent and before anything reaches the Ledger, and waits for the
 // answer. A veto ends the command. The tenant sets per transaction type how
@@ -15,7 +17,16 @@ service HookService {
   // decision_key, after a crash or when two of its processes complete the
   // command at once: the hook answers the same and opens no second case.
   // Core records the first answer it stores and acts on that one.
-  rpc PreCommit(PreCommitRequest) returns (PreCommitResponse);
+  rpc PreCommit(PreCommitRequest) returns (PreCommitResponse) {
+    option (gnostic.openapi.v3.operation) = {
+      security: {
+        additional_properties: {
+          name: "coreCertificate"
+          value: {}
+        }
+      }
+    };
+  }
 }
 
 message PreCommitRequest {

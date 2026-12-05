@@ -1,6 +1,10 @@
 version: v2
 modules:
   - path: api/proto
+deps:
+  # The OpenAPI annotations of the reference (tags and security per
+  # operation): protoc-gen-connect-openapi reads them.
+  - buf.build/gnostic/gnostic
 lint:
   use:
     - STANDARD

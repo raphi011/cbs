@@ -7,6 +7,7 @@
 package gatewayv1
 
 import (
+	_ "github.com/google/gnostic/openapiv3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1321,7 +1322,7 @@ var File_cbs_gateway_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_cbs_gateway_v1_gateway_proto_rawDesc = "" +
 	"\n" +
-	"\x1ccbs/gateway/v1/gateway.proto\x12\x0ecbs.gateway.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"F\n" +
+	"\x1ccbs/gateway/v1/gateway.proto\x12\x0ecbs.gateway.v1\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"F\n" +
 	"\x12AddEndpointRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1e\n" +
 	"\n" +
@@ -1421,14 +1422,34 @@ const file_cbs_gateway_v1_gateway_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x04 \x01(\tR\taccountId\x12(\n" +
 	"\x10suspense_item_id\x18\x05 \x01(\tR\x0esuspenseItemId\x12\x16\n" +
-	"\x06amount\x18\x06 \x01(\tR\x06amount2\xd2\x03\n" +
-	"\x0eWebhookService\x12V\n" +
-	"\vAddEndpoint\x12\".cbs.gateway.v1.AddEndpointRequest\x1a#.cbs.gateway.v1.AddEndpointResponse\x12a\n" +
-	"\rListEndpoints\x12$.cbs.gateway.v1.ListEndpointsRequest\x1a%.cbs.gateway.v1.ListEndpointsResponse\"\x03\x90\x02\x01\x12b\n" +
-	"\x0fDisableEndpoint\x12&.cbs.gateway.v1.DisableEndpointRequest\x1a'.cbs.gateway.v1.DisableEndpointResponse\x12X\n" +
+	"\x06amount\x18\x06 \x01(\tR\x06amount2\xfd\x05\n" +
+	"\x0eWebhookService\x12\x92\x01\n" +
+	"\vAddEndpoint\x12\".cbs.gateway.v1.AddEndpointRequest\x1a#.cbs.gateway.v1.AddEndpointResponse\":\xbaG7\n" +
+	"\x11Webhook endpointsZ\"\n" +
+	" \n" +
+	"\fmachineToken\x12\x10\n" +
+	"\x0ewebhooks:write\x12\x9a\x01\n" +
+	"\rListEndpoints\x12$.cbs.gateway.v1.ListEndpointsRequest\x1a%.cbs.gateway.v1.ListEndpointsResponse\"<\xbaG6\n" +
+	"\x11Webhook endpointsZ!\n" +
+	"\x1f\n" +
+	"\fmachineToken\x12\x0f\n" +
+	"\rwebhooks:read\x90\x02\x01\x12\x9e\x01\n" +
+	"\x0fDisableEndpoint\x12&.cbs.gateway.v1.DisableEndpointRequest\x1a'.cbs.gateway.v1.DisableEndpointResponse\":\xbaG7\n" +
+	"\x11Webhook endpointsZ\"\n" +
+	" \n" +
+	"\fmachineToken\x12\x10\n" +
+	"\x0ewebhooks:write\x12\x91\x01\n" +
 	"\n" +
-	"ListParked\x12!.cbs.gateway.v1.ListParkedRequest\x1a\".cbs.gateway.v1.ListParkedResponse\"\x03\x90\x02\x01\x12G\n" +
-	"\x06Replay\x12\x1d.cbs.gateway.v1.ReplayRequest\x1a\x1e.cbs.gateway.v1.ReplayResponse2\x8e\x02\n" +
+	"ListParked\x12!.cbs.gateway.v1.ListParkedRequest\x1a\".cbs.gateway.v1.ListParkedResponse\"<\xbaG6\n" +
+	"\x11Parked deliveriesZ!\n" +
+	"\x1f\n" +
+	"\fmachineToken\x12\x0f\n" +
+	"\rwebhooks:read\x90\x02\x01\x12\x83\x01\n" +
+	"\x06Replay\x12\x1d.cbs.gateway.v1.ReplayRequest\x1a\x1e.cbs.gateway.v1.ReplayResponse\":\xbaG7\n" +
+	"\x11Parked deliveriesZ\"\n" +
+	" \n" +
+	"\fmachineToken\x12\x10\n" +
+	"\x0ewebhooks:write2\x8e\x02\n" +
 	"\x0eSimRailService\x12J\n" +
 	"\aDeliver\x12\x1e.cbs.gateway.v1.DeliverRequest\x1a\x1f.cbs.gateway.v1.DeliverResponse\x12V\n" +
 	"\vSendPayment\x12\".cbs.gateway.v1.SendPaymentRequest\x1a#.cbs.gateway.v1.SendPaymentResponse\x12X\n" +

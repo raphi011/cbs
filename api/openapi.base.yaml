@@ -3,11 +3,85 @@ info:
   title: CBS API reference
   version: v1
   description: |-
+    # Overview
+
     What a tenant's systems call, receive and implement: Core's commands and
     queries (cbs.core.v1), the Gateway's webhook operations (cbs.gateway.v1),
     the pre-commit hook a tenant serves (cbs.ports.v1) and the events it
     receives (cbs.events.v1, under Models).
 
     Every operation is a Connect RPC: an HTTP POST of JSON to
-    `/<package>.<Service>/<Method>`. The guides at [/docs/](/docs/) show how to
-    use them.
+    `/<package>.<Service>/<Method>`. The rules of each service follow; the
+    guides after them show how to use the services, in order.
+security:
+  - staffToken: []
+# Every tag an operation names in its gnostic annotation is here, with its
+# description, and in exactly one group (devdocs checks it).
+tags:
+  - name: Accounts
+    description: An account's life, from opening to closure, and its flags.
+  - name: Parties and signers
+    description: Who a party is, its role on an account, and who signs.
+  - name: Transactions
+    description: Postings on a customer's account or between the tenant's own, the balance, the entries and the monthly fee.
+  - name: Holds
+    description: Authorisation holds of a rail's outgoing payments.
+  - name: Identifiers
+    description: IBANs and legacy numbers, what each points to and has pointed to.
+  - name: Approvals
+    description: The four-eyes step of the commands that need a checker.
+  - name: Suspense
+    description: Funds that arrived and cannot be applied yet.
+  - name: Pre-commit hooks
+    description: Which transaction types ask the tenant's hook, and what it answered.
+  - name: Reference data
+    description: Legal entities, products, assets and business calendars.
+  - name: Operations
+    description: The queues of what failed and waits for staff.
+  - name: Webhook endpoints
+    description: Where the tenant's events are sent.
+  - name: Parked deliveries
+    description: Event streams that failed every attempt and wait for a replay.
+x-tagGroups:
+  - name: Core
+    tags:
+      - Accounts
+      - Parties and signers
+      - Transactions
+      - Holds
+      - Identifiers
+      - Approvals
+      - Suspense
+      - Pre-commit hooks
+      - Reference data
+      - Operations
+  - name: Gateway
+    tags:
+      - Webhook endpoints
+      - Parked deliveries
+components:
+  securitySchemes:
+    staffToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |-
+        The ID token of a member of staff, from their sign-in at the identity
+        provider. Their tenant, role and entities are Core's data.
+    machineToken:
+      type: oauth2
+      description: |-
+        An access token of a machine credential the bank set up for the
+        tenant. Its tenant and scopes are the Gateway's data.
+      flows:
+        clientCredentials:
+          # shortcut: the address of `make run`'s Dex; a deployment serves its
+          # own identity provider's, by configuration of the Gateway.
+          tokenUrl: http://127.0.0.1:5556/dex/token
+          scopes:
+            webhooks:read: ListEndpoints and ListParked.
+            webhooks:write: AddEndpoint, DisableEndpoint and Replay.
+            webhooks:restricted: On top of webhooks:write, to add a restricted endpoint.
+    coreCertificate:
+      type: mutualTLS
+      description: Core's client certificate, of the bank's CA. The tenant is in the request's header.

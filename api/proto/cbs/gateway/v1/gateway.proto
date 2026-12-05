@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package cbs.gateway.v1;
 
+import "gnostic/openapi/v3/annotations.proto";
 import "google/protobuf/timestamp.proto";
 
 // The public edge of the Gateway: what a tenant's own systems do to the
@@ -21,23 +22,74 @@ service WebhookService {
   // AddEndpoint registers an endpoint and makes its signing key. It gets
   // the events that are read from the tenant's topic from now on. Twice is
   // two endpoints, each with a key.
-  rpc AddEndpoint(AddEndpointRequest) returns (AddEndpointResponse);
+  // A restricted endpoint needs webhooks:restricted as well.
+  rpc AddEndpoint(AddEndpointRequest) returns (AddEndpointResponse) {
+    option (gnostic.openapi.v3.operation) = {
+      tags: "Webhook endpoints"
+      security: {
+        additional_properties: {
+          name: "machineToken"
+          value: {value: "webhooks:write"}
+        }
+      }
+    };
+  }
+  // ListEndpoints returns the tenant's endpoints, the disabled ones too,
+  // each with its public key.
   rpc ListEndpoints(ListEndpointsRequest) returns (ListEndpointsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {
+      tags: "Webhook endpoints"
+      security: {
+        additional_properties: {
+          name: "machineToken"
+          value: {value: "webhooks:read"}
+        }
+      }
+    };
   }
   // DisableEndpoint ends an endpoint for good: what it was still owed is
   // dropped. not_found for an endpoint that is not an active one of the
   // tenant.
-  rpc DisableEndpoint(DisableEndpointRequest) returns (DisableEndpointResponse);
+  rpc DisableEndpoint(DisableEndpointRequest) returns (DisableEndpointResponse) {
+    option (gnostic.openapi.v3.operation) = {
+      tags: "Webhook endpoints"
+      security: {
+        additional_properties: {
+          name: "machineToken"
+          value: {value: "webhooks:write"}
+        }
+      }
+    };
+  }
   // ListParked lists the streams that wait for a replay: an event failed
   // every attempt and holds back the later events of its key for that
   // endpoint.
   rpc ListParked(ListParkedRequest) returns (ListParkedResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (gnostic.openapi.v3.operation) = {
+      tags: "Parked deliveries"
+      security: {
+        additional_properties: {
+          name: "machineToken"
+          value: {value: "webhooks:read"}
+        }
+      }
+    };
   }
   // Replay sends a parked stream again from the event that failed, in
   // order. not_found if the endpoint has nothing waiting under the key.
-  rpc Replay(ReplayRequest) returns (ReplayResponse);
+  rpc Replay(ReplayRequest) returns (ReplayResponse) {
+    option (gnostic.openapi.v3.operation) = {
+      tags: "Parked deliveries"
+      security: {
+        additional_properties: {
+          name: "machineToken"
+          value: {value: "webhooks:write"}
+        }
+      }
+    };
+  }
 }
 
 message AddEndpointRequest {

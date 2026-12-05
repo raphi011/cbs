@@ -514,7 +514,7 @@ func TestGuideWebhooks(t *testing.T) {
 func TestDocsSite(t *testing.T) {
 	e := newEnv(t)
 	ed := startEdge(e)
-	for _, path := range []string{"/docs/", "/docs/reference", "/docs/openapi.yaml", "/docs/scalar.js", "/docs/guides/quickstart"} {
+	for _, path := range []string{"/docs/", "/docs/openapi.yaml", "/docs/scalar.js"} {
 		resp, err := http.Get(ed.url + path)
 		if err != nil {
 			t.Fatal(err)

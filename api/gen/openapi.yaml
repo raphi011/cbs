@@ -3,2088 +3,153 @@ info:
   title: CBS API reference
   version: v1
   description: |-
+    # Overview
+
     What a tenant's systems call, receive and implement: Core's commands and
     queries (cbs.core.v1), the Gateway's webhook operations (cbs.gateway.v1),
     the pre-commit hook a tenant serves (cbs.ports.v1) and the events it
     receives (cbs.events.v1, under Models).
 
     Every operation is a Connect RPC: an HTTP POST of JSON to
-    `/<package>.<Service>/<Method>`. The guides at [/docs/](/docs/) show how to
-    use them.
-paths:
-  /cbs.core.v1.CoreService/AddAsset:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: AddAsset
-      operationId: cbs.core.v1.CoreService.AddAsset
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.AddAssetRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.AddAssetResponse'
-  /cbs.core.v1.CoreService/Approve:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: Approve
-      operationId: cbs.core.v1.CoreService.Approve
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ApproveRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ApproveResponse'
-  /cbs.core.v1.CoreService/AssignIdentifier:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: AssignIdentifier
-      operationId: cbs.core.v1.CoreService.AssignIdentifier
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.AssignIdentifierRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.AssignIdentifierResponse'
-  /cbs.core.v1.CoreService/BlockAccount:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: BlockAccount
-      operationId: cbs.core.v1.CoreService.BlockAccount
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.BlockAccountRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.BlockAccountResponse'
-  /cbs.core.v1.CoreService/CaptureHold:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: CaptureHold
-      operationId: cbs.core.v1.CoreService.CaptureHold
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.CaptureHoldRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.CaptureHoldResponse'
-  /cbs.core.v1.CoreService/ChargeFee:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ChargeFee
-      operationId: cbs.core.v1.CoreService.ChargeFee
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ChargeFeeRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ChargeFeeResponse'
-  /cbs.core.v1.CoreService/ClearSuspenseItem:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ClearSuspenseItem
-      operationId: cbs.core.v1.CoreService.ClearSuspenseItem
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ClearSuspenseItemRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ClearSuspenseItemResponse'
-  /cbs.core.v1.CoreService/CloseAccount:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: CloseAccount
-      operationId: cbs.core.v1.CoreService.CloseAccount
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.CloseAccountRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.CloseAccountResponse'
-  /cbs.core.v1.CoreService/CompleteClosure:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: CompleteClosure
-      operationId: cbs.core.v1.CoreService.CompleteClosure
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.CompleteClosureRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.CompleteClosureResponse'
-  /cbs.core.v1.CoreService/CopyProduct:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: CopyProduct
-      operationId: cbs.core.v1.CoreService.CopyProduct
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.CopyProductRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.CopyProductResponse'
-  /cbs.core.v1.CoreService/CreateEntity:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: CreateEntity
-      operationId: cbs.core.v1.CoreService.CreateEntity
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.CreateEntityRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.CreateEntityResponse'
-  /cbs.core.v1.CoreService/CreateHold:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: CreateHold
-      operationId: cbs.core.v1.CoreService.CreateHold
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.CreateHoldRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.CreateHoldResponse'
-  /cbs.core.v1.CoreService/FreezeAccount:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: FreezeAccount
-      operationId: cbs.core.v1.CoreService.FreezeAccount
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.FreezeAccountRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.FreezeAccountResponse'
-  /cbs.core.v1.CoreService/GetAccount:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: GetAccount
-      operationId: cbs.core.v1.CoreService.GetAccount
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.GetAccountRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.GetAccountResponse'
-  /cbs.core.v1.CoreService/GetBalance:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: GetBalance
-      operationId: cbs.core.v1.CoreService.GetBalance
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.GetBalanceRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.GetBalanceResponse'
-  /cbs.core.v1.CoreService/ListAccounts:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListAccounts
-      operationId: cbs.core.v1.CoreService.ListAccounts
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListAccountsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListAccountsResponse'
-  /cbs.core.v1.CoreService/ListApprovals:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListApprovals
-      operationId: cbs.core.v1.CoreService.ListApprovals
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListApprovalsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListApprovalsResponse'
-  /cbs.core.v1.CoreService/ListAssets:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListAssets
-      operationId: cbs.core.v1.CoreService.ListAssets
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListAssetsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListAssetsResponse'
-  /cbs.core.v1.CoreService/ListCalendars:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListCalendars
-      operationId: cbs.core.v1.CoreService.ListCalendars
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListCalendarsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListCalendarsResponse'
-  /cbs.core.v1.CoreService/ListEntities:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListEntities
-      operationId: cbs.core.v1.CoreService.ListEntities
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListEntitiesRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListEntitiesResponse'
-  /cbs.core.v1.CoreService/ListFailedJobs:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListFailedJobs
-      operationId: cbs.core.v1.CoreService.ListFailedJobs
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListFailedJobsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListFailedJobsResponse'
-  /cbs.core.v1.CoreService/ListHookDecisions:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListHookDecisions
-      operationId: cbs.core.v1.CoreService.ListHookDecisions
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListHookDecisionsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListHookDecisionsResponse'
-  /cbs.core.v1.CoreService/ListHookPolicies:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListHookPolicies
-      operationId: cbs.core.v1.CoreService.ListHookPolicies
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListHookPoliciesRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListHookPoliciesResponse'
-  /cbs.core.v1.CoreService/ListIdentifierHistory:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListIdentifierHistory
-      operationId: cbs.core.v1.CoreService.ListIdentifierHistory
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListIdentifierHistoryRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListIdentifierHistoryResponse'
-  /cbs.core.v1.CoreService/ListStuckIntents:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListStuckIntents
-      operationId: cbs.core.v1.CoreService.ListStuckIntents
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListStuckIntentsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListStuckIntentsResponse'
-  /cbs.core.v1.CoreService/ListSuspenseItems:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListSuspenseItems
-      operationId: cbs.core.v1.CoreService.ListSuspenseItems
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListSuspenseItemsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListSuspenseItemsResponse'
-  /cbs.core.v1.CoreService/ListTransactions:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ListTransactions
-      operationId: cbs.core.v1.CoreService.ListTransactions
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ListTransactionsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ListTransactionsResponse'
-  /cbs.core.v1.CoreService/MoveIdentifier:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: MoveIdentifier
-      operationId: cbs.core.v1.CoreService.MoveIdentifier
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.MoveIdentifierRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.MoveIdentifierResponse'
-  /cbs.core.v1.CoreService/OpenAccount:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: OpenAccount
-      operationId: cbs.core.v1.CoreService.OpenAccount
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.OpenAccountRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.OpenAccountResponse'
-  /cbs.core.v1.CoreService/OpenSuspenseItem:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: OpenSuspenseItem
-      operationId: cbs.core.v1.CoreService.OpenSuspenseItem
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.OpenSuspenseItemRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.OpenSuspenseItemResponse'
-  /cbs.core.v1.CoreService/PostInternalTransaction:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: PostInternalTransaction
-      operationId: cbs.core.v1.CoreService.PostInternalTransaction
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.PostInternalTransactionRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.PostInternalTransactionResponse'
-  /cbs.core.v1.CoreService/PostManualAdjustment:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: PostManualAdjustment
-      operationId: cbs.core.v1.CoreService.PostManualAdjustment
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.PostManualAdjustmentRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.PostManualAdjustmentResponse'
-  /cbs.core.v1.CoreService/PostTransaction:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: PostTransaction
-      operationId: cbs.core.v1.CoreService.PostTransaction
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.PostTransactionRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.PostTransactionResponse'
-  /cbs.core.v1.CoreService/Reject:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: Reject
-      operationId: cbs.core.v1.CoreService.Reject
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.RejectRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.RejectResponse'
-  /cbs.core.v1.CoreService/ReleaseHold:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ReleaseHold
-      operationId: cbs.core.v1.CoreService.ReleaseHold
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ReleaseHoldRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ReleaseHoldResponse'
-  /cbs.core.v1.CoreService/ResolveIdentifier:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ResolveIdentifier
-      operationId: cbs.core.v1.CoreService.ResolveIdentifier
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ResolveIdentifierRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ResolveIdentifierResponse'
-  /cbs.core.v1.CoreService/ResolveIntent:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: ResolveIntent
-      operationId: cbs.core.v1.CoreService.ResolveIntent
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.ResolveIntentRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.ResolveIntentResponse'
-  /cbs.core.v1.CoreService/RetireIdentifier:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: RetireIdentifier
-      operationId: cbs.core.v1.CoreService.RetireIdentifier
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.RetireIdentifierRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.RetireIdentifierResponse'
-  /cbs.core.v1.CoreService/RetryJob:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: RetryJob
-      operationId: cbs.core.v1.CoreService.RetryJob
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.RetryJobRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.RetryJobResponse'
-  /cbs.core.v1.CoreService/SetAssetStatus:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: SetAssetStatus
-      operationId: cbs.core.v1.CoreService.SetAssetStatus
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.SetAssetStatusRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.SetAssetStatusResponse'
-  /cbs.core.v1.CoreService/SetCalendarDay:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: SetCalendarDay
-      operationId: cbs.core.v1.CoreService.SetCalendarDay
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.SetCalendarDayRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.SetCalendarDayResponse'
-  /cbs.core.v1.CoreService/SetHookPolicy:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: SetHookPolicy
-      operationId: cbs.core.v1.CoreService.SetHookPolicy
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.SetHookPolicyRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.SetHookPolicyResponse'
-  /cbs.core.v1.CoreService/SetOverdraftLimit:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: SetOverdraftLimit
-      operationId: cbs.core.v1.CoreService.SetOverdraftLimit
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.SetOverdraftLimitRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.SetOverdraftLimitResponse'
-  /cbs.core.v1.CoreService/SetPartyRole:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: SetPartyRole
-      operationId: cbs.core.v1.CoreService.SetPartyRole
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.SetPartyRoleRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.SetPartyRoleResponse'
-  /cbs.core.v1.CoreService/SetPartyStatus:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: SetPartyStatus
-      operationId: cbs.core.v1.CoreService.SetPartyStatus
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.SetPartyStatusRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.SetPartyStatusResponse'
-  /cbs.core.v1.CoreService/SetSigningRule:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: SetSigningRule
-      operationId: cbs.core.v1.CoreService.SetSigningRule
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.SetSigningRuleRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.SetSigningRuleResponse'
-  /cbs.core.v1.CoreService/UnblockAccount:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: UnblockAccount
-      operationId: cbs.core.v1.CoreService.UnblockAccount
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.UnblockAccountRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.UnblockAccountResponse'
-  /cbs.core.v1.CoreService/UnfreezeAccount:
-    post:
-      tags:
-        - cbs.core.v1.CoreService
-      summary: UnfreezeAccount
-      operationId: cbs.core.v1.CoreService.UnfreezeAccount
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.core.v1.UnfreezeAccountRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.core.v1.UnfreezeAccountResponse'
-  /cbs.gateway.v1.WebhookService/AddEndpoint:
-    post:
-      tags:
-        - cbs.gateway.v1.WebhookService
-      summary: AddEndpoint
-      description: |-
-        AddEndpoint registers an endpoint and makes its signing key. It gets
-         the events that are read from the tenant's topic from now on. Twice is
-         two endpoints, each with a key.
-      operationId: cbs.gateway.v1.WebhookService.AddEndpoint
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.gateway.v1.AddEndpointRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.gateway.v1.AddEndpointResponse'
-  /cbs.gateway.v1.WebhookService/DisableEndpoint:
-    post:
-      tags:
-        - cbs.gateway.v1.WebhookService
-      summary: DisableEndpoint
-      description: |-
-        DisableEndpoint ends an endpoint for good: what it was still owed is
-         dropped. not_found for an endpoint that is not an active one of the
-         tenant.
-      operationId: cbs.gateway.v1.WebhookService.DisableEndpoint
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.gateway.v1.DisableEndpointRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.gateway.v1.DisableEndpointResponse'
-  /cbs.gateway.v1.WebhookService/ListEndpoints:
-    post:
-      tags:
-        - cbs.gateway.v1.WebhookService
-      summary: ListEndpoints
-      operationId: cbs.gateway.v1.WebhookService.ListEndpoints
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.gateway.v1.ListEndpointsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.gateway.v1.ListEndpointsResponse'
-  /cbs.gateway.v1.WebhookService/ListParked:
-    post:
-      tags:
-        - cbs.gateway.v1.WebhookService
-      summary: ListParked
-      description: |-
-        ListParked lists the streams that wait for a replay: an event failed
-         every attempt and holds back the later events of its key for that
-         endpoint.
-      operationId: cbs.gateway.v1.WebhookService.ListParked
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.gateway.v1.ListParkedRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.gateway.v1.ListParkedResponse'
-  /cbs.gateway.v1.WebhookService/Replay:
-    post:
-      tags:
-        - cbs.gateway.v1.WebhookService
-      summary: Replay
-      description: |-
-        Replay sends a parked stream again from the event that failed, in
-         order. not_found if the endpoint has nothing waiting under the key.
-      operationId: cbs.gateway.v1.WebhookService.Replay
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.gateway.v1.ReplayRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.gateway.v1.ReplayResponse'
-  /cbs.ports.v1.HookService/PreCommit:
-    post:
-      tags:
-        - cbs.ports.v1.HookService
-      summary: PreCommit
-      description: |-
-        PreCommit decides on one command. Core may ask again with the same
-         decision_key, after a crash or when two of its processes complete the
-         command at once: the hook answers the same and opens no second case.
-         Core records the first answer it stores and acts on that one.
-      operationId: cbs.ports.v1.HookService.PreCommit
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          description: Define the version of the Connect protocol
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-          example: 1
-        - name: Connect-Timeout-Ms
-          in: header
-          description: Define the timeout, in ms
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-          example: 1000
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/cbs.ports.v1.PreCommitRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/cbs.ports.v1.PreCommitResponse'
+    `/<package>.<Service>/<Method>`. The rules of each service follow; the
+    guides after them show how to use the services, in order.
+
+    ## cbs.core.v1.CoreService
+
+    The command and query API of Core: the life of a current account, from
+     opening to closure. Amounts are integer strings in the asset's smallest
+     unit.
+
+     The caller is a member of staff with a bearer token of the identity
+     provider. The token names them; their tenant and role are Core's data.
+     Without an accepted token a call is unauthenticated; without a role, or
+     with a role that may not call the operation, permission_denied.
+
+     A member of staff works for some of the tenant's legal entities, or for
+     all of them. A command or query about an account, an approval or a
+     suspense item of another entity is permission_denied, and a list leaves
+     those out. What is about the whole tenant needs every entity: the entity,
+     asset, calendar and hook policy commands, the failed-job queue, and a
+     stuck intent without an account. The party status and the reference lists
+     (entities, assets, calendars, hook policies) are open to every role.
+
+     A second listener takes the platform's own services, such as the Gateway
+     with its rail adapters, by their certificate (mutual TLS). An allow-list
+     names the operations of each and the prefixes of the type codes it may
+     book; the tenant is in the request's header. The actor of what a service
+     does is the name in its certificate.
+
+     A command is executed once per idempotency key. A refusal that depends on
+     the state of an account is a normal response with rejection_reason set; it
+     is stored and replayed like any other. A malformed request is an error.
+
+     Some commands need a checker: OpenAccount, UnblockAccount, FreezeAccount,
+     UnfreezeAccount, SetOverdraftLimit, PostManualAdjustment, SetPartyRole,
+     SetSigningRule, CloseAccount, MoveIdentifier, CreateEntity,
+     ClearSuspenseItem and SetHookPolicy.
+     Such a command checks the state, records an approval and answers with its
+     id; nothing else changes. Approve, by someone other than its maker,
+     executes it; Reject ends it.
+
+     A command whose Ledger call keeps failing ends in the stuck-intent queue.
+     Until it is resolved there, sending it again answers unavailable; resolved
+     as failed, aborted: nothing was executed, and it can be sent as a new
+     command with a new key.
+
+    ## cbs.gateway.v1.WebhookService
+
+    The public edge of the Gateway: what a tenant's own systems do to the
+     endpoints its events are sent to (cbs.events.v1.Event, as signed JSON).
+
+     The caller is a machine with a bearer token of the identity provider, from
+     the OAuth client-credentials grant. The token names the credential; its
+     tenant and scopes are the Gateway's data. No request names a tenant: every
+     operation is on the caller's own. Without an accepted token a call is
+     unauthenticated; with a credential the Gateway does not know, that is
+     revoked or that lacks the operation's scope, permission_denied.
+
+     Scopes: webhooks:read for ListEndpoints and ListParked; webhooks:write for
+     AddEndpoint, DisableEndpoint and Replay; webhooks:restricted, on top of
+     webhooks:write, to add a restricted endpoint. No scope includes another.
+
+    ## cbs.ports.v1.HookService
+
+    The pre-commit hook: Core asks it about a command after it has recorded
+     the intent and before anything reaches the Ledger, and waits for the
+     answer. A veto ends the command. The tenant sets per transaction type how
+     long Core waits and what happens when no answer comes: the command goes on
+     (fail-open) or is rejected (fail-closed).
+
+     The caller is Core with its certificate; the tenant is in the request's
+     header.
+security:
+  - staffToken: []
+tags:
+  - name: Accounts
+    description: An account's life, from opening to closure, and its flags.
+  - name: Parties and signers
+    description: Who a party is, its role on an account, and who signs.
+  - name: Transactions
+    description: Postings on a customer's account or between the tenant's own, the balance, the entries and the monthly fee.
+  - name: Holds
+    description: Authorisation holds of a rail's outgoing payments.
+  - name: Identifiers
+    description: IBANs and legacy numbers, what each points to and has pointed to.
+  - name: Approvals
+    description: The four-eyes step of the commands that need a checker.
+  - name: Suspense
+    description: Funds that arrived and cannot be applied yet.
+  - name: Pre-commit hooks
+    description: Which transaction types ask the tenant's hook, and what it answered.
+  - name: Reference data
+    description: Legal entities, products, assets and business calendars.
+  - name: Operations
+    description: The queues of what failed and waits for staff.
+  - name: Webhook endpoints
+    description: Where the tenant's events are sent.
+  - name: Parked deliveries
+    description: Event streams that failed every attempt and wait for a replay.
+x-tagGroups:
+  - name: Core
+    tags:
+      - Accounts
+      - Parties and signers
+      - Transactions
+      - Holds
+      - Identifiers
+      - Approvals
+      - Suspense
+      - Pre-commit hooks
+      - Reference data
+      - Operations
+  - name: Gateway
+    tags:
+      - Webhook endpoints
+      - Parked deliveries
 components:
+  securitySchemes:
+    coreCertificate:
+      type: mutualTLS
+      description: Core's client certificate, of the bank's CA. The tenant is in the request's header.
+    machineToken:
+      type: oauth2
+      description: |-
+        An access token of a machine credential the bank set up for the
+        tenant. Its tenant and scopes are the Gateway's data.
+      flows:
+        clientCredentials:
+          tokenUrl: http://127.0.0.1:5556/dex/token
+          scopes:
+            webhooks:read: ListEndpoints and ListParked.
+            webhooks:write: AddEndpoint, DisableEndpoint and Replay.
+            webhooks:restricted: On top of webhooks:write, to add a restricted endpoint.
+    staffToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |-
+        The ID token of a member of staff, from their sign-in at the identity
+        provider. Their tenant, role and entities are Core's data.
   schemas:
     cbs.core.v1.Account:
       type: object
@@ -2209,7 +274,6 @@ components:
           title: calendar_id
       title: cbs.core.v1.AddAssetRequest
       additionalProperties: false
-      description: Adds an asset to the tenant's registry at the Ledger. It is active.
     cbs.core.v1.AddAssetResponse:
       type: object
       properties:
@@ -2273,9 +337,6 @@ components:
           title: approval_id
       title: cbs.core.v1.ApproveRequest
       additionalProperties: false
-      description: |-
-        Executes the command of a pending approval. The approval is used up even
-         if the command is then refused; the refusal is the rejection_reason.
     cbs.core.v1.ApproveResponse:
       type: object
       properties:
@@ -2353,10 +414,6 @@ components:
           description: 'legacy: 1 to 64 bytes. iban: empty, Core issues it'
       title: cbs.core.v1.AssignIdentifierRequest
       additionalProperties: false
-      description: |-
-        Gives an account a further identifier: another IBAN from the number
-         range, to tell payers apart, or a legacy number. It is active at once,
-         or reserved while the account is pending.
     cbs.core.v1.AssignIdentifierResponse:
       type: object
       properties:
@@ -2417,7 +474,6 @@ components:
           title: credits
       title: cbs.core.v1.BlockAccountRequest
       additionalProperties: false
-      description: Sets the block flags that are true; the others stay as they are.
     cbs.core.v1.BlockAccountResponse:
       type: object
       properties:
@@ -2493,10 +549,6 @@ components:
           $ref: '#/components/schemas/cbs.core.v1.PaymentDetails'
       title: cbs.core.v1.CaptureHoldRequest
       additionalProperties: false
-      description: |-
-        Books the type code's transaction for the amount and ends the hold; what
-         the hold had beyond the amount is released. The rule must debit the
-         customer's account.
     cbs.core.v1.CaptureHoldResponse:
       type: object
       properties:
@@ -2531,17 +583,6 @@ components:
           title: account_id
       title: cbs.core.v1.ChargeFeeRequest
       additionalProperties: false
-      description: |-
-        Does the next step of the account's monthly fee, if one is due: collects
-         an open amount of an earlier month that the account can pay now, or else
-         charges the oldest month that has ended, by the business date of the
-         product's calendar, and has no fee yet. The fee is pro rata by the days
-         the account was active. A closing account is charged up to the day its
-         closure was approved, at once. What is booked of a fee the account cannot
-         pay is the product's term: all of it (overdraw), what is available with
-         the rest waived (partial), nothing until it can be paid in full (defer),
-         or nothing with the fee waived (waive). The scheduler sends this command
-         for every account that owes; staff may send it too.
     cbs.core.v1.ChargeFeeResponse:
       type: object
       properties:
@@ -2594,15 +635,7 @@ components:
           title: freeze_on_account_id
       title: cbs.core.v1.ClearSuspenseItemRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. Approved, the item's amount leaves suspense: to an active
-         account of the item's asset and entity (type code SUSPENSE_APPLY_ and the
-         reason), or back to where it came from (the type code that opened the
-         item and _RETURN), which is the rail's cue to return the payment. A
-         screening item has a third end, frozen: applied to an account that is
-         frozen, so the amount goes into its freeze hold in the same transaction.
-
-        At most one of `applyToAccountId`, `returnToSender`, `freezeOnAccountId` may be set.
+      description: At most one of `applyToAccountId`, `returnToSender`, `freezeOnAccountId` may be set.
     cbs.core.v1.ClearSuspenseItemResponse:
       type: object
       properties:
@@ -2629,9 +662,6 @@ components:
           title: account_id
       title: cbs.core.v1.CloseAccountRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. Approved, the account is closing: it takes manual
-         adjustments only, until CompleteClosure.
     cbs.core.v1.CloseAccountResponse:
       type: object
       properties:
@@ -2676,9 +706,6 @@ components:
           title: account_id
       title: cbs.core.v1.CompleteClosureRequest
       additionalProperties: false
-      description: |-
-        Closes an account that is closing, once its balance is zero and it has no
-         open hold.
     cbs.core.v1.CompleteClosureResponse:
       type: object
       properties:
@@ -2705,9 +732,6 @@ components:
           title: to_entity_code
       title: cbs.core.v1.CopyProductRequest
       additionalProperties: false
-      description: |-
-        Gives an entity a product of another: version 1 with the code, kind,
-         asset and terms of the newest version there. Takes effect at once.
     cbs.core.v1.CopyProductResponse:
       type: object
       properties:
@@ -2748,12 +772,6 @@ components:
           description: 1 to 18
       title: cbs.core.v1.CreateEntityRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. Approved, the entity is created at the Ledger with its
-         number range: IBANs of the country with the bank code and an account part
-         of so many digits, from 1. It is creating until a job has opened its
-         internal accounts, one per code of the posting rules and active asset,
-         and active then. A job that keeps failing is in the failed-job queue.
     cbs.core.v1.CreateEntityResponse:
       type: object
       properties:
@@ -2800,7 +818,6 @@ components:
           $ref: '#/components/schemas/cbs.core.v1.PaymentDetails'
       title: cbs.core.v1.CreateHoldRequest
       additionalProperties: false
-      description: 'An authorisation hold: it counts in pending_debit and lowers available.'
     cbs.core.v1.CreateHoldResponse:
       type: object
       properties:
@@ -3009,12 +1026,6 @@ components:
           description: 'optional: the order or the case behind it; kept on the hold'
       title: cbs.core.v1.FreezeAccountRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. A full freeze: debits are blocked, the account's own
-         money that is free goes into a hold without expiry, and every later credit
-         goes into that hold in the transaction that books it. Credits still book,
-         so the frozen money is on the account. Blocking credits too is
-         BlockAccount's.
     cbs.core.v1.FreezeAccountResponse:
       type: object
       properties:
@@ -3207,7 +1218,6 @@ components:
           description: 'optional: only the accounts of this entity'
       title: cbs.core.v1.ListAccountsRequest
       additionalProperties: false
-      description: The caller sees the accounts of their entities.
     cbs.core.v1.ListAccountsResponse:
       type: object
       properties:
@@ -3232,9 +1242,6 @@ components:
           description: 'optional: only the approvals of this entity'
       title: cbs.core.v1.ListApprovalsRequest
       additionalProperties: false
-      description: |-
-        The caller sees the approvals of their entities, and those about the
-         whole tenant if they work for every entity.
     cbs.core.v1.ListApprovalsResponse:
       type: object
       properties:
@@ -3352,9 +1359,6 @@ components:
           title: value
       title: cbs.core.v1.ListIdentifierHistoryRequest
       additionalProperties: false
-      description: |-
-        Every state the identifier had, so that a late return can be traced to
-         the account it named on the day of the payment. not_found without one.
     cbs.core.v1.ListIdentifierHistoryResponse:
       type: object
       properties:
@@ -3447,11 +1451,6 @@ components:
           title: to_account_id
       title: cbs.core.v1.MoveIdentifierRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. Points an identifier to another account, which must be
-         active, and makes it active there: also a retired one, such as that of a
-         closed account for its successor. A reserved one stays with its account.
-         The history keeps what it pointed to.
     cbs.core.v1.MoveIdentifierResponse:
       type: object
       properties:
@@ -3500,15 +1499,6 @@ components:
           description: 'Empty: the product''s rule. Its signers can fulfil every clause.'
       title: cbs.core.v1.OpenAccountRequest
       additionalProperties: false
-      description: |-
-        Needs a checker when staff ask: Approve returns the account's id. A
-         service of the onboarding system opens it at once: no approval, and the
-         answer has the account's id. Either way the account is pending until its
-         owner is verified, then active.
-
-         The request takes the next IBAN of the number range of the product's
-         entity and answers with it. The IBAN is reserved until the account is
-         active, and retired if the opening is rejected or the account is closed.
     cbs.core.v1.OpenAccountResponse:
       type: object
       properties:
@@ -3561,11 +1551,6 @@ components:
           $ref: '#/components/schemas/cbs.core.v1.PaymentDetails'
       title: cbs.core.v1.OpenSuspenseItemRequest
       additionalProperties: false
-      description: |-
-        Books funds that cannot be applied to the suspense account of the reason
-         and opens an item for them. The rule of the type code must credit that
-         account once and post to no customer's account. The balance of a suspense
-         account is the sum of its open items.
     cbs.core.v1.OpenSuspenseItemResponse:
       type: object
       properties:
@@ -3774,10 +1759,6 @@ components:
           $ref: '#/components/schemas/cbs.core.v1.PaymentDetails'
       title: cbs.core.v1.PostInternalTransactionRequest
       additionalProperties: false
-      description: |-
-        A transaction between the tenant's own accounts, such as a rail's
-         settlement account and its nostro mirror. The rule of the type code must
-         have no posting on a customer's account.
     cbs.core.v1.PostInternalTransactionResponse:
       type: object
       properties:
@@ -3822,9 +1803,6 @@ components:
           description: 1 to 255 bytes
       title: cbs.core.v1.PostManualAdjustmentRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. A posting by staff, outside the posting rules of the
-         product: allowed on an active account and on one that is closing.
     cbs.core.v1.PostManualAdjustmentResponse:
       type: object
       properties:
@@ -3953,9 +1931,6 @@ components:
           title: value
       title: cbs.core.v1.ResolveIdentifierRequest
       additionalProperties: false
-      description: |-
-        What an inbound payment needs to know of the account an identifier names.
-         An identifier the tenant does not have is not_found.
     cbs.core.v1.ResolveIdentifierResponse:
       type: object
       properties:
@@ -3994,12 +1969,6 @@ components:
           title: intent_id
       title: cbs.core.v1.ResolveIntentRequest
       additionalProperties: false
-      description: |-
-        Resolves a stuck intent by asking the Ledger for the command of its key.
-         If the Ledger executed it, its answer becomes the command's outcome, as
-         if it had arrived in time. If the Ledger never saw it, the command has
-         failed and nothing is executed later. The Ledger is never sent the
-         command again, under this key or another.
     cbs.core.v1.ResolveIntentResponse:
       type: object
       properties:
@@ -4027,9 +1996,6 @@ components:
           title: value
       title: cbs.core.v1.RetireIdentifierRequest
       additionalProperties: false
-      description: |-
-        Retires one identifier of an account that stays open. Retiring a retired
-         one changes nothing.
     cbs.core.v1.RetireIdentifierResponse:
       type: object
       properties:
@@ -4056,9 +2022,6 @@ components:
           format: int64
       title: cbs.core.v1.RetryJobRequest
       additionalProperties: false
-      description: |-
-        Runs a failed job again. A job is idempotent: one that had done its work
-         does nothing the second time.
     cbs.core.v1.RetryJobResponse:
       type: object
       properties:
@@ -4082,10 +2045,6 @@ components:
           $ref: '#/components/schemas/cbs.core.v1.AssetStatus'
       title: cbs.core.v1.SetAssetStatusRequest
       additionalProperties: false
-      description: |-
-        Delists an asset, or makes it active again. No account is opened in a
-         delisted asset; postings to the accounts it has go on. Setting the status
-         it has changes nothing.
     cbs.core.v1.SetAssetStatusResponse:
       type: object
       properties:
@@ -4113,9 +2072,6 @@ components:
           title: business
       title: cbs.core.v1.SetCalendarDayRequest
       additionalProperties: false
-      description: |-
-        Says whether one day is a business day of the calendar, whatever its
-         weekday: a holiday, or a weekend day that is worked.
     cbs.core.v1.SetCalendarDayResponse:
       type: object
       properties:
@@ -4154,12 +2110,6 @@ components:
              where the vetoed transaction took it to the screening suspense account.
       title: cbs.core.v1.SetHookPolicyRequest
       additionalProperties: false
-      description: |-
-        Sets the pre-commit hook of a transaction type: PostTransaction and
-         CreateHold with that type code ask cbs.ports.v1.HookService before the
-         Ledger, and a veto rejects them with screening_vetoed. A type code that
-         was never set has no hook. Needs a checker, whatever the change: the
-         policy that applies names its approval.
     cbs.core.v1.SetHookPolicyResponse:
       type: object
       properties:
@@ -4187,7 +2137,6 @@ components:
           description: not negative
       title: cbs.core.v1.SetOverdraftLimitRequest
       additionalProperties: false
-      description: Needs a checker.
     cbs.core.v1.SetOverdraftLimitResponse:
       type: object
       properties:
@@ -4224,12 +2173,6 @@ components:
           $ref: '#/components/schemas/cbs.core.v1.SigningClass'
       title: cbs.core.v1.SetPartyRoleRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. Gives a known party its one role on the account, or with
-         remove takes the party off it. An account keeps an owner, and only a
-         natural person signs: a signatory has a signing class, an owner or a
-         joint holder may, a beneficiary has none. The account's signers stay
-         enough for its signing rule.
     cbs.core.v1.SetPartyRoleResponse:
       type: object
       properties:
@@ -4263,11 +2206,6 @@ components:
           $ref: '#/components/schemas/cbs.core.v1.PartyKind'
       title: cbs.core.v1.SetPartyStatusRequest
       additionalProperties: false
-      description: |-
-        Sets what the customer master says of a party: its kind and the status
-         its identity check gave it. The first call makes the party known; a later
-         one names the same kind. Verifying a party makes the pending accounts it
-         owns active.
     cbs.core.v1.SetPartyStatusResponse:
       type: object
       properties:
@@ -4298,9 +2236,6 @@ components:
           title: clauses
       title: cbs.core.v1.SetSigningRuleRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. Gives the account a new signing rule, which its signers
-         can fulfil: every clause finds enough of them.
     cbs.core.v1.SetSigningRuleResponse:
       type: object
       properties:
@@ -4465,7 +2400,6 @@ components:
           title: credits
       title: cbs.core.v1.UnblockAccountRequest
       additionalProperties: false
-      description: Needs a checker. Lifts the block flags that are true.
     cbs.core.v1.UnblockAccountResponse:
       type: object
       properties:
@@ -4491,9 +2425,6 @@ components:
           title: account_id
       title: cbs.core.v1.UnfreezeAccountRequest
       additionalProperties: false
-      description: |-
-        Needs a checker. Releases the freeze hold and lifts the debit block, also
-         one that was set before the freeze.
     cbs.core.v1.UnfreezeAccountResponse:
       type: object
       properties:
@@ -6213,71 +4144,2339 @@ components:
         - "2024-12-25T12:00:00Z"
       format: date-time
       description: A point in time in RFC 3339 format, with up to nanosecond precision. Output uses UTC (`Z`); input may use an offset from UTC.
-security: []
-tags:
-  - name: cbs.core.v1.CoreService
-    description: |-
-      The command and query API of Core: the life of a current account, from
-       opening to closure. Amounts are integer strings in the asset's smallest
-       unit.
-
-       The caller is a member of staff with a bearer token of the identity
-       provider. The token names them; their tenant and role are Core's data.
-       Without an accepted token a call is unauthenticated; without a role, or
-       with a role that may not call the operation, permission_denied.
-
-       A member of staff works for some of the tenant's legal entities, or for
-       all of them. A command or query about an account, an approval or a
-       suspense item of another entity is permission_denied, and a list leaves
-       those out. What is about the whole tenant needs every entity: the entity,
-       asset, calendar and hook policy commands, the failed-job queue, and a
-       stuck intent without an account. The party status and the reference lists
-       (entities, assets, calendars, hook policies) are open to every role.
-
-       A second listener takes the platform's own services, such as the Gateway
-       with its rail adapters, by their certificate (mutual TLS). An allow-list
-       names the operations of each and the prefixes of the type codes it may
-       book; the tenant is in the request's header. The actor of what a service
-       does is the name in its certificate.
-
-       A command is executed once per idempotency key. A refusal that depends on
-       the state of an account is a normal response with rejection_reason set; it
-       is stored and replayed like any other. A malformed request is an error.
-
-       Some commands need a checker: OpenAccount, UnblockAccount, FreezeAccount,
-       UnfreezeAccount, SetOverdraftLimit, PostManualAdjustment, SetPartyRole,
-       SetSigningRule, CloseAccount, MoveIdentifier, CreateEntity,
-       ClearSuspenseItem and SetHookPolicy.
-       Such a command checks the state, records an approval and answers with its
-       id; nothing else changes. Approve, by someone other than its maker,
-       executes it; Reject ends it.
-
-       A command whose Ledger call keeps failing ends in the stuck-intent queue.
-       Until it is resolved there, sending it again answers unavailable; resolved
-       as failed, aborted: nothing was executed, and it can be sent as a new
-       command with a new key.
-  - name: cbs.gateway.v1.WebhookService
-    description: |-
-      The public edge of the Gateway: what a tenant's own systems do to the
-       endpoints its events are sent to (cbs.events.v1.Event, as signed JSON).
-
-       The caller is a machine with a bearer token of the identity provider, from
-       the OAuth client-credentials grant. The token names the credential; its
-       tenant and scopes are the Gateway's data. No request names a tenant: every
-       operation is on the caller's own. Without an accepted token a call is
-       unauthenticated; with a credential the Gateway does not know, that is
-       revoked or that lacks the operation's scope, permission_denied.
-
-       Scopes: webhooks:read for ListEndpoints and ListParked; webhooks:write for
-       AddEndpoint, DisableEndpoint and Replay; webhooks:restricted, on top of
-       webhooks:write, to add a restricted endpoint. No scope includes another.
-  - name: cbs.ports.v1.HookService
-    description: |-
-      The pre-commit hook: Core asks it about a command after it has recorded
-       the intent and before anything reaches the Ledger, and waits for the
-       answer. A veto ends the command. The tenant sets per transaction type how
-       long Core waits and what happens when no answer comes: the command goes on
-       (fail-open) or is rejected (fail-closed).
-
-       The caller is Core with its certificate; the tenant is in the request's
-       header.
+paths:
+  /cbs.core.v1.CoreService/AddAsset:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: AddAsset
+      description: |-
+        AddAsset adds an asset to the tenant's registry at the Ledger. It is
+         active.
+      operationId: cbs.core.v1.CoreService.AddAsset
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.AddAssetRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.AddAssetResponse'
+  /cbs.core.v1.CoreService/Approve:
+    post:
+      tags:
+        - Approvals
+        - cbs.core.v1.CoreService
+      summary: Approve
+      description: |-
+        Approve executes the command of a pending approval, by someone other
+         than its maker. The approval is used up even if the command is then
+         refused; the refusal is the rejection_reason.
+      operationId: cbs.core.v1.CoreService.Approve
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ApproveRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ApproveResponse'
+  /cbs.core.v1.CoreService/AssignIdentifier:
+    post:
+      tags:
+        - Identifiers
+        - cbs.core.v1.CoreService
+      summary: AssignIdentifier
+      description: |-
+        AssignIdentifier gives an account a further identifier: another IBAN
+         from the number range, to tell payers apart, or a legacy number. It is
+         active at once, or reserved while the account is pending.
+      operationId: cbs.core.v1.CoreService.AssignIdentifier
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.AssignIdentifierRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.AssignIdentifierResponse'
+  /cbs.core.v1.CoreService/BlockAccount:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: BlockAccount
+      description: |-
+        BlockAccount sets the block flags that are true; the others stay as they
+         are. Lifting a block is UnblockAccount, which needs a checker.
+      operationId: cbs.core.v1.CoreService.BlockAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.BlockAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.BlockAccountResponse'
+  /cbs.core.v1.CoreService/CaptureHold:
+    post:
+      tags:
+        - Holds
+        - cbs.core.v1.CoreService
+      summary: CaptureHold
+      description: |-
+        CaptureHold books the type code's transaction for the amount and ends
+         the hold; what the hold had beyond the amount is released. The rule must
+         debit the customer's account.
+      operationId: cbs.core.v1.CoreService.CaptureHold
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.CaptureHoldRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.CaptureHoldResponse'
+  /cbs.core.v1.CoreService/ChargeFee:
+    post:
+      tags:
+        - Transactions
+        - cbs.core.v1.CoreService
+      summary: ChargeFee
+      description: |-
+        ChargeFee does the next step of the account's monthly fee, if one is
+         due: collects an open amount of an earlier month that the account can pay
+         now, or else charges the oldest month that has ended, by the business
+         date of the product's calendar, and has no fee yet. The fee is pro rata
+         by the days the account was active. A closing account is charged up to
+         the day its closure was approved, at once. What is booked of a fee the
+         account cannot pay is the product's term: all of it (overdraw), what is
+         available with the rest waived (partial), nothing until it can be paid in
+         full (defer), or nothing with the fee waived (waive). The scheduler sends
+         this command for every account that owes; staff may send it too.
+      operationId: cbs.core.v1.CoreService.ChargeFee
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ChargeFeeRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ChargeFeeResponse'
+  /cbs.core.v1.CoreService/ClearSuspenseItem:
+    post:
+      tags:
+        - Suspense
+        - cbs.core.v1.CoreService
+      summary: ClearSuspenseItem
+      description: |-
+        ClearSuspenseItem takes the item's amount out of suspense: to an active
+         account of the item's asset and entity (type code SUSPENSE_APPLY_ and the
+         reason), or back to where it came from (the type code that opened the
+         item and _RETURN), which is the rail's cue to return the payment. A
+         screening item has a third end, frozen: applied to an account that is
+         frozen, so the amount goes into its freeze hold in the same transaction.
+         Needs a checker.
+      operationId: cbs.core.v1.CoreService.ClearSuspenseItem
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ClearSuspenseItemRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ClearSuspenseItemResponse'
+  /cbs.core.v1.CoreService/CloseAccount:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: CloseAccount
+      description: |-
+        CloseAccount starts the closure of an account. Needs a checker.
+         Approved, the account is closing: it takes manual adjustments only, until
+         CompleteClosure.
+      operationId: cbs.core.v1.CoreService.CloseAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.CloseAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.CloseAccountResponse'
+  /cbs.core.v1.CoreService/CompleteClosure:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: CompleteClosure
+      description: |-
+        CompleteClosure closes an account that is closing, once its balance is
+         zero and it has no open hold.
+      operationId: cbs.core.v1.CoreService.CompleteClosure
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.CompleteClosureRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.CompleteClosureResponse'
+  /cbs.core.v1.CoreService/CopyProduct:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: CopyProduct
+      description: |-
+        CopyProduct gives an entity a product of another: version 1 with the
+         code, kind, asset and terms of the newest version there. Takes effect at
+         once.
+      operationId: cbs.core.v1.CoreService.CopyProduct
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.CopyProductRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.CopyProductResponse'
+  /cbs.core.v1.CoreService/CreateEntity:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: CreateEntity
+      description: |-
+        CreateEntity creates a legal entity of the tenant. Needs a checker.
+         Approved, the entity is created at the Ledger with its number range:
+         IBANs of the country with the bank code and an account part of so many
+         digits, from 1. It is creating until a job has opened its internal
+         accounts, one per code of the posting rules and active asset, and active
+         then. A job that keeps failing is in the failed-job queue.
+      operationId: cbs.core.v1.CoreService.CreateEntity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.CreateEntityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.CreateEntityResponse'
+  /cbs.core.v1.CoreService/CreateHold:
+    post:
+      tags:
+        - Holds
+        - cbs.core.v1.CoreService
+      summary: CreateHold
+      description: |-
+        CreateHold puts an authorisation hold on the account for an outgoing
+         payment: it counts in pending_debit and lowers available, until
+         CaptureHold or ReleaseHold ends it, or it expires. Holds are a rail's:
+         staff have none of the three commands.
+      operationId: cbs.core.v1.CoreService.CreateHold
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.CreateHoldRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.CreateHoldResponse'
+  /cbs.core.v1.CoreService/FreezeAccount:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: FreezeAccount
+      description: |-
+        FreezeAccount freezes an account in full: debits are blocked, the
+         account's own money that is free goes into a hold without expiry, and
+         every later credit goes into that hold in the transaction that books it.
+         Credits still book, so the frozen money is on the account. Blocking
+         credits too is BlockAccount's. Needs a checker.
+      operationId: cbs.core.v1.CoreService.FreezeAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.FreezeAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.FreezeAccountResponse'
+  /cbs.core.v1.CoreService/GetAccount:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: GetAccount
+      description: |-
+        GetAccount returns one account: its status, flags, parties, fees,
+         identifiers and signing rule.
+      operationId: cbs.core.v1.CoreService.GetAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.GetAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.GetAccountResponse'
+  /cbs.core.v1.CoreService/GetBalance:
+    post:
+      tags:
+        - Transactions
+        - cbs.core.v1.CoreService
+      summary: GetBalance
+      description: GetBalance returns the account's balance as the Ledger has it now.
+      operationId: cbs.core.v1.CoreService.GetBalance
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.GetBalanceRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.GetBalanceResponse'
+  /cbs.core.v1.CoreService/ListAccounts:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: ListAccounts
+      description: |-
+        ListAccounts returns the newest 100 accounts of the caller's entities,
+         each as GetAccount returns it.
+      operationId: cbs.core.v1.CoreService.ListAccounts
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListAccountsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListAccountsResponse'
+  /cbs.core.v1.CoreService/ListApprovals:
+    post:
+      tags:
+        - Approvals
+        - cbs.core.v1.CoreService
+      summary: ListApprovals
+      description: |-
+        ListApprovals returns the newest 100 approvals of a status. The caller
+         sees the approvals of their entities, and those about the whole tenant if
+         they work for every entity.
+      operationId: cbs.core.v1.CoreService.ListApprovals
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListApprovalsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListApprovalsResponse'
+  /cbs.core.v1.CoreService/ListAssets:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: ListAssets
+      description: ListAssets returns the tenant's assets.
+      operationId: cbs.core.v1.CoreService.ListAssets
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListAssetsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListAssetsResponse'
+  /cbs.core.v1.CoreService/ListCalendars:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: ListCalendars
+      description: |-
+        ListCalendars returns the business calendars and the state of their day
+         close.
+      operationId: cbs.core.v1.CoreService.ListCalendars
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListCalendarsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListCalendarsResponse'
+  /cbs.core.v1.CoreService/ListEntities:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: ListEntities
+      description: ListEntities returns the tenant's legal entities.
+      operationId: cbs.core.v1.CoreService.ListEntities
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListEntitiesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListEntitiesResponse'
+  /cbs.core.v1.CoreService/ListFailedJobs:
+    post:
+      tags:
+        - Operations
+        - cbs.core.v1.CoreService
+      summary: ListFailedJobs
+      description: |-
+        ListFailedJobs returns the oldest 100 scheduled jobs of the tenant that
+         failed on every attempt.
+      operationId: cbs.core.v1.CoreService.ListFailedJobs
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListFailedJobsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListFailedJobsResponse'
+  /cbs.core.v1.CoreService/ListHookDecisions:
+    post:
+      tags:
+        - Pre-commit hooks
+        - cbs.core.v1.CoreService
+      summary: ListHookDecisions
+      description: |-
+        ListHookDecisions returns the newest 100 decisions: what the hook said
+         about a command, or that it said nothing.
+      operationId: cbs.core.v1.CoreService.ListHookDecisions
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListHookDecisionsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListHookDecisionsResponse'
+  /cbs.core.v1.CoreService/ListHookPolicies:
+    post:
+      tags:
+        - Pre-commit hooks
+        - cbs.core.v1.CoreService
+      summary: ListHookPolicies
+      description: |-
+        ListHookPolicies returns the policy of every type code that was ever
+         set, off included, as it applies now.
+      operationId: cbs.core.v1.CoreService.ListHookPolicies
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListHookPoliciesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListHookPoliciesResponse'
+  /cbs.core.v1.CoreService/ListIdentifierHistory:
+    post:
+      tags:
+        - Identifiers
+        - cbs.core.v1.CoreService
+      summary: ListIdentifierHistory
+      description: |-
+        ListIdentifierHistory returns every state the identifier had, so that a
+         late return can be traced to the account it named on the day of the
+         payment. not_found without one.
+      operationId: cbs.core.v1.CoreService.ListIdentifierHistory
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListIdentifierHistoryRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListIdentifierHistoryResponse'
+  /cbs.core.v1.CoreService/ListStuckIntents:
+    post:
+      tags:
+        - Operations
+        - cbs.core.v1.CoreService
+      summary: ListStuckIntents
+      description: |-
+        ListStuckIntents returns the oldest 100 stuck intents: commands whose
+         Ledger call the recovery job gave up on. ResolveIntent ends each.
+      operationId: cbs.core.v1.CoreService.ListStuckIntents
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListStuckIntentsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListStuckIntentsResponse'
+  /cbs.core.v1.CoreService/ListSuspenseItems:
+    post:
+      tags:
+        - Suspense
+        - cbs.core.v1.CoreService
+      summary: ListSuspenseItems
+      description: |-
+        ListSuspenseItems returns the oldest 100 items of a status: the age of
+         an open item is what matters.
+      operationId: cbs.core.v1.CoreService.ListSuspenseItems
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListSuspenseItemsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListSuspenseItemsResponse'
+  /cbs.core.v1.CoreService/ListTransactions:
+    post:
+      tags:
+        - Transactions
+        - cbs.core.v1.CoreService
+      summary: ListTransactions
+      description: |-
+        ListTransactions returns the account's entries, newest first, a page at
+         a time: the next page's before_seq is the seq of this page's last entry.
+      operationId: cbs.core.v1.CoreService.ListTransactions
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ListTransactionsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ListTransactionsResponse'
+  /cbs.core.v1.CoreService/MoveIdentifier:
+    post:
+      tags:
+        - Identifiers
+        - cbs.core.v1.CoreService
+      summary: MoveIdentifier
+      description: |-
+        MoveIdentifier points an identifier to another account, which must be
+         active, and makes it active there: also a retired one, such as that of a
+         closed account for its successor. A reserved one stays with its account.
+         The history keeps what it pointed to. Needs a checker.
+      operationId: cbs.core.v1.CoreService.MoveIdentifier
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.MoveIdentifierRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.MoveIdentifierResponse'
+  /cbs.core.v1.CoreService/OpenAccount:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: OpenAccount
+      description: |-
+        OpenAccount opens a current account for a known party, under a product
+         of the entity. It takes the next IBAN of the number range of the
+         product's entity and answers with it. The IBAN is reserved until the
+         account is active, and retired if the opening is rejected or the account
+         is closed. Needs a checker when staff ask: Approve returns the account's id. A
+         service of the onboarding system opens it at once: no approval, and the
+         answer has the account's id. Either way the account is pending until its
+         owner is verified (SetPartyStatus), then active.
+      operationId: cbs.core.v1.CoreService.OpenAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.OpenAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.OpenAccountResponse'
+  /cbs.core.v1.CoreService/OpenSuspenseItem:
+    post:
+      tags:
+        - Suspense
+        - cbs.core.v1.CoreService
+      summary: OpenSuspenseItem
+      description: |-
+        OpenSuspenseItem books funds that cannot be applied to the suspense
+         account of the reason and opens an item for them. The rule of the type
+         code must credit that account once and post to no customer's account.
+         The balance of a suspense account is the sum of its open items.
+      operationId: cbs.core.v1.CoreService.OpenSuspenseItem
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.OpenSuspenseItemRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.OpenSuspenseItemResponse'
+  /cbs.core.v1.CoreService/PostInternalTransaction:
+    post:
+      tags:
+        - Transactions
+        - cbs.core.v1.CoreService
+      summary: PostInternalTransaction
+      description: |-
+        PostInternalTransaction books a transaction between the tenant's own
+         accounts, such as a rail's settlement account and its nostro mirror. The
+         rule of the type code must have no posting on a customer's account.
+      operationId: cbs.core.v1.CoreService.PostInternalTransaction
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.PostInternalTransactionRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.PostInternalTransactionResponse'
+  /cbs.core.v1.CoreService/PostManualAdjustment:
+    post:
+      tags:
+        - Transactions
+        - cbs.core.v1.CoreService
+      summary: PostManualAdjustment
+      description: |-
+        PostManualAdjustment is a posting by staff, outside the posting rules of
+         the product: allowed on an active account and on one that is closing.
+         Needs a checker.
+      operationId: cbs.core.v1.CoreService.PostManualAdjustment
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.PostManualAdjustmentRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.PostManualAdjustmentResponse'
+  /cbs.core.v1.CoreService/PostTransaction:
+    post:
+      tags:
+        - Transactions
+        - cbs.core.v1.CoreService
+      summary: PostTransaction
+      description: |-
+        PostTransaction books a transaction on a customer's account by the
+         posting rule of its type code, and answers with the balance after it. A
+         type code with a pre-commit hook asks the hook first (SetHookPolicy).
+      operationId: cbs.core.v1.CoreService.PostTransaction
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.PostTransactionRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.PostTransactionResponse'
+  /cbs.core.v1.CoreService/Reject:
+    post:
+      tags:
+        - Approvals
+        - cbs.core.v1.CoreService
+      summary: Reject
+      description: |-
+        Reject ends a pending approval without executing its command. Not by its
+         maker.
+      operationId: cbs.core.v1.CoreService.Reject
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.RejectRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.RejectResponse'
+  /cbs.core.v1.CoreService/ReleaseHold:
+    post:
+      tags:
+        - Holds
+        - cbs.core.v1.CoreService
+      summary: ReleaseHold
+      description: ReleaseHold ends a hold without booking anything.
+      operationId: cbs.core.v1.CoreService.ReleaseHold
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ReleaseHoldRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ReleaseHoldResponse'
+  /cbs.core.v1.CoreService/ResolveIdentifier:
+    post:
+      tags:
+        - Identifiers
+        - cbs.core.v1.CoreService
+      summary: ResolveIdentifier
+      description: |-
+        ResolveIdentifier returns what an inbound payment needs to know of the
+         account an identifier names. An identifier the tenant does not have is
+         not_found.
+      operationId: cbs.core.v1.CoreService.ResolveIdentifier
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ResolveIdentifierRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ResolveIdentifierResponse'
+  /cbs.core.v1.CoreService/ResolveIntent:
+    post:
+      tags:
+        - Operations
+        - cbs.core.v1.CoreService
+      summary: ResolveIntent
+      description: |-
+        ResolveIntent resolves a stuck intent by asking the Ledger for the
+         command of its key. If the Ledger executed it, its answer becomes the
+         command's outcome, as if it had arrived in time. If the Ledger never saw
+         it, the command has failed and nothing is executed later. The Ledger is
+         never sent the command again, under this key or another.
+      operationId: cbs.core.v1.CoreService.ResolveIntent
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.ResolveIntentRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.ResolveIntentResponse'
+  /cbs.core.v1.CoreService/RetireIdentifier:
+    post:
+      tags:
+        - Identifiers
+        - cbs.core.v1.CoreService
+      summary: RetireIdentifier
+      description: |-
+        RetireIdentifier retires one identifier of an account that stays open.
+         Retiring a retired one changes nothing.
+      operationId: cbs.core.v1.CoreService.RetireIdentifier
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.RetireIdentifierRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.RetireIdentifierResponse'
+  /cbs.core.v1.CoreService/RetryJob:
+    post:
+      tags:
+        - Operations
+        - cbs.core.v1.CoreService
+      summary: RetryJob
+      description: |-
+        RetryJob runs a failed job again. A job is idempotent: one that had done
+         its work does nothing the second time.
+      operationId: cbs.core.v1.CoreService.RetryJob
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.RetryJobRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.RetryJobResponse'
+  /cbs.core.v1.CoreService/SetAssetStatus:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: SetAssetStatus
+      description: |-
+        SetAssetStatus delists an asset, or makes it active again. No account is
+         opened in a delisted asset; postings to the accounts it has go on.
+         Setting the status it has changes nothing.
+      operationId: cbs.core.v1.CoreService.SetAssetStatus
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.SetAssetStatusRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.SetAssetStatusResponse'
+  /cbs.core.v1.CoreService/SetCalendarDay:
+    post:
+      tags:
+        - Reference data
+        - cbs.core.v1.CoreService
+      summary: SetCalendarDay
+      description: |-
+        SetCalendarDay says whether one day is a business day of the calendar,
+         whatever its weekday: a holiday, or a weekend day that is worked.
+      operationId: cbs.core.v1.CoreService.SetCalendarDay
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.SetCalendarDayRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.SetCalendarDayResponse'
+  /cbs.core.v1.CoreService/SetHookPolicy:
+    post:
+      tags:
+        - Pre-commit hooks
+        - cbs.core.v1.CoreService
+      summary: SetHookPolicy
+      description: |-
+        SetHookPolicy sets the pre-commit hook of a transaction type:
+         PostTransaction and CreateHold with that type code ask
+         cbs.ports.v1.HookService before the Ledger, and a veto rejects them with
+         screening_vetoed. A type code that was never set has no hook. Needs a
+         checker, whatever the change: the policy that applies names its approval.
+      operationId: cbs.core.v1.CoreService.SetHookPolicy
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.SetHookPolicyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.SetHookPolicyResponse'
+  /cbs.core.v1.CoreService/SetOverdraftLimit:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: SetOverdraftLimit
+      description: |-
+        SetOverdraftLimit sets how far the account may go below zero: the
+         credit_limit of its balance, which counts in available. Needs a checker.
+      operationId: cbs.core.v1.CoreService.SetOverdraftLimit
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.SetOverdraftLimitRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.SetOverdraftLimitResponse'
+  /cbs.core.v1.CoreService/SetPartyRole:
+    post:
+      tags:
+        - Parties and signers
+        - cbs.core.v1.CoreService
+      summary: SetPartyRole
+      description: |-
+        SetPartyRole gives a known party its one role on the account, or with
+         remove takes the party off it. An account keeps an owner, and only a
+         natural person signs: a signatory has a signing class, an owner or a
+         joint holder may, a beneficiary has none. The account's signers stay
+         enough for its signing rule. Needs a checker.
+      operationId: cbs.core.v1.CoreService.SetPartyRole
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.SetPartyRoleRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.SetPartyRoleResponse'
+  /cbs.core.v1.CoreService/SetPartyStatus:
+    post:
+      tags:
+        - Parties and signers
+        - cbs.core.v1.CoreService
+      summary: SetPartyStatus
+      description: |-
+        SetPartyStatus sets what the customer master says of a party: its kind
+         and the status its identity check gave it. The first call makes the
+         party known; a later one names the same kind. Verifying a party makes the
+         pending accounts it owns active.
+      operationId: cbs.core.v1.CoreService.SetPartyStatus
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.SetPartyStatusRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.SetPartyStatusResponse'
+  /cbs.core.v1.CoreService/SetSigningRule:
+    post:
+      tags:
+        - Parties and signers
+        - cbs.core.v1.CoreService
+      summary: SetSigningRule
+      description: |-
+        SetSigningRule gives the account a new signing rule, which its signers
+         can fulfil: every clause finds enough of them. Needs a checker.
+      operationId: cbs.core.v1.CoreService.SetSigningRule
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.SetSigningRuleRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.SetSigningRuleResponse'
+  /cbs.core.v1.CoreService/UnblockAccount:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: UnblockAccount
+      description: UnblockAccount lifts the block flags that are true. Needs a checker.
+      operationId: cbs.core.v1.CoreService.UnblockAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.UnblockAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.UnblockAccountResponse'
+  /cbs.core.v1.CoreService/UnfreezeAccount:
+    post:
+      tags:
+        - Accounts
+        - cbs.core.v1.CoreService
+      summary: UnfreezeAccount
+      description: |-
+        UnfreezeAccount releases the freeze hold and lifts the debit block, also
+         one that was set before the freeze. Needs a checker.
+      operationId: cbs.core.v1.CoreService.UnfreezeAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.core.v1.UnfreezeAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.core.v1.UnfreezeAccountResponse'
+  /cbs.gateway.v1.WebhookService/AddEndpoint:
+    post:
+      tags:
+        - Webhook endpoints
+        - cbs.gateway.v1.WebhookService
+      summary: AddEndpoint
+      description: |-
+        AddEndpoint registers an endpoint and makes its signing key. It gets
+         the events that are read from the tenant's topic from now on. Twice is
+         two endpoints, each with a key.
+         A restricted endpoint needs webhooks:restricted as well.
+      operationId: cbs.gateway.v1.WebhookService.AddEndpoint
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.gateway.v1.AddEndpointRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.gateway.v1.AddEndpointResponse'
+      security:
+        - machineToken:
+            - webhooks:write
+  /cbs.gateway.v1.WebhookService/DisableEndpoint:
+    post:
+      tags:
+        - Webhook endpoints
+        - cbs.gateway.v1.WebhookService
+      summary: DisableEndpoint
+      description: |-
+        DisableEndpoint ends an endpoint for good: what it was still owed is
+         dropped. not_found for an endpoint that is not an active one of the
+         tenant.
+      operationId: cbs.gateway.v1.WebhookService.DisableEndpoint
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.gateway.v1.DisableEndpointRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.gateway.v1.DisableEndpointResponse'
+      security:
+        - machineToken:
+            - webhooks:write
+  /cbs.gateway.v1.WebhookService/ListEndpoints:
+    post:
+      tags:
+        - Webhook endpoints
+        - cbs.gateway.v1.WebhookService
+      summary: ListEndpoints
+      description: |-
+        ListEndpoints returns the tenant's endpoints, the disabled ones too,
+         each with its public key.
+      operationId: cbs.gateway.v1.WebhookService.ListEndpoints
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.gateway.v1.ListEndpointsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.gateway.v1.ListEndpointsResponse'
+      security:
+        - machineToken:
+            - webhooks:read
+  /cbs.gateway.v1.WebhookService/ListParked:
+    post:
+      tags:
+        - Parked deliveries
+        - cbs.gateway.v1.WebhookService
+      summary: ListParked
+      description: |-
+        ListParked lists the streams that wait for a replay: an event failed
+         every attempt and holds back the later events of its key for that
+         endpoint.
+      operationId: cbs.gateway.v1.WebhookService.ListParked
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.gateway.v1.ListParkedRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.gateway.v1.ListParkedResponse'
+      security:
+        - machineToken:
+            - webhooks:read
+  /cbs.gateway.v1.WebhookService/Replay:
+    post:
+      tags:
+        - Parked deliveries
+        - cbs.gateway.v1.WebhookService
+      summary: Replay
+      description: |-
+        Replay sends a parked stream again from the event that failed, in
+         order. not_found if the endpoint has nothing waiting under the key.
+      operationId: cbs.gateway.v1.WebhookService.Replay
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.gateway.v1.ReplayRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.gateway.v1.ReplayResponse'
+      security:
+        - machineToken:
+            - webhooks:write
+  /cbs.ports.v1.HookService/PreCommit:
+    post:
+      tags:
+        - cbs.ports.v1.HookService
+      summary: PreCommit
+      description: |-
+        PreCommit decides on one command. Core may ask again with the same
+         decision_key, after a crash or when two of its processes complete the
+         command at once: the hook answers the same and opens no second case.
+         Core records the first answer it stores and acts on that one.
+      operationId: cbs.ports.v1.HookService.PreCommit
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          description: Define the version of the Connect protocol
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
+        - name: Connect-Timeout-Ms
+          in: header
+          description: Define the timeout, in ms
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cbs.ports.v1.PreCommitRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cbs.ports.v1.PreCommitResponse'
+      security:
+        - coreCertificate: []

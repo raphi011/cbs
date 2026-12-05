@@ -106,7 +106,8 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 ## Docs for integrators
 
 - G212 No try-it console: it would call Core and the edge from the browser, which needs CORS on both.
-- G213 No search across the guides; Scalar searches the reference only.
+- G213 Scalar's search finds operations and models, not the text of the guides.
+- G215 Only the operations in `operationSamples` show Go code, and those samples are steps of a guide that lean on its helpers (`commandMeta`, `maker`); the other operations have Scalar's curl only. The token URL of the machine credential in `api/openapi.base.yaml` is `make run`'s Dex: a deployment would serve its own provider's.
 - G214 One version of the site, the code's: no version switcher. Updating Scalar is by hand (download, check the integrity, replace the file).
 
 ## Identifiers, assets, entities

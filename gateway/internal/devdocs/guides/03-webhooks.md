@@ -20,7 +20,7 @@ The endpoint gets the events read from now on. Without `restricted` it gets them
 
 ## Receive and verify
 
-A delivery is a `POST` of one event, the JSON form of `cbs.events.v1.Event`, with these headers:
+A delivery is a `POST` of one event, the JSON form of `cbs.events.v1.Event`, with these headers (the reference has it as the webhook **Event**):
 
 | Header | |
 |---|---|

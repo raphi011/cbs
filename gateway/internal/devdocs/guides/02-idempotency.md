@@ -28,7 +28,7 @@ Core tells two kinds of "no" apart:
 
 <!-- sample: outcome -->
 
-Each response message in the [API reference](/docs/reference) lists the rejection reasons its command can give.
+Each response message in the reference below lists the rejection reasons its command can give.
 
 ## Why it works like this
 

@@ -64,7 +64,10 @@ type WebhookServiceClient interface {
 	// AddEndpoint registers an endpoint and makes its signing key. It gets
 	// the events that are read from the tenant's topic from now on. Twice is
 	// two endpoints, each with a key.
+	// A restricted endpoint needs webhooks:restricted as well.
 	AddEndpoint(context.Context, *connect.Request[v1.AddEndpointRequest]) (*connect.Response[v1.AddEndpointResponse], error)
+	// ListEndpoints returns the tenant's endpoints, the disabled ones too,
+	// each with its public key.
 	ListEndpoints(context.Context, *connect.Request[v1.ListEndpointsRequest]) (*connect.Response[v1.ListEndpointsResponse], error)
 	// DisableEndpoint ends an endpoint for good: what it was still owed is
 	// dropped. not_found for an endpoint that is not an active one of the
@@ -164,7 +167,10 @@ type WebhookServiceHandler interface {
 	// AddEndpoint registers an endpoint and makes its signing key. It gets
 	// the events that are read from the tenant's topic from now on. Twice is
 	// two endpoints, each with a key.
+	// A restricted endpoint needs webhooks:restricted as well.
 	AddEndpoint(context.Context, *connect.Request[v1.AddEndpointRequest]) (*connect.Response[v1.AddEndpointResponse], error)
+	// ListEndpoints returns the tenant's endpoints, the disabled ones too,
+	// each with its public key.
 	ListEndpoints(context.Context, *connect.Request[v1.ListEndpointsRequest]) (*connect.Response[v1.ListEndpointsResponse], error)
 	// DisableEndpoint ends an endpoint for good: what it was still owed is
 	// dropped. not_found for an endpoint that is not an active one of the

@@ -1,6 +1,6 @@
 # Consuming events
 
-Every change of the tenant's accounts is an event, published to the tenant's topics at the broker (Kafka protocol). A consumer that needs every event, such as a data warehouse, reads the topic; one that needs a few pushed to it uses [webhooks](/docs/guides/webhooks).
+Every change of the tenant's accounts is an event, published to the tenant's topics at the broker (Kafka protocol). A consumer that needs every event, such as a data warehouse, reads the topic; one that needs a few pushed to it uses [webhooks](#description/webhooks).
 
 ## The topics
 
@@ -9,7 +9,7 @@ A tenant has two topics:
 - `cbs.<tenant_id>.events`: every event, without personal data.
 - `cbs.<tenant_id>.events.restricted`: every event, with the personal fields in clear. Read it only where personal data may be kept.
 
-A message is a serialised `cbs.events.v1.Event` (protobuf binary). The envelope carries the event's id, its `type` (such as `account.opened`), the tenant, the aggregate it is about, its sequence, when it occurred, the command that caused it and who sent that. The payload is one of the messages listed under **Models** in the [API reference](/docs/reference): each field of the `Event`'s oneof is commented with its type.
+A message is a serialised `cbs.events.v1.Event` (protobuf binary). The envelope carries the event's id, its `type` (such as `account.opened`), the tenant, the aggregate it is about, its sequence, when it occurred, the command that caused it and who sent that. The payload is one of the messages listed under **Models** in the reference below: each field of the `Event`'s oneof is commented with its type.
 
 In `make run` the broker is at `localhost:19092`, and the Redpanda Console on `http://localhost:8085` shows the topics.
 

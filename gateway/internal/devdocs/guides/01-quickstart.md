@@ -16,7 +16,7 @@ The Go code below uses the generated clients:
 go get connectrpc.com/connect github.com/raphi011/cbs
 ```
 
-Every operation is also plain JSON over HTTP: the [API reference](/docs/reference) has a curl call for each.
+Every operation is also plain JSON over HTTP: each operation in the reference below has a curl call, and those the guides use have their Go code too.
 
 ## Get a token
 
@@ -30,7 +30,7 @@ Without an accepted token a call is `unauthenticated`; with a role that may not 
 
 <!-- sample: client -->
 
-Every command carries a `CommandMeta`. Its idempotency key makes a retry safe: [Idempotency and errors](/docs/guides/idempotency) says how.
+Every command carries a `CommandMeta`. Its idempotency key makes a retry safe: [Idempotency and errors](#description/idempotency-and-errors) says how.
 
 ## Open an account
 
