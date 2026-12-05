@@ -157,8 +157,10 @@ enum PartyStatus {
   PARTY_STATUS_VERIFIED = 2;
 }
 
-// Needs a checker. Approved, the account is pending until its owner is
-// verified, then active. Approve returns the account's id.
+// Needs a checker when staff ask: Approve returns the account's id. A
+// service of the onboarding system opens it at once: no approval, and the
+// answer has the account's id. Either way the account is pending until its
+// owner is verified, then active.
 //
 // The request takes the next IBAN of the number range of the product's
 // entity and answers with it. The IBAN is reserved until the account is
@@ -172,11 +174,11 @@ message OpenAccountRequest {
 
 message OpenAccountResponse {
   reserved 2;
-  reserved "account_id";
 
   string rejection_reason = 1; // entity_not_found, product_not_found, asset_delisted, number_range_unavailable
-  string approval_id = 3;
+  string approval_id = 3; // empty if the account is opened
   string iban = 4; // the account's, once it is active
+  string account_id = 5; // of an account opened at once
 }
 
 // Sets the status the identity check gave a party, known or not. Verifying

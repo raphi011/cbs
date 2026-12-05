@@ -109,7 +109,7 @@ func (e *env) wantDecision(what, key, account, commandType, typeCode, actor stri
 	if len(got) != 1 || got[0] != want {
 		e.t.Errorf("%s: decisions %v, want %v", what, got, want)
 	}
-	event := &eventsv1.Event{Type: "screening.decision_recorded", CorrelationId: "corr", CausationId: key, Actor: actor}
+	event := &eventsv1.Event{Type: "screening.decision_recorded", CorrelationId: "corr", CausationId: key, Actor: actor, EntityId: e.entityID()}
 	event.Payload = &eventsv1.Event_ScreeningDecisionRecorded{ScreeningDecisionRecorded: &eventsv1.ScreeningDecisionRecorded{
 		AccountId: account, CommandType: commandType, TypeCode: typeCode, Outcome: want.Outcome, Reason: want.Reason, Reference: want.Reference,
 	}}
@@ -508,7 +508,7 @@ func TestVetoDiverts(t *testing.T) {
 		items[0].Details.GetCounterpartyName() != "Evil Corp" {
 		t.Fatalf("open items: %v", items)
 	}
-	opened := &eventsv1.Event{Type: "suspense.item_opened", CorrelationId: "corr", CausationId: in.Meta.IdempotencyKey, Actor: "service:gateway"}
+	opened := &eventsv1.Event{Type: "suspense.item_opened", CorrelationId: "corr", CausationId: in.Meta.IdempotencyKey, Actor: "service:gateway", EntityId: items[0].EntityId}
 	opened.Payload = &eventsv1.Event_SuspenseItemOpened{SuspenseItemOpened: &eventsv1.SuspenseItemOpened{
 		ItemId: resp.SuspenseItemId, Reason: "screening", AssetId: items[0].AssetId, EntityId: items[0].EntityId, Amount: "50",
 		TransactionId: resp.TransactionId, EndToEndRef: "E2E-1",

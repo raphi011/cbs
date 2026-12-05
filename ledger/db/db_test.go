@@ -431,7 +431,7 @@ func TestPublication(t *testing.T) {
 	// table that lacks one. What must never be listed: a hash, a salt, a
 	// stored response, the mutable balances table.
 	columns := map[string]string{
-		"commands":        "tenant_id idempotency_key command_type outcome rejection_reason account_id actor correlation_id causation_id traceparent received_at",
+		"commands":        "tenant_id idempotency_key command_type outcome rejection_reason account_id entity_id actor correlation_id causation_id traceparent received_at",
 		"hold_events":     "tenant_id hold_id event_seq event account_id entity_id asset_id hold_kind amount_after account_seq booked_after pending_debit_after reserved_after pending_credit_after credit_limit_after expires_at rank reason external_ref transaction_id actor correlation_id causation_id traceparent occurred_at",
 		"postings":        "tenant_id account_id seq transaction_id entity_id asset_id direction amount business_date value_date balance_after pending_debit_after reserved_after pending_credit_after credit_limit_after",
 		"transaction_pii": "tenant_id transaction_id field value",

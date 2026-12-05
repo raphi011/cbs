@@ -125,7 +125,7 @@ func applyOpenSuspenseItem(ctx context.Context, s *Service, tx pgx.Tx, in intent
 	if err := suspense.Opened(ctx, tx, item.ItemID, transactionID); err != nil {
 		return nil, "", err
 	}
-	err = s.emit(ctx, tx, in.TenantID, item.ItemID, originOf(in), func(e *eventsv1.Event) {
+	err = s.emit(ctx, tx, in.TenantID, item.ItemID, &item.EntityID, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_SuspenseItemOpened{SuspenseItemOpened: &eventsv1.SuspenseItemOpened{
 			ItemId: item.ItemID.String(), Reason: item.Reason, AssetId: item.AssetID.String(), EntityId: item.EntityID.String(),
 			Amount: item.Amount.String(), TransactionId: a.GetTransactionId(), EndToEndRef: item.EndToEndRef,
@@ -268,7 +268,7 @@ func applyClearSuspenseItem(ctx context.Context, s *Service, tx pgx.Tx, in inten
 	if err := suspense.Clear(ctx, tx, item.ItemID, transactionID, in.Actor, s.clock.Now()); err != nil {
 		return nil, "", err
 	}
-	err = s.emit(ctx, tx, in.TenantID, item.ItemID, originOf(in), func(e *eventsv1.Event) {
+	err = s.emit(ctx, tx, in.TenantID, item.ItemID, &item.EntityID, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_SuspenseItemCleared{SuspenseItemCleared: &eventsv1.SuspenseItemCleared{
 			ItemId: item.ItemID.String(), Resolution: *item.Resolution, AccountId: account,
 			TransactionId: a.GetTransactionId(), EndToEndRef: item.EndToEndRef,
@@ -427,7 +427,7 @@ func (s *Service) diverted(ctx context.Context, tx pgx.Tx, in intents.Intent, a 
 	if err := suspense.Opened(ctx, tx, itemID, transactionID); err != nil {
 		return nil, "", err
 	}
-	err = s.emit(ctx, tx, in.TenantID, itemID, originOf(in), func(e *eventsv1.Event) {
+	err = s.emit(ctx, tx, in.TenantID, itemID, &account.EntityID, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_SuspenseItemOpened{SuspenseItemOpened: &eventsv1.SuspenseItemOpened{
 			ItemId: itemID.String(), Reason: suspense.Screening, AssetId: account.AssetID.String(), EntityId: account.EntityID.String(),
 			Amount: asked.GetAmount(), TransactionId: a.GetTransactionId(), EndToEndRef: asked.GetEndToEndRef(),

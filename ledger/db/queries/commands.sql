@@ -22,8 +22,9 @@ SELECT * FROM commands WHERE idempotency_key = $1 ORDER BY received_at DESC, com
 -- name: InsertCommand :exec
 INSERT INTO commands (tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, transaction_id,
     hold_id, rejection_reason, response, actor, correlation_id, causation_id, traceparent, issued_at, received_at,
-    account_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17);
+    account_id, entity_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, sqlc.narg(account_id),
+    (SELECT a.entity_id FROM accounts a WHERE a.tenant_id = $1 AND a.account_id = sqlc.narg(account_id)));
 
 -- name: InsertIdempotencyKey :exec
 INSERT INTO idempotency_keys (tenant_id, idempotency_key, received_at, command_id) VALUES ($1, $2, $3, $4);

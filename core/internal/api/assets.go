@@ -79,7 +79,7 @@ func applyAddAsset(ctx context.Context, s *Service, tx pgx.Tx, in intents.Intent
 	if err := assets.Added(ctx, tx, sent.GetCode(), assetID); err != nil {
 		return nil, "", err
 	}
-	err = s.emit(ctx, tx, in.TenantID, assetID, originOf(in), func(e *eventsv1.Event) {
+	err = s.emit(ctx, tx, in.TenantID, assetID, nil, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AssetAdded{AssetAdded: &eventsv1.AssetAdded{
 			AssetId: assetID.String(), Code: sent.GetCode(), Class: enumText("ASSET_CLASS_", sent.GetClass()), Scale: sent.GetScale(),
 			CalendarId: sent.GetCalendarId(),
@@ -140,7 +140,7 @@ func applySetAssetStatus(ctx context.Context, s *Service, tx pgx.Tx, in intents.
 	if err := assets.SetStatus(ctx, tx, assetID, status); err != nil {
 		return nil, "", err
 	}
-	err = s.emit(ctx, tx, in.TenantID, assetID, originOf(in), func(e *eventsv1.Event) {
+	err = s.emit(ctx, tx, in.TenantID, assetID, nil, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AssetStatusChanged{AssetStatusChanged: &eventsv1.AssetStatusChanged{
 			AssetId: assetID.String(), Code: a.Code, Status: status,
 		}}

@@ -13,7 +13,7 @@ import (
 )
 
 const getCommandOfKey = `-- name: GetCommandOfKey :one
-SELECT c.tenant_id, c.command_id, c.idempotency_key, c.command_type, c.request_hash, c.outcome, c.transaction_id, c.hold_id, c.rejection_reason, c.account_id, c.response, c.actor, c.correlation_id, c.causation_id, c.traceparent, c.issued_at, c.received_at FROM idempotency_keys k
+SELECT c.tenant_id, c.command_id, c.idempotency_key, c.command_type, c.request_hash, c.outcome, c.transaction_id, c.hold_id, c.rejection_reason, c.account_id, c.entity_id, c.response, c.actor, c.correlation_id, c.causation_id, c.traceparent, c.issued_at, c.received_at FROM idempotency_keys k
 JOIN commands c ON c.tenant_id = k.tenant_id AND c.command_id = k.command_id
 WHERE k.idempotency_key = $1 AND k.received_at >= $2::timestamptz
 ORDER BY k.received_at DESC LIMIT 1
@@ -41,6 +41,7 @@ func (q *Queries) GetCommandOfKey(ctx context.Context, arg GetCommandOfKeyParams
 		&i.HoldID,
 		&i.RejectionReason,
 		&i.AccountID,
+		&i.EntityID,
 		&i.Response,
 		&i.Actor,
 		&i.CorrelationID,
@@ -53,7 +54,7 @@ func (q *Queries) GetCommandOfKey(ctx context.Context, arg GetCommandOfKeyParams
 }
 
 const getLastCommand = `-- name: GetLastCommand :one
-SELECT tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id, rejection_reason, account_id, response, actor, correlation_id, causation_id, traceparent, issued_at, received_at FROM commands WHERE idempotency_key = $1 ORDER BY received_at DESC, command_id DESC LIMIT 1
+SELECT tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, transaction_id, hold_id, rejection_reason, account_id, entity_id, response, actor, correlation_id, causation_id, traceparent, issued_at, received_at FROM commands WHERE idempotency_key = $1 ORDER BY received_at DESC, command_id DESC LIMIT 1
 `
 
 // The newest command under a key in the log, however old.
@@ -71,6 +72,7 @@ func (q *Queries) GetLastCommand(ctx context.Context, idempotencyKey string) (Co
 		&i.HoldID,
 		&i.RejectionReason,
 		&i.AccountID,
+		&i.EntityID,
 		&i.Response,
 		&i.Actor,
 		&i.CorrelationID,
@@ -96,8 +98,9 @@ func (q *Queries) GetTenantStatus(ctx context.Context, tenantID id.ID) (string, 
 const insertCommand = `-- name: InsertCommand :exec
 INSERT INTO commands (tenant_id, command_id, idempotency_key, command_type, request_hash, outcome, transaction_id,
     hold_id, rejection_reason, response, actor, correlation_id, causation_id, traceparent, issued_at, received_at,
-    account_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+    account_id, entity_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+    (SELECT a.entity_id FROM accounts a WHERE a.tenant_id = $1 AND a.account_id = $17))
 `
 
 type InsertCommandParams struct {

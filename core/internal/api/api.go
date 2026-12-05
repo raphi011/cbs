@@ -28,10 +28,12 @@ import (
 	"github.com/raphi011/cbs/api/gen/cbs/ledger/v1/ledgerv1connect"
 	portsv1 "github.com/raphi011/cbs/api/gen/cbs/ports/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/ports/v1/portsv1connect"
+	"github.com/raphi011/cbs/core/internal/accounts"
 	"github.com/raphi011/cbs/core/internal/authz"
 	"github.com/raphi011/cbs/core/internal/commandlog"
 	"github.com/raphi011/cbs/core/internal/intents"
 	"github.com/raphi011/cbs/core/internal/outbox"
+	"github.com/raphi011/cbs/core/internal/products"
 	"github.com/raphi011/cbs/core/internal/scheduler"
 	"github.com/raphi011/cbs/core/internal/tenants"
 	"github.com/raphi011/cbs/platform/clock"
@@ -119,10 +121,16 @@ func (s *Service) Recover(ctx context.Context, minAge time.Duration) (completed 
 		// About the account, if the command names one: its consumers are
 		// the ones who wait.
 		aggregate, account := in.IntentID, ""
+		var entityID *id.ID
 		if in.AccountID != nil {
 			aggregate, account = *in.AccountID, in.AccountID.String()
+			entity, err := accountEntity(ctx, tx, *in.AccountID)
+			if err != nil {
+				return err
+			}
+			entityID = &entity
 		}
-		return s.emit(ctx, tx, in.TenantID, aggregate, originOf(in), func(e *eventsv1.Event) {
+		return s.emit(ctx, tx, in.TenantID, aggregate, entityID, originOf(in), func(e *eventsv1.Event) {
 			e.Payload = &eventsv1.Event_CommandIntentStuck{CommandIntentStuck: &eventsv1.CommandIntentStuck{
 				IntentId: in.IntentID.String(), CommandType: in.CommandType, AccountId: account, Attempts: int32(s.limits.RecoveryAttempts),
 			}}
@@ -131,9 +139,40 @@ func (s *Service) Recover(ctx context.Context, minAge time.Duration) (completed 
 }
 
 // emit appends an event about an aggregate to the outbox. tx is the
-// transaction of the change the event describes.
-func (s *Service) emit(ctx context.Context, tx pgx.Tx, tenantID, aggregateID id.ID, from outbox.Origin, payload func(*eventsv1.Event)) error {
-	return outbox.Append(ctx, tx, s.clock, tenantID, aggregateID, from, payload)
+// transaction of the change the event describes. entityID is the legal
+// entity the event belongs to; nil for an event of the whole tenant.
+func (s *Service) emit(ctx context.Context, tx pgx.Tx, tenantID, aggregateID id.ID, entityID *id.ID, from outbox.Origin, payload func(*eventsv1.Event)) error {
+	return outbox.Append(ctx, tx, s.clock, tenantID, aggregateID, from, func(e *eventsv1.Event) {
+		if entityID != nil {
+			e.EntityId = entityID.String()
+		}
+		payload(e)
+	})
+}
+
+// emitAccount appends an event to the stream of an account, with the
+// account's entity.
+func (s *Service) emitAccount(ctx context.Context, tx pgx.Tx, tenantID, accountID id.ID, from outbox.Origin, payload func(*eventsv1.Event)) error {
+	entityID, err := accountEntity(ctx, tx, accountID)
+	if err != nil {
+		return err
+	}
+	return s.emit(ctx, tx, tenantID, accountID, &entityID, from, payload)
+}
+
+// accountEntity is the entity of an account. One that is still being opened has
+// no ledger account yet: its entity is its product's, which the opening
+// asks the Ledger for.
+func accountEntity(ctx context.Context, tx pgx.Tx, accountID id.ID) (id.ID, error) {
+	a, err := accounts.Get(ctx, tx, accountID)
+	if !errors.Is(err, accounts.ErrNotFound) {
+		return a.EntityID, err
+	}
+	productID, err := accounts.ProductOf(ctx, tx, accountID)
+	if err != nil {
+		return id.ID{}, err
+	}
+	return products.Entity(ctx, tx, productID)
 }
 
 // origin is the command of a request, for its events.

@@ -217,15 +217,21 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 	return a, "", nil
 }
 
+// straightThrough are the commands that need a checker from staff but run at
+// once when a service calls them: the onboarding system decides an opening
+// under rules of its own, which are where the second pair of eyes is (ch. 6).
+var straightThrough = []string{"OpenAccount"}
+
 // request records a command that needs a checker as an approval, unless it
-// cannot run as things are. accountID is the account it names, if any.
+// cannot run as things are or runs straight through. accountID is the
+// account it names, if any.
 func (s *Service) request(
 	ctx context.Context, req connect.AnyRequest, meta *corev1.CommandMeta, hash []byte, resp proto.Message,
 	accountID *id.ID, cmd *corev1.PendingCommand, answer func(rejection, approvalID string),
 ) error {
 	commandType, _ := describe(cmd)
 	return s.run(ctx, req.Header(), meta, commandType, hash, resp,
-		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
+		func(tx pgx.Tx, tenantID id.ID, ledgerMeta *ledgerv1.CommandMeta) (prepared, error) {
 			a, rejection, err := check(ctx, tx, cmd, false)
 			var entityID *id.ID
 			if err == nil {
@@ -241,6 +247,15 @@ func (s *Service) request(
 			if err != nil || rejection != "" {
 				answer(rejection, "")
 				return prepared{accountID: accountID, rejection: rejection}, err
+			}
+			if authz.From(ctx).Service && slices.Contains(straightThrough, commandType) {
+				from := origin(ctx, req.Header(), meta)
+				p, err := s.execute(ctx, tx, tenantID, id.ID{}, cmd, ledgerMeta, from)
+				if err == nil && p.rejection != "" {
+					answer(p.rejection, "")
+					err = s.release(ctx, tx, tenantID, cmd, from)
+				}
+				return p, err
 			}
 			request, err := proto.Marshal(cmd)
 			if err != nil {
@@ -510,8 +525,9 @@ func (s *Service) Reject(ctx context.Context, req *connect.Request[corev1.Reject
 	return connect.NewResponse(resp), nil
 }
 
-// execute runs an approved command: what its handler would have done if it
-// needed no checker. from is the Approve command.
+// execute runs an approved command, or one that runs straight through: what
+// its handler would have done if it needed no checker. from is the Approve
+// command, or the command itself; approvalID is zero for the latter.
 func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID id.ID, cmd *corev1.PendingCommand, ledgerMeta *ledgerv1.CommandMeta, from outbox.Origin) (prepared, error) {
 	key := from.CausationID
 	a, rejection, err := check(ctx, tx, cmd, true)
@@ -635,7 +651,7 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 		if err != nil {
 			return p, err
 		}
-		return p, s.emit(ctx, tx, tenantID, a.AccountID, from, func(e *eventsv1.Event) {
+		return p, s.emitAccount(ctx, tx, tenantID, a.AccountID, from, func(e *eventsv1.Event) {
 			e.Payload = &eventsv1.Event_AccountPartyRoleChanged{AccountPartyRoleChanged: &eventsv1.AccountPartyRoleChanged{
 				AccountId: a.AccountID.String(), PartyId: c.SetPartyRole.GetPartyId(), Role: role,
 			}}
@@ -770,7 +786,7 @@ func applyConstraints(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 			return constraintsResponse(in, rejection)
 		}
 		account := in.AccountID.String()
-		err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
+		err = s.emitAccount(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
 			switch in.Executes {
 			case "BlockAccount", "FreezeAccount":
 				e.Payload = &eventsv1.Event_AccountBlocked{AccountBlocked: &eventsv1.AccountBlocked{
@@ -805,7 +821,8 @@ func constraintsResponse(in intents.Intent, rejection string) (proto.Message, st
 	return &corev1.ApproveResponse{RejectionReason: rejection, AccountId: in.AccountID.String()}, rejection, nil
 }
 
-// applyOpenAccount records the ledger account of an approved opening. The
+// applyOpenAccount records the ledger account of an opening, approved or
+// straight through, and answers the command that asked for it. The
 // account is active if its owner is verified, and pending until then. The
 // owner's row is locked, so SetPartyStatus runs before this or finds the
 // pending account.
@@ -845,7 +862,7 @@ func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 	if err != nil {
 		return nil, "", err
 	}
-	err = s.emit(ctx, tx, in.TenantID, a.AccountID, originOf(in), func(e *eventsv1.Event) {
+	err = s.emitAccount(ctx, tx, in.TenantID, a.AccountID, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AccountOpened{AccountOpened: &eventsv1.AccountOpened{
 			AccountId: a.AccountID.String(), ProductCode: productCode, ProductVersion: a.ProductVersion,
 			AssetId: sent.GetAssetId(), EntityId: sent.GetEntityId(), OwnerPartyId: roles[0].PartyID, Status: status,
@@ -855,7 +872,17 @@ func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 	if err == nil && status == accounts.StatusActive {
 		err = s.activated(ctx, tx, in.TenantID, a.AccountID, originOf(in))
 	}
-	return &corev1.ApproveResponse{AccountId: in.AccountID.String()}, "", err
+	if err != nil || in.CommandType != "OpenAccount" {
+		return &corev1.ApproveResponse{AccountId: in.AccountID.String()}, "", err
+	}
+	named, err := identifiers.List(ctx, tx, a.AccountID)
+	resp := &corev1.OpenAccountResponse{AccountId: a.AccountID.String()}
+	for _, i := range named {
+		if i.Type == identifiers.TypeIBAN {
+			resp.Iban = i.Value
+		}
+	}
+	return resp, "", err
 }
 
 // activated makes the identifiers of an account that became active
@@ -865,7 +892,7 @@ func (s *Service) activated(ctx context.Context, tx pgx.Tx, tenantID, accountID 
 	if err != nil {
 		return err
 	}
-	err = s.emit(ctx, tx, tenantID, accountID, from, func(e *eventsv1.Event) {
+	err = s.emitAccount(ctx, tx, tenantID, accountID, from, func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AccountActivated{AccountActivated: &eventsv1.AccountActivated{AccountId: accountID.String()}}
 	})
 	for _, i := range named {
@@ -985,7 +1012,7 @@ func applyCompleteClosure(ctx context.Context, s *Service, tx pgx.Tx, in intents
 	if err != nil {
 		return nil, "", err
 	}
-	err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
+	err = s.emitAccount(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AccountClosed{AccountClosed: &eventsv1.AccountClosed{AccountId: in.AccountID.String()}}
 	})
 	return &corev1.CompleteClosureResponse{}, "", err

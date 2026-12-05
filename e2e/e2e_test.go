@@ -156,7 +156,7 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 	t.Helper()
 	d := ledgertest.New(t)
 	dir := t.TempDir()
-	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "test", "gateway", "stranger"); err != nil {
+	if err := mtls.WriteDevCA(dir, 24*time.Hour, "ledger", "core", "test", "gateway", "onboarding", "stranger"); err != nil {
 		t.Fatal(err)
 	}
 	ledgerTLS := mtls.DevFiles(dir, "ledger")
@@ -183,9 +183,9 @@ func newEnv(t *testing.T, configure ...func(*coreapp.Config)) *env {
 		DSN: coretest.DSN(database, "core_app"), Addr: "127.0.0.1:0", LedgerURL: ledgerURL,
 		LedgerHTTP: e.link, Clock: d.Clock, OIDCIssuer: devstack.Issuer, OIDCAudience: devstack.ClientID,
 		RecoveryInterval: time.Hour, DispatchInterval: time.Hour,
-		// The Gateway's rail adapters, and only they, come in here.
+		// The Gateway's rail adapters and the onboarding system come in here.
 		ServiceAddr: "127.0.0.1:0", ServiceTLS: &coreTLS,
-		ServiceAllow:     mtls.Allow{"gateway": coreapp.RailOperations},
+		ServiceAllow:     mtls.Allow{"gateway": coreapp.RailOperations, "onboarding": coreapp.OnboardingOperations},
 		ServiceTypeCodes: mtls.Allow{"gateway": {coreapp.RailTypeCodes}},
 	}
 	for _, fn := range configure {

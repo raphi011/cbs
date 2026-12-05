@@ -90,6 +90,54 @@ func (e *env) complete(account string) string {
 	return call(e.t, e.c.CompleteClosure, &corev1.CompleteClosureRequest{Meta: e.meta(), AccountId: account}).RejectionReason
 }
 
+// The onboarding system opens an account at once: its own rules decided,
+// so there is no approval, and the service is the actor. Staff still need a
+// checker (TestMakerChecker).
+func TestOnboardingOpensStraightThrough(t *testing.T) {
+	e := newEnv(t)
+	onboarding := e.service("onboarding")
+	const actor = "service:onboarding"
+	call(t, onboarding.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: party, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED})
+
+	open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party}
+	first := call(t, onboarding.OpenAccount, open)
+	if first.RejectionReason != "" || first.ApprovalId != "" || first.AccountId == "" || first.Iban == "" {
+		t.Fatalf("open: %v", first)
+	}
+	if again := call(t, onboarding.OpenAccount, open); !proto.Equal(again, first) {
+		t.Errorf("replay: %v, first %v", again, first)
+	}
+	if list := call(t, e.checker.ListApprovals, &corev1.ListApprovalsRequest{}).Approvals; len(list) != 0 {
+		t.Errorf("approvals: %v", list)
+	}
+	account := first.AccountId
+	if a := e.account(account); a.Status != "active" || len(a.Parties) != 1 || a.Parties[0].PartyId != party ||
+		len(a.Identifiers) != 1 || a.Identifiers[0].Value != first.Iban || a.Identifiers[0].Status != "active" {
+		t.Errorf("the opened account: %v", a)
+	}
+	type change struct{ Status, Actor, Key string }
+	if got := query[change](e, "SELECT status, actor, idempotency_key FROM account_state_history ORDER BY seq"); !slices.Equal(got,
+		[]change{{"opening", actor, open.Meta.IdempotencyKey}, {"active", actor, open.Meta.IdempotencyKey}}) {
+		t.Errorf("state history: %v", got)
+	}
+	var types []string
+	for _, ev := range e.events(account) {
+		types = append(types, ev.Type)
+	}
+	if !slices.Contains(types, "account.opened") || !slices.Contains(types, "account.activated") {
+		t.Errorf("events: %v", types)
+	}
+
+	// An owner who is not verified yet: the account waits, as after an approval.
+	pending := call(t, onboarding.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: "party-2"})
+	if pending.ApprovalId != "" || pending.AccountId == "" {
+		t.Fatalf("open for an unverified owner: %v", pending)
+	}
+	if a := e.account(pending.AccountId); a.Status != "pending" {
+		t.Errorf("an account of an unverified owner is %s, want pending", a.Status)
+	}
+}
+
 // A maker asks, another person decides, once. The maker of a request cannot
 // decide on it, with whatever role.
 func TestMakerChecker(t *testing.T) {

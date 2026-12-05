@@ -35,6 +35,11 @@ func Code(ctx context.Context, db store.DBTX, productID id.ID) (string, error) {
 	return store.New(db).Code(ctx, productID)
 }
 
+// Entity is the entity a product belongs to.
+func Entity(ctx context.Context, db store.DBTX, productID id.ID) (id.ID, error) {
+	return store.New(db).Entity(ctx, productID)
+}
+
 // Terms are what a version says about the monthly fee: the amount, what
 // happens when the account cannot pay it, and the calendar whose business
 // dates end a month.

@@ -162,7 +162,7 @@ func (s *Service) CloseDay(ctx context.Context, job scheduler.CloseDay) error {
 		if err != nil || !advanced {
 			return err
 		}
-		return s.emit(ctx, tx, tenantID, calendarID, outbox.Origin{Actor: schedulerActor, CausationID: key}, func(e *eventsv1.Event) {
+		return s.emit(ctx, tx, tenantID, calendarID, nil, outbox.Origin{Actor: schedulerActor, CausationID: key}, func(e *eventsv1.Event) {
 			e.Payload = &eventsv1.Event_BusinessDayClosed{BusinessDayClosed: &eventsv1.BusinessDayClosed{
 				CalendarId: job.CalendarID, BusinessDate: job.BusinessDate, NextBusinessDate: next.Format(time.DateOnly),
 			}}

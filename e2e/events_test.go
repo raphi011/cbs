@@ -54,6 +54,13 @@ func (e *env) events(aggregate string) []*eventsv1.Event {
 	return out
 }
 
+// entityID is the tenant's first entity: the only one, unless the test made
+// another.
+func (e *env) entityID() string {
+	e.t.Helper()
+	return call(e.t, e.c.ListEntities, &corev1.ListEntitiesRequest{}).Entities[0].EntityId
+}
+
 func (e *env) wantEvents(what, aggregate string, want ...*eventsv1.Event) {
 	e.t.Helper()
 	got := e.events(aggregate)
@@ -73,7 +80,7 @@ func TestEvents(t *testing.T) {
 	_, maker := signIn(t, devstack.Maker)
 	_, checker := signIn(t, devstack.Checker)
 	ev := func(typ, actor string, set func(*eventsv1.Event)) *eventsv1.Event {
-		out := &eventsv1.Event{Type: typ, Actor: actor, CorrelationId: "corr", CausationId: e.last()}
+		out := &eventsv1.Event{Type: typ, Actor: actor, CorrelationId: "corr", CausationId: e.last(), EntityId: e.entityID()}
 		set(out)
 		return out
 	}
@@ -279,12 +286,12 @@ func TestFeeEvents(t *testing.T) {
 	}
 	charged := func(account, amount string, fee *eventsv1.FeeState) *eventsv1.Event {
 		entries := e.entries(account)
-		return &eventsv1.Event{Type: "fee.charged", Actor: "core:scheduler", CausationId: "dispatch:", Payload: &eventsv1.Event_FeeCharged{
+		return &eventsv1.Event{Type: "fee.charged", Actor: "core:scheduler", CausationId: "dispatch:", EntityId: e.entityID(), Payload: &eventsv1.Event_FeeCharged{
 			FeeCharged: &eventsv1.FeeCharged{AccountId: account, Period: "2026-01", Amount: amount, TransactionId: entries[0].TransactionId, Fee: fee, AssetId: asset},
 		}}
 	}
 	waived := func(account, amount string, fee *eventsv1.FeeState) *eventsv1.Event {
-		return &eventsv1.Event{Type: "fee.waived", Actor: "core:scheduler", CausationId: "dispatch:", Payload: &eventsv1.Event_FeeWaived{
+		return &eventsv1.Event{Type: "fee.waived", Actor: "core:scheduler", CausationId: "dispatch:", EntityId: e.entityID(), Payload: &eventsv1.Event_FeeWaived{
 			FeeWaived: &eventsv1.FeeWaived{AccountId: account, Period: "2026-01", Amount: amount, Fee: fee, AssetId: asset},
 		}}
 	}

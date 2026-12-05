@@ -32,7 +32,7 @@ Events are business facts in the past tense, published as a stable public contra
 - Events carry enough state to be useful alone. A consumer should not need to call back for the balance.
 - No customer-master data in payloads. Consumers that need a customer's name resolve the party id against the customer master. Payment data on a transaction, such as counterparty name and reference text, is classified as personal data. Each tenant has two topics: a public one, where events carry no personal fields, and a restricted one, where they carry them and only named consumers may read, such as the statement service, the transaction feed and AML monitoring. Access is a broker permission per consumer.
 
-**Envelope.** Event id, type, schema version, tenant, aggregate id, per-aggregate sequence, occurred-at, booking time and value date where relevant, correlation id, causation id, trace context, actor. The CloudEvents format fits.
+**Envelope.** Event id, type, schema version, tenant, legal entity (empty for an event of the whole tenant), aggregate id, per-aggregate sequence, occurred-at, booking time and value date where relevant, correlation id, causation id, trace context, actor. The CloudEvents format fits.
 
 **Delivery.**
 

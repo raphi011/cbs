@@ -202,7 +202,7 @@ func ClientToken(clientID, clientSecret string) (token, subject string, err erro
 // Gateway's rail adapter with the type codes it books, and the
 // synthetic-tenant check, and the sandbox page for the scale it shows amounts in.
 const (
-	ServiceAllow     = "gateway=ResolveIdentifier,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem;synthetic=PostTransaction;sandbox=ListAssets"
+	ServiceAllow     = "gateway=ResolveIdentifier,ListEntities,PostTransaction,PostInternalTransaction,CreateHold,CaptureHold,ReleaseHold,OpenSuspenseItem;synthetic=PostTransaction;sandbox=ListAssets"
 	ServiceTypeCodes = "gateway=SIMRAIL_;synthetic=DEPOSIT,WITHDRAWAL"
 )
 

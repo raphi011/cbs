@@ -61,3 +61,6 @@ SELECT (min(changed_at) FILTER (WHERE status = 'active') AT TIME ZONE sqlc.arg(z
        (min(changed_at) FILTER (WHERE status = 'closing') AT TIME ZONE sqlc.arg(zone)::text)::date AS closing_on
 FROM account_state_history
 WHERE account_id = sqlc.arg(account_id);
+
+-- name: ProductOf :one
+SELECT product_id FROM accounts WHERE account_id = $1;

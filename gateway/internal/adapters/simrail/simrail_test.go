@@ -44,6 +44,10 @@ func (c *core) booked(key, account string) error {
 	return nil
 }
 
+func (c *core) ListEntities(context.Context, *connect.Request[corev1.ListEntitiesRequest]) (*connect.Response[corev1.ListEntitiesResponse], error) {
+	return connect.NewResponse(&corev1.ListEntitiesResponse{Entities: []*corev1.Entity{{Code: "MAIN", EntityId: "entity-main"}}}), nil
+}
+
 func (c *core) ResolveIdentifier(context.Context, *connect.Request[corev1.ResolveIdentifierRequest]) (*connect.Response[corev1.ResolveIdentifierResponse], error) {
 	m, err := c.resolve()
 	return connect.NewResponse(m), err

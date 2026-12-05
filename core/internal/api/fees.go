@@ -123,7 +123,7 @@ func feeState(c fees.Charge) *eventsv1.FeeState {
 
 // waived writes the event of an amount of the fee that was waived.
 func (s *Service) waived(ctx context.Context, tx pgx.Tx, c fees.Charge, assetID id.ID, amount money.Amount, from outbox.Origin) error {
-	return s.emit(ctx, tx, c.TenantID, c.AccountID, from, func(e *eventsv1.Event) {
+	return s.emitAccount(ctx, tx, c.TenantID, c.AccountID, from, func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_FeeWaived{FeeWaived: &eventsv1.FeeWaived{
 			AccountId: c.AccountID.String(), Period: c.Period.Time.Format("2006-01"), Amount: amount.String(), Fee: feeState(c),
 			AssetId: assetID.String(),
@@ -249,7 +249,7 @@ func applyChargeFee(ctx context.Context, s *Service, tx pgx.Tx, in intents.Inten
 		if err != nil {
 			return nil, "", err
 		}
-		err = s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
+		err = s.emitAccount(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
 			e.Payload = &eventsv1.Event_FeeCharged{FeeCharged: &eventsv1.FeeCharged{
 				AccountId: in.AccountID.String(), Period: row.Period.Time.Format("2006-01"), Amount: booked.String(),
 				TransactionId: a.GetTransactionId(), Fee: feeState(row),

@@ -45,6 +45,13 @@ message Event {
   string causation_id = 9;
   string traceparent = 10; // W3C trace context of that command; may be empty
   string actor = 11; // who did it: a member of staff, or a service such as core:scheduler or ledger:hold-expiry
+  // The legal entity the event belongs to: the account's, for an event in
+  // an account's or a hold's stream, the item's for a suspense item. An
+  // account that is still being opened has its product's; a Gateway
+  // adapter's payment has the entity the adapter settles for. Empty for an
+  // event of the whole tenant (an asset, a calendar) and for a rejection
+  // about no account or an unknown one.
+  string entity_id = 12;
 
   oneof payload {
     AccountOpened account_opened = 20; // account.opened

@@ -111,6 +111,7 @@ CREATE TABLE commands (
     -- rejection that names no account. The relay publishes
     -- transaction.rejected to that account's stream.
     account_id       uuid,
+    entity_id        uuid, -- of that account; NULL without one, and for one the Ledger does not know
     response         bytea NOT NULL,
     actor            text NOT NULL,
     correlation_id   text,

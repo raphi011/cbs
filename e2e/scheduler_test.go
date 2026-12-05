@@ -163,6 +163,10 @@ func TestStuckIntent(t *testing.T) {
 	if in.CommandType != "Approve" || in.Executes != "OpenAccount" {
 		t.Errorf("stuck opening: %v", in)
 	}
+	// The account has no ledger account yet: its event has the entity of its product.
+	if evs := e.events(in.AccountId); len(evs) != 1 || evs[0].Type != "command.intent_stuck" || evs[0].EntityId != e.entityID() {
+		t.Errorf("the events of a stuck opening: %v", evs)
+	}
 	if resp := e.resolve(in.IntentId); resp.Resolution != "confirmed" {
 		t.Fatalf("resolve: %v", resp)
 	}

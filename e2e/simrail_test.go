@@ -307,7 +307,7 @@ func TestRailPaymentsIn(t *testing.T) {
 			want.Identifier, want.CounterpartyName, want.ReferenceText = "L-1", "Ada Payer", "invoice in-1"
 		}
 		if len(got["simrail:in-1"]) != 1 || received.Type != "payment.received" || received.Sequence != 1 || received.CorrelationId != "in-1" ||
-			received.Actor != "gateway:simrail" || !proto.Equal(received.GetPaymentReceived(), want) {
+			received.Actor != "gateway:simrail" || received.EntityId != e.entityID() || !proto.Equal(received.GetPaymentReceived(), want) {
 			t.Errorf("%s: events of in-1: %v, want one payment.received with %v", topic, got["simrail:in-1"], want)
 		}
 		for ref, want := range map[string]*eventsv1.PaymentReturned{
@@ -316,7 +316,7 @@ func TestRailPaymentsIn(t *testing.T) {
 		} {
 			events := got["simrail:"+ref]
 			if len(events) != 2 || events[0].Type != "payment.received" || events[1].Type != "payment.returned" || events[1].Sequence != 2 ||
-				!proto.Equal(events[1].GetPaymentReturned(), want) {
+				events[1].EntityId != e.entityID() || !proto.Equal(events[1].GetPaymentReturned(), want) {
 				t.Errorf("%s: events of %s: %v, want payment.received and payment.returned with %v", topic, ref, events, want)
 			}
 		}

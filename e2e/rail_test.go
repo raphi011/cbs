@@ -290,7 +290,7 @@ func TestSuspense(t *testing.T) {
 		open[0].Details.GetCounterpartyName() != "Ada Payer" || open[0].OpenedTransactionId != first.TransactionId || open[0].AssetId != asset {
 		t.Errorf("open items: %v", open)
 	}
-	from := &eventsv1.Event{Type: "suspense.item_opened", CorrelationId: "corr", CausationId: e.last(), Actor: "service:gateway"}
+	from := &eventsv1.Event{Type: "suspense.item_opened", CorrelationId: "corr", CausationId: e.last(), Actor: "service:gateway", EntityId: entity}
 	from.Payload = &eventsv1.Event_SuspenseItemOpened{SuspenseItemOpened: &eventsv1.SuspenseItemOpened{
 		ItemId: first.ItemId, Reason: "unknown_account", AssetId: asset, EntityId: entity, Amount: "50", TransactionId: first.TransactionId, EndToEndRef: "E2E-1",
 	}}
@@ -352,7 +352,7 @@ func TestSuspense(t *testing.T) {
 		cleared[0].ClearedTransactionId != applied.TransactionId {
 		t.Errorf("cleared items: %v", cleared)
 	}
-	done := &eventsv1.Event{Type: "suspense.item_cleared", CorrelationId: "corr", CausationId: e.last(), Actor: checker}
+	done := &eventsv1.Event{Type: "suspense.item_cleared", CorrelationId: "corr", CausationId: e.last(), Actor: checker, EntityId: entity}
 	done.Payload = &eventsv1.Event_SuspenseItemCleared{SuspenseItemCleared: &eventsv1.SuspenseItemCleared{
 		ItemId: first.ItemId, Resolution: "applied", AccountId: account, TransactionId: applied.TransactionId, EndToEndRef: "E2E-1",
 	}}

@@ -24,6 +24,17 @@ func (q *Queries) Code(ctx context.Context, productID id.ID) (string, error) {
 	return code, err
 }
 
+const entity = `-- name: Entity :one
+SELECT entity_id FROM products WHERE product_id = $1
+`
+
+func (q *Queries) Entity(ctx context.Context, productID id.ID) (id.ID, error) {
+	row := q.db.QueryRow(ctx, entity, productID)
+	var entity_id id.ID
+	err := row.Scan(&entity_id)
+	return entity_id, err
+}
+
 const insertProduct = `-- name: InsertProduct :exec
 INSERT INTO products (tenant_id, product_id, entity_id, code, kind) VALUES ($1, $2, $3, $4, $5)
 `

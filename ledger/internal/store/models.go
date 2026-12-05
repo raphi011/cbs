@@ -73,6 +73,7 @@ type Command struct {
 	HoldID          *id.ID
 	RejectionReason *string
 	AccountID       *id.ID
+	EntityID        *id.ID
 	Response        []byte
 	Actor           string
 	CorrelationID   *string

@@ -37,6 +37,12 @@ func Get(ctx context.Context, db store.DBTX, accountID id.ID) (Account, error) {
 	return a, err
 }
 
+// ProductOf is the product of an account, also of one that is still being
+// opened.
+func ProductOf(ctx context.Context, db store.DBTX, accountID id.ID) (id.ID, error) {
+	return store.New(db).ProductOf(ctx, accountID)
+}
+
 // ListNewest returns up to limit accounts of the entities, the newest
 // first; of every entity if entities is nil.
 func ListNewest(ctx context.Context, db store.DBTX, entities []id.ID, limit int32) ([]Account, error) {

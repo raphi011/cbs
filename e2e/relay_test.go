@@ -396,6 +396,10 @@ func TestRelay(t *testing.T) {
 		holds[n] = h
 		want[h.Account+" "+h.Hold] = append(want[h.Account+" "+h.Hold], n)
 	}
+	known := map[string]bool{} // the accounts of the Ledger
+	for _, r := range queryDB[struct{ Account string }](e, ledgerDSN, "SELECT account_id::text FROM accounts") {
+		known[r.Account] = true
+	}
 	var wantRejected []string
 	for _, r := range queryDB[struct{ Key, Text string }](e, ledgerDSN, `SELECT coalesce(account_id::text, idempotency_key),
 		concat_ws(' ', coalesce(account_id::text, '-'), command_type, rejection_reason) FROM commands WHERE outcome = 'rejected'`) {
@@ -505,6 +509,15 @@ func TestRelay(t *testing.T) {
 						t.Errorf("%s: event %s of Core differs from its outbox row, or has the key %s", topic, ev.EventId, key)
 					}
 					continue
+				}
+				// Every account here is of the one entity; a rejection about
+				// no account, or one the Ledger does not know, has none.
+				wantEntity := entity
+				if r := ev.GetTransactionRejected(); r != nil && !known[r.AccountId] {
+					wantEntity = ""
+				}
+				if ev.EntityId != wantEntity {
+					t.Errorf("%s: %s of %s has the entity %q, want %q", topic, ev.Type, ev.AggregateId, ev.EntityId, wantEntity)
 				}
 				switch payload := ev.Payload.(type) {
 				case *eventsv1.Event_TransactionPosted:

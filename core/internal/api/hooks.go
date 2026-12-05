@@ -250,7 +250,7 @@ func (s *Service) screen(ctx context.Context, in intents.Intent) (rejection stri
 				return err
 			}
 			// A hooked command is on an account.
-			return s.emit(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
+			return s.emitAccount(ctx, tx, in.TenantID, *in.AccountID, originOf(in), func(e *eventsv1.Event) {
 				e.Payload = &eventsv1.Event_ScreeningDecisionRecorded{ScreeningDecisionRecorded: &eventsv1.ScreeningDecisionRecorded{
 					AccountId: in.AccountID.String(), CommandType: req.GetCommandType(), TypeCode: req.GetTypeCode(),
 					Outcome: outcome, Reason: reason, Reference: reference,

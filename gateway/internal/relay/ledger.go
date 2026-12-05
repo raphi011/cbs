@@ -45,7 +45,7 @@ var ledgerColumns = map[string][]string{
 		"traceparent", "occurred_at",
 	},
 	"commands": {
-		"tenant_id", "idempotency_key", "command_type", "outcome", "rejection_reason", "account_id", "actor",
+		"tenant_id", "idempotency_key", "command_type", "outcome", "rejection_reason", "account_id", "entity_id", "actor",
 		"correlation_id", "causation_id", "traceparent", "received_at",
 	},
 	"transaction_pii": {"tenant_id", "transaction_id", "field", "value"},
@@ -61,7 +61,8 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 	var out []message
 	var transaction map[string]string
 	var postings, pii []map[string]string
-	var accounts []string // posted to, in the order of the postings
+	var accounts []string           // posted to, in the order of the postings
+	entities := map[string]string{} // of those accounts
 	// An account's balance as the transaction left it is on the last row
 	// that changed it: a posting, or a hold event, which is written after.
 	balances := map[string]*eventsv1.Balance{}
@@ -114,6 +115,7 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 				AccountId: account, Seq: seq, EntityId: p["entity_id"], AssetId: p["asset_id"], Direction: direction,
 				Amount: p["amount"], BusinessDate: p["business_date"], ValueDate: p["value_date"], BalanceAfter: p["balance_after"],
 			})
+			entities[account] = p["entity_id"]
 			if !slices.Contains(accounts, account) {
 				accounts = append(accounts, account)
 				t.Balances = append(t.Balances, balances[account])
@@ -133,7 +135,7 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 		for _, account := range accounts {
 			envelope := func(eventType string, payload func(*eventsv1.Event)) *eventsv1.Event {
 				e := origin(transaction, at, eventType, t.TransactionId, account)
-				e.AggregateId, e.Sequence = account, balances[account].LastSeq
+				e.AggregateId, e.Sequence, e.EntityId = account, balances[account].LastSeq, entities[account]
 				payload(e)
 				return e
 			}
@@ -177,7 +179,7 @@ func (l ledger) events(ctx context.Context, rows []row) ([]message, error) {
 			}
 			account := r.cols["account_id"]
 			e := origin(r.cols, at, "transaction.rejected", r.cols["idempotency_key"])
-			e.AggregateId = account
+			e.AggregateId, e.EntityId = account, r.cols["entity_id"]
 			e.Payload = &eventsv1.Event_TransactionRejected{TransactionRejected: &eventsv1.TransactionRejected{
 				AccountId: account, CommandType: r.cols["command_type"], Reason: r.cols["rejection_reason"],
 			}}
@@ -239,7 +241,7 @@ func holdEvent(h map[string]string) (*eventsv1.Event, error) {
 		return nil, err
 	}
 	e := origin(h, at, "hold."+h["event"], hold.HoldId, h["event_seq"])
-	e.AggregateId, e.Sequence = hold.HoldId, seq
+	e.AggregateId, e.Sequence, e.EntityId = hold.HoldId, seq, hold.EntityId
 	switch h["event"] {
 	case "created":
 		e.Payload = &eventsv1.Event_HoldCreated{HoldCreated: &eventsv1.HoldCreated{Hold: hold, Balance: b}}

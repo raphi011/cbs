@@ -14,7 +14,7 @@ CREATE PUBLICATION ledger_events FOR TABLE
         account_seq, booked_after, pending_debit_after, reserved_after, pending_credit_after, credit_limit_after,
         expires_at, rank, reason, external_ref, transaction_id, actor, correlation_id, causation_id, traceparent,
         occurred_at),
-    commands (tenant_id, idempotency_key, command_type, outcome, rejection_reason, account_id, actor,
+    commands (tenant_id, idempotency_key, command_type, outcome, rejection_reason, account_id, entity_id, actor,
         correlation_id, causation_id, traceparent, received_at),
     transaction_pii (tenant_id, transaction_id, field, value)
     WITH (publish = 'insert', publish_via_partition_root = true);

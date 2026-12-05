@@ -6,11 +6,10 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 
 ## Now
 
-- Next chunk: M3. Then the rest of step 4, cut provisionally below.
+- Next chunk: M3b. Then M3c and the rest of step 4, cut provisionally below.
 - The customer transaction feed (book ch. 8, D17) is planned between steps 4 and 5; its chunks are not cut finely yet.
 - L1, L2, L5 and L7 are the user's assumptions (`decisions.md`); L2 changed ch. 9: one verification status per party, so `parties` stays keyed by party.
 - The amount review is decided (C50, C57, C159 to C164) and S5 is done; what it leaves for later steps is written into steps 4.2 and 5 to 8. Not confirmed by the user: refusing excess decimal places in the console (C57), and the accrual rules listed as open under step 5.
-- Chunk 8 has not been through CI: `compose/initdb` with the stack's databases and the image build on Linux ran nowhere yet.
 - Not reviewed by the user: the canonical hash form (R1) and the decisions not marked "(user)". Of step 3, only chunks 1 and 5 had a second agent's review.
 
 | Step | | State |
@@ -90,9 +89,11 @@ Done when: G171, G184 to G186, G188 and G190 are gone from `gaps.md`, G189 names
 The entity chunks come first, so the feed, the period lock and the control totals are tested with two entities.
 
 - [x] M2 Staff per entity (ch. 9). `staff_roles.all_entities` and `staff_entities (subject, entity_id)`: a subject without the account's entity is refused, lists are filtered. `approvals.entity_id`, so the checker needs the entity too. Tenant-wide commands (`CreateEntity`, `AddAsset`, `SetCalendarDay`, queues without an account) need every entity. Console: the entity on every account and approval, a filter. Closes the first clause of G156.
-- [ ] M3 Entity on events, branches (ch. 9). `Event.entity_id`: the account's, the product's, or empty for a tenant-wide event. `credentials.entities` and `webhook_endpoints.entities` (NULL for all); the Gateway drops what an endpoint may not see, and a transaction over two entities goes to both. `branches (entity_id, code)`, `accounts.branch_code` with history, `account.branch_changed`. Closes G153, G156.
+- [x] M3a Entity on events (ch. 9). `Event.entity_id`: the account's for an event in an account's or a hold's stream, the product's while the account is being opened, the item's for a suspense item, empty for a tenant-wide event. The Ledger's `commands` row carries the entity of the account a rejection is about, for `transaction.rejected`. The simulated rail asks Core once per tenant for the id of its entity, for `payment.received` and `payment.returned`. Closes G156.
+- [ ] M3b Entities at the Gateway (ch. 9). `credentials.entities` and `webhook_endpoints.entities` (NULL for all); the Gateway drops what an endpoint may not see, and a transaction over two entities goes to both. Who sees an event without an entity is decided here. The traffic's population in two entities, so `make smoke` runs the filter.
+- [ ] M3c Branches (ch. 9). `branches (entity_id, code)`, `accounts.branch_code` with history, `account.branch_changed`.
 - [ ] 4.1 Ledger: day snapshots of accounts with activity, booking-date closing balance, control totals per asset and entity, signed control snapshot export. Core: `business_day.closed` with the totals. Tables `account_day_snapshots`, `control_snapshots`.
-- [ ] 4.2 Core: the daily GL feed per GL code, asset, entity, branch and business date, naming the entity's functional currency (amounts stay in the asset); complete when every calendar of an asset the entity has accounts in has closed. Period lock per entity with `accounting_period.closed`. Subledger trial balance from snapshots. Tables `gl_feed`, `period_locks`. Each line carries the asset's scale (C161).
+- [ ] 4.2 Core: the daily GL feed per GL code, asset, entity, branch and business date, naming the entity's functional currency (amounts stay in the asset); complete when every calendar of an asset the entity has accounts in has closed. Period lock per entity with `accounting_period.closed`. Subledger trial balance from snapshots. Tables `gl_feed`, `period_locks`. Each line carries the asset's scale (C161). A command that changes an entity's name and functional currency (G153).
 - [ ] 4.3 Reference warehouse (`cbs_warehouse`): raw event table, balance views, the daily comparison, break events. Table `reconciliation_breaks` in Core. `SuspenseControl` gets its schedule here (G160).
 - [ ] 4.4 Break repair queue in the console; the console in the Compose stack (G176); what the step lets a customer do, in the traffic of `make smoke`.
 

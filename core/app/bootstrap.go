@@ -47,10 +47,15 @@ var LedgerOperations = []string{
 // certificate. RailTypeCodes is the prefix of the type codes of the
 // simulated rail, for the same listener.
 var RailOperations = []string{
-	"ResolveIdentifier", "PostTransaction", "PostInternalTransaction", "CreateHold", "CaptureHold", "ReleaseHold", "OpenSuspenseItem",
+	"ResolveIdentifier", "ListEntities", "PostTransaction", "PostInternalTransaction", "CreateHold", "CaptureHold", "ReleaseHold", "OpenSuspenseItem",
 }
 
 const RailTypeCodes = "SIMRAIL_"
+
+// OnboardingOperations are the operations of Core that the bank's onboarding
+// system calls: it records the identity check and opens the account, which
+// runs without a checker for it.
+var OnboardingOperations = []string{"SetPartyStatus", "OpenAccount"}
 
 // The template a tenant starts from. The tenant owns the data afterwards.
 const (

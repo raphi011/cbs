@@ -308,7 +308,7 @@ func TestAssignRetireMove(t *testing.T) {
 		return all[len(all)-n:]
 	}
 	assigned := func(actor, account, typ, value, previous string) *eventsv1.Event {
-		return &eventsv1.Event{Type: "account.identifier_assigned", Actor: actor, CorrelationId: "corr", CausationId: e.last(),
+		return &eventsv1.Event{Type: "account.identifier_assigned", Actor: actor, CorrelationId: "corr", CausationId: e.last(), EntityId: e.entityID(),
 			Payload: &eventsv1.Event_AccountIdentifierAssigned{AccountIdentifierAssigned: &eventsv1.AccountIdentifierAssigned{
 				AccountId: account, IdentifierType: typ, Value: value, PreviousAccountId: previous,
 			}}}
@@ -366,7 +366,7 @@ func TestAssignRetireMove(t *testing.T) {
 	if got := e.retire("iban", virtual.Identifier.Value); got.RejectionReason != "" || got.Identifier.Status != "retired" || got.Identifier.AccountId != account {
 		t.Fatalf("retiring: %v", got)
 	}
-	wantLast("retired by staff", account, &eventsv1.Event{Type: "account.identifier_retired", Actor: maker, CorrelationId: "corr", CausationId: e.last(),
+	wantLast("retired by staff", account, &eventsv1.Event{Type: "account.identifier_retired", Actor: maker, CorrelationId: "corr", CausationId: e.last(), EntityId: e.entityID(),
 		Payload: &eventsv1.Event_AccountIdentifierRetired{AccountIdentifierRetired: &eventsv1.AccountIdentifierRetired{
 			AccountId: account, IdentifierType: "iban", Value: virtual.Identifier.Value,
 		}}})

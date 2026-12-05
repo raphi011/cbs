@@ -64,6 +64,13 @@ type Event struct {
 	CausationId string `protobuf:"bytes,9,opt,name=causation_id,json=causationId,proto3" json:"causation_id,omitempty"`
 	Traceparent string `protobuf:"bytes,10,opt,name=traceparent,proto3" json:"traceparent,omitempty"` // W3C trace context of that command; may be empty
 	Actor       string `protobuf:"bytes,11,opt,name=actor,proto3" json:"actor,omitempty"`             // who did it: a member of staff, or a service such as core:scheduler or ledger:hold-expiry
+	// The legal entity the event belongs to: the account's, for an event in
+	// an account's or a hold's stream, the item's for a suspense item. An
+	// account that is still being opened has its product's; a Gateway
+	// adapter's payment has the entity the adapter settles for. Empty for an
+	// event of the whole tenant (an asset, a calendar) and for a rejection
+	// about no account or an unknown one.
+	EntityId string `protobuf:"bytes,12,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*Event_AccountOpened
@@ -204,6 +211,13 @@ func (x *Event) GetTraceparent() string {
 func (x *Event) GetActor() string {
 	if x != nil {
 		return x.Actor
+	}
+	return ""
+}
+
+func (x *Event) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
 	}
 	return ""
 }
@@ -3251,7 +3265,7 @@ var File_cbs_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe8\x15\n" +
+	"\x1acbs/events/v1/events.proto\x12\rcbs.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x85\x16\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12%\n" +
@@ -3265,7 +3279,8 @@ const file_cbs_events_v1_events_proto_rawDesc = "" +
 	"\fcausation_id\x18\t \x01(\tR\vcausationId\x12 \n" +
 	"\vtraceparent\x18\n" +
 	" \x01(\tR\vtraceparent\x12\x14\n" +
-	"\x05actor\x18\v \x01(\tR\x05actor\x12E\n" +
+	"\x05actor\x18\v \x01(\tR\x05actor\x12\x1b\n" +
+	"\tentity_id\x18\f \x01(\tR\bentityId\x12E\n" +
 	"\x0eaccount_opened\x18\x14 \x01(\v2\x1c.cbs.events.v1.AccountOpenedH\x00R\raccountOpened\x12N\n" +
 	"\x11account_activated\x18\x15 \x01(\v2\x1f.cbs.events.v1.AccountActivatedH\x00R\x10accountActivated\x12H\n" +
 	"\x0faccount_blocked\x18\x16 \x01(\v2\x1d.cbs.events.v1.AccountBlockedH\x00R\x0eaccountBlocked\x12N\n" +

@@ -19,3 +19,6 @@ SELECT code FROM products WHERE product_id = $1;
 
 -- name: Terms :one
 SELECT calendar_id, monthly_fee, fee_insufficient_funds FROM product_versions WHERE product_id = $1 AND version = $2;
+
+-- name: Entity :one
+SELECT entity_id FROM products WHERE product_id = $1;

@@ -507,8 +507,10 @@ func (x *CommandMeta) GetIssuedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// Needs a checker. Approved, the account is pending until its owner is
-// verified, then active. Approve returns the account's id.
+// Needs a checker when staff ask: Approve returns the account's id. A
+// service of the onboarding system opens it at once: no approval, and the
+// answer has the account's id. Either way the account is pending until its
+// owner is verified, then active.
 //
 // The request takes the next IBAN of the number range of the product's
 // entity and answers with it. The IBAN is reserved until the account is
@@ -584,8 +586,9 @@ func (x *OpenAccountRequest) GetEntityCode() string {
 type OpenAccountResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // entity_not_found, product_not_found, asset_delisted, number_range_unavailable
-	ApprovalId      string                 `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
-	Iban            string                 `protobuf:"bytes,4,opt,name=iban,proto3" json:"iban,omitempty"` // the account's, once it is active
+	ApprovalId      string                 `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`                // empty if the account is opened
+	Iban            string                 `protobuf:"bytes,4,opt,name=iban,proto3" json:"iban,omitempty"`                                              // the account's, once it is active
+	AccountId       string                 `protobuf:"bytes,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`                   // of an account opened at once
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -637,6 +640,13 @@ func (x *OpenAccountResponse) GetApprovalId() string {
 func (x *OpenAccountResponse) GetIban() string {
 	if x != nil {
 		return x.Iban
+	}
+	return ""
+}
+
+func (x *OpenAccountResponse) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
 	}
 	return ""
 }
@@ -7906,13 +7916,14 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\fproduct_code\x18\x02 \x01(\tR\vproductCode\x12\x19\n" +
 	"\bparty_id\x18\x03 \x01(\tR\apartyId\x12\x1f\n" +
 	"\ventity_code\x18\x04 \x01(\tR\n" +
-	"entityCode\"\x87\x01\n" +
+	"entityCode\"\x9a\x01\n" +
 	"\x13OpenAccountResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
 	"\vapproval_id\x18\x03 \x01(\tR\n" +
 	"approvalId\x12\x12\n" +
-	"\x04iban\x18\x04 \x01(\tR\x04ibanJ\x04\b\x02\x10\x03R\n" +
-	"account_id\"\x92\x01\n" +
+	"\x04iban\x18\x04 \x01(\tR\x04iban\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x05 \x01(\tR\taccountIdJ\x04\b\x02\x10\x03\"\x92\x01\n" +
 	"\x15SetPartyStatusRequest\x12,\n" +
 	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12\x19\n" +
 	"\bparty_id\x18\x02 \x01(\tR\apartyId\x120\n" +

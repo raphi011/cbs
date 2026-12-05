@@ -286,6 +286,17 @@ func (q *Queries) LockAccount(ctx context.Context, accountID id.ID) (LockAccount
 	return i, err
 }
 
+const productOf = `-- name: ProductOf :one
+SELECT product_id FROM accounts WHERE account_id = $1
+`
+
+func (q *Queries) ProductOf(ctx context.Context, accountID id.ID) (id.ID, error) {
+	row := q.db.QueryRow(ctx, productOf, accountID)
+	var product_id id.ID
+	err := row.Scan(&product_id)
+	return product_id, err
+}
+
 const setConstraints = `-- name: SetConstraints :exec
 UPDATE accounts SET block_debits = $2, block_credits = $3, credit_limit = $4, freeze_hold_id = $5 WHERE account_id = $1
 `

@@ -73,7 +73,7 @@ func (s *Service) release(ctx context.Context, tx pgx.Tx, tenantID id.ID, cmd *c
 // now on, in the stream of an account: its own, or after a move also the
 // one it named before.
 func (s *Service) assigned(ctx context.Context, tx pgx.Tx, tenantID, stream id.ID, i identifiers.Identifier, previous *id.ID, from outbox.Origin) error {
-	return s.emit(ctx, tx, tenantID, stream, from, func(e *eventsv1.Event) {
+	return s.emitAccount(ctx, tx, tenantID, stream, from, func(e *eventsv1.Event) {
 		p := &eventsv1.AccountIdentifierAssigned{AccountId: i.AccountID.String(), IdentifierType: i.Type, Value: i.Value}
 		if previous != nil {
 			p.PreviousAccountId = previous.String()
@@ -83,7 +83,7 @@ func (s *Service) assigned(ctx context.Context, tx pgx.Tx, tenantID, stream id.I
 }
 
 func (s *Service) retired(ctx context.Context, tx pgx.Tx, tenantID id.ID, i identifiers.Identifier, from outbox.Origin) error {
-	return s.emit(ctx, tx, tenantID, *i.AccountID, from, func(e *eventsv1.Event) {
+	return s.emitAccount(ctx, tx, tenantID, *i.AccountID, from, func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AccountIdentifierRetired{AccountIdentifierRetired: &eventsv1.AccountIdentifierRetired{
 			AccountId: i.AccountID.String(), IdentifierType: i.Type, Value: i.Value,
 		}}

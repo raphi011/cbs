@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -132,6 +133,8 @@ type service struct {
 	router *tenant.Router
 	river  *river.Client[pgx.Tx]
 	cache  *identcache.Cache
+	// entities holds, per tenant, the id of the entity the rail settles for.
+	entities sync.Map
 }
 
 // Run serves the simulated scheme and works its messages until ctx ends.
@@ -333,11 +336,18 @@ func (s *service) Deliver(ctx context.Context, req *connect.Request[gatewayv1.De
 			return nil, invalid("message %d: the reference must have 1 to %d bytes", i, maxRef)
 		}
 	}
+	entityID := ""
+	if len(payments) > 0 {
+		var err error
+		if entityID, err = s.entity(ctx, tenantID); err != nil {
+			return nil, internal(ctx, err)
+		}
+	}
 	resp := &gatewayv1.DeliverResponse{}
 	err := s.router.InTx(ctx, func(tx pgx.Tx) error {
 		resp.Duplicates = 0
 		for _, p := range payments {
-			added, err := s.add(ctx, tx, p, "in")
+			added, err := s.add(ctx, tx, p, "in", entityID)
 			if err != nil {
 				return err
 			}
@@ -360,14 +370,14 @@ func (s *service) Deliver(ctx context.Context, req *connect.Request[gatewayv1.De
 }
 
 // add stores a payment and the job of its first step, unless the rail has
-// the reference already.
-func (s *service) add(ctx context.Context, tx pgx.Tx, p store.InsertPaymentParams, first string) (bool, error) {
+// the reference already. entityID is for the event of one that came in.
+func (s *service) add(ctx context.Context, tx pgx.Tx, p store.InsertPaymentParams, first, entityID string) (bool, error) {
 	n, err := store.New(tx).InsertPayment(ctx, p)
 	if err != nil || n == 0 {
 		return false, err
 	}
 	if p.Direction == in {
-		err := s.emit(ctx, tx, p.TenantID, p.Ref, func(e *eventsv1.Event) {
+		err := s.emit(ctx, tx, p.TenantID, p.Ref, entityID, func(e *eventsv1.Event) {
 			e.Payload = &eventsv1.Event_PaymentReceived{PaymentReceived: &eventsv1.PaymentReceived{
 				Rail: rail, Ref: p.Ref, AssetCode: s.cfg.Asset, Amount: p.Amount.String(), IdentifierType: text(p.IdentifierType),
 				Identifier: text(p.Identifier), CounterpartyName: text(p.CounterpartyName), ReferenceText: text(p.ReferenceText),
@@ -388,8 +398,32 @@ const rail = "simrail"
 // transaction that changes the payment. Its events are keyed by the
 // payment and carry its reference as the correlation id, as the commands
 // the rail sends Core do.
-func (s *service) emit(ctx context.Context, tx pgx.Tx, tenantID id.ID, ref string, payload func(*eventsv1.Event)) error {
-	return outbox.Append(ctx, tx, s.cfg.Clock, tenantID, rail+":"+ref, "gateway:"+rail, ref, payload)
+func (s *service) emit(ctx context.Context, tx pgx.Tx, tenantID id.ID, ref, entityID string, payload func(*eventsv1.Event)) error {
+	return outbox.Append(ctx, tx, s.cfg.Clock, tenantID, rail+":"+ref, "gateway:"+rail, ref, func(e *eventsv1.Event) {
+		e.EntityId = entityID
+		payload(e)
+	})
+}
+
+// entity is the id of the entity the rail settles for, for its events. The
+// rail is given the code; Core knows the id, which never changes, so it is
+// asked once per tenant and process. Until it has answered, a payment of
+// that tenant is not taken: the scheme sends it again.
+func (s *service) entity(ctx context.Context, tenantID id.ID) (string, error) {
+	if known, ok := s.entities.Load(tenantID); ok {
+		return known.(string), nil
+	}
+	resp, err := s.cfg.Core.ListEntities(tenant.With(ctx, tenantID), connect.NewRequest(&corev1.ListEntitiesRequest{}))
+	if err != nil {
+		return "", fmt.Errorf("simrail: the entity %s: %w", s.cfg.Entity, err)
+	}
+	for _, e := range resp.Msg.GetEntities() {
+		if e.GetCode() == s.cfg.Entity && e.GetEntityId() != "" {
+			s.entities.Store(tenantID, e.GetEntityId())
+			return e.GetEntityId(), nil
+		}
+	}
+	return "", fmt.Errorf("simrail: the tenant %s has no entity %s", tenantID, s.cfg.Entity)
 }
 
 func (s *service) SendPayment(ctx context.Context, req *connect.Request[gatewayv1.SendPaymentRequest]) (*connect.Response[gatewayv1.SendPaymentResponse], error) {
@@ -404,7 +438,7 @@ func (s *service) SendPayment(ctx context.Context, req *connect.Request[gatewayv
 		added, err := s.add(ctx, tx, store.InsertPaymentParams{
 			TenantID: tenantID, Ref: m.Ref, Direction: out, Status: "requested", Amount: amount,
 			IdentifierType: &typ, Identifier: &m.Identifier, CounterpartyName: &m.CounterpartyName, ReferenceText: &m.ReferenceText,
-		}, "hold")
+		}, "hold", "") // one the bank sends has no event here
 		resp.Duplicate = !added
 		return err
 	})
@@ -509,6 +543,16 @@ func text(s *string) string {
 // the step is done again from what it reads then.
 func (s *service) advance(ctx context.Context, p store.SimrailPayment, to store.AdvanceParams, leg string) error {
 	to.TenantID, to.Ref, to.FromStatus = p.TenantID, p.Ref, p.Status
+	// The payment goes back the way it came: one the rail delivered is
+	// not taken, or returned out of suspense; one the bank sent comes
+	// back after its capture.
+	back, entityID := to.Status == "returned" || (p.Direction == in && to.Status == "rejected"), ""
+	if back {
+		var err error
+		if entityID, err = s.entity(ctx, p.TenantID); err != nil {
+			return err
+		}
+	}
 	return s.router.InTx(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		n, err := q.Advance(ctx, to)
@@ -518,11 +562,8 @@ func (s *service) advance(ctx context.Context, p store.SimrailPayment, to store.
 		if n == 0 {
 			return errMoved
 		}
-		// The payment goes back the way it came: one the rail delivered is
-		// not taken, or returned out of suspense; one the bank sent comes
-		// back after its capture.
-		if to.Status == "returned" || (p.Direction == in && to.Status == "rejected") {
-			err := s.emit(ctx, tx, p.TenantID, p.Ref, func(e *eventsv1.Event) {
+		if back {
+			err := s.emit(ctx, tx, p.TenantID, p.Ref, entityID, func(e *eventsv1.Event) {
 				returned := &eventsv1.PaymentReturned{Rail: rail, Ref: p.Ref, Direction: p.Direction, AssetCode: s.cfg.Asset, Amount: p.Amount.String(), Reason: to.Reason}
 				if to.Status == "returned" && p.AccountID != nil {
 					returned.AccountId = p.AccountID.String()
