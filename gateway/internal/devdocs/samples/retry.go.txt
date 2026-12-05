@@ -1,0 +1,18 @@
+// post sends a transaction and, when no answer comes, sends the same
+// request again: the same key and the same issued_at. Core executes it once
+// and answers every repeat with the response it stored.
+func post(ctx context.Context, core corev1connect.CoreServiceClient, req *corev1.PostTransactionRequest) (*corev1.PostTransactionResponse, error) {
+	for attempt := 1; ; attempt++ {
+		resp, err := core.PostTransaction(ctx, connect.NewRequest(req))
+		code := connect.CodeOf(err)
+		switch {
+		case err == nil:
+			return resp.Msg, nil
+		case (code == connect.CodeUnavailable || code == connect.CodeDeadlineExceeded) && attempt < 5:
+			time.Sleep(time.Duration(attempt) * 200 * time.Millisecond)
+		default:
+			return nil, err
+		}
+	}
+}
+

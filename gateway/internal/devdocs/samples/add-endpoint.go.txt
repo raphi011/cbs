@@ -1,0 +1,8 @@
+webhooks := gatewayv1connect.NewWebhookServiceClient(http.DefaultClient, edgeURL, connect.WithInterceptors(bearer(token)))
+added, err := webhooks.AddEndpoint(ctx, connect.NewRequest(&gatewayv1.AddEndpointRequest{Url: receiverURL}))
+if err != nil {
+	return nil, err
+}
+// Keep the public key with the endpoint's id: the receiver verifies every
+// delivery with it. ListEndpoints gives it again.
+publicKey := ed25519.PublicKey(added.Msg.PublicKey)

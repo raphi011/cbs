@@ -1,0 +1,23 @@
+// machineToken gets an access token for the Gateway's edge: the OAuth
+// client-credentials grant, with the client the bank set up for the tenant.
+func machineToken(issuer, clientID, clientSecret string) (string, error) {
+	req, err := http.NewRequest(http.MethodPost, issuer+"/token", strings.NewReader("grant_type=client_credentials"))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(clientID, clientSecret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var answer struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil || answer.AccessToken == "" {
+		return "", fmt.Errorf("token: HTTP %d: %v", resp.StatusCode, err)
+	}
+	return answer.AccessToken, nil
+}
+

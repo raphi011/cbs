@@ -1,0 +1,40 @@
+// consumeEvents hands each event of the tenant's topic to handle, in the
+// order of its key, until ctx ends. The consumer group remembers how far
+// it got: offsets are committed only once handle returned, so after a
+// crash the rest is read again. Delivery is at least once: handle skips an
+// event_id it has handled.
+func consumeEvents(ctx context.Context, brokers []string, group, tenantID string, handle func(*eventsv1.Event) error) error {
+	client, err := kgo.NewClient(
+		kgo.SeedBrokers(brokers...),
+		kgo.ConsumerGroup(group),
+		kgo.ConsumeTopics("cbs."+tenantID+".events"),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), // a new group starts at the oldest event kept
+		kgo.DisableAutoCommit(),
+	)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	for {
+		fetches := client.PollFetches(ctx)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errs := fetches.Errors(); len(errs) > 0 {
+			return fmt.Errorf("fetch %s: %w", errs[0].Topic, errs[0].Err)
+		}
+		for _, record := range fetches.Records() {
+			var event eventsv1.Event
+			if err := proto.Unmarshal(record.Value, &event); err != nil {
+				return fmt.Errorf("offset %d: %w", record.Offset, err)
+			}
+			if err := handle(&event); err != nil {
+				return err
+			}
+		}
+		if err := client.CommitRecords(ctx, fetches.Records()...); err != nil {
+			return err
+		}
+	}
+}
+

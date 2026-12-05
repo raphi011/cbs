@@ -1,0 +1,13 @@
+openapi: 3.1.0
+info:
+  title: CBS API reference
+  version: v1
+  description: |-
+    What a tenant's systems call, receive and implement: Core's commands and
+    queries (cbs.core.v1), the Gateway's webhook operations (cbs.gateway.v1),
+    the pre-commit hook a tenant serves (cbs.ports.v1) and the events it
+    receives (cbs.events.v1, under Models).
+
+    Every operation is a Connect RPC: an HTTP POST of JSON to
+    `/<package>.<Service>/<Method>`. The guides at [/docs/](/docs/) show how to
+    use them.

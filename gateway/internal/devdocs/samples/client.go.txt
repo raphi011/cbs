@@ -1,0 +1,21 @@
+// bearer sends the token with every call.
+func bearer(token string) connect.Interceptor {
+	return connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
+		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+			req.Header().Set("Authorization", "Bearer "+token)
+			return next(ctx, req)
+		}
+	})
+}
+
+// coreClient is a client of Core's API as the user of the token.
+func coreClient(coreURL, token string) corev1connect.CoreServiceClient {
+	return corev1connect.NewCoreServiceClient(http.DefaultClient, coreURL, connect.WithInterceptors(bearer(token)))
+}
+
+// commandMeta is what every command carries: a key that is new for each
+// command, and when it was first sent. A retry sends both unchanged.
+func commandMeta(key string) *corev1.CommandMeta {
+	return &corev1.CommandMeta{IdempotencyKey: key, IssuedAt: timestamppb.Now()}
+}
+

@@ -1,0 +1,17 @@
+resp, err := post(ctx, core, &corev1.PostTransactionRequest{
+	Meta: commandMeta(key), TypeCode: "WITHDRAWAL", AccountId: accountID, Amount: amount,
+})
+switch {
+case connect.CodeOf(err) == connect.CodeAlreadyExists:
+	// The key was used before, for another command or another payload.
+	return "", fmt.Errorf("a key used twice: %w", err)
+case err != nil:
+	// Not executed: a malformed request, a role that may not call it,
+	// or Core unreachable after every retry.
+	return "", err
+case resp.RejectionReason != "":
+	// Executed and refused, such as insufficient_funds. The refusal is
+	// stored: the same request again answers the same.
+	return "refused: " + resp.RejectionReason, nil
+}
+return "booked as " + resp.TransactionId, nil

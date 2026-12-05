@@ -1,0 +1,25 @@
+// signInAt gets a bearer token for Core from the identity provider. The Dex
+// of `make run` takes a user's password (the OAuth password grant); a
+// tenant's own provider has its own sign-in, and the token is used the same.
+func signInAt(issuer, clientID, clientSecret, user, password string) (string, error) {
+	form := url.Values{"grant_type": {"password"}, "scope": {"openid email"}, "username": {user}, "password": {password}}
+	req, err := http.NewRequest(http.MethodPost, issuer+"/token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(clientID, clientSecret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var answer struct {
+		IDToken string `json:"id_token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil || answer.IDToken == "" {
+		return "", fmt.Errorf("sign in: HTTP %d: %v", resp.StatusCode, err)
+	}
+	return answer.IDToken, nil
+}
+

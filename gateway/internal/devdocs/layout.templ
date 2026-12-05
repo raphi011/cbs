@@ -1,0 +1,111 @@
+package devdocs
+
+// scalarConfig turns off what needs another origin or a credential: the
+// try-it console and the client button (they would call Core from the
+// browser), telemetry, and the AI agent and MCP.
+const scalarConfig = `{"url":"/docs/openapi.yaml","hideTestRequestButton":true,"hideClientButton":true,"telemetry":false,"showDeveloperTools":"never","agent":{"disabled":true},"mcp":{"disabled":true},"documentDownloadType":"yaml"}`
+
+templ layout(title string, guides []guide, current string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · CBS docs</title>
+			<style>
+				:root {
+					--color-1: #1c1e21; --color-2: #515356; --color-3: #8e8e8e; --accent: #0f766e;
+					--background-1: #fff; --background-2: #f6f6f6; --border: rgba(0, 0, 0, .1);
+					color-scheme: light dark;
+				}
+				@media (prefers-color-scheme: dark) {
+					:root {
+						--color-1: rgba(255, 255, 255, .9); --color-2: rgba(255, 255, 255, .62); --color-3: rgba(255, 255, 255, .44);
+						--accent: #5eead4; --background-1: #0f0f0f; --background-2: #1a1a1a; --border: rgba(255, 255, 255, .1);
+					}
+				}
+				body {
+					margin: 0; display: grid; grid-template-columns: 16rem 1fr; min-height: 100vh;
+					font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+					color: var(--color-1); background: var(--background-1);
+				}
+				nav { background: var(--background-2); border-right: 1px solid var(--border); padding: 1.25rem 1rem; }
+				nav strong { display: block; margin-bottom: 1rem; }
+				nav h2 { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--color-3); margin: 1.25rem 0 .25rem; }
+				nav a { display: block; padding: .25rem .5rem; border-radius: 4px; color: var(--color-2); text-decoration: none; }
+				nav a:hover, nav a[aria-current] { background: var(--border); color: var(--color-1); }
+				main { max-width: 48rem; min-width: 0; padding: 1.5rem 2.5rem 4rem; }
+				a { color: var(--accent); }
+				h1 { font-size: 1.9rem; line-height: 1.25; }
+				h2 { font-size: 1.3rem; margin-top: 2.25rem; }
+				code { font: .875em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--background-2); padding: .1em .3em; border-radius: 3px; }
+				pre { background: var(--background-2); border: 1px solid var(--border); border-radius: 6px; padding: .75rem 1rem; overflow-x: auto; }
+				pre code { background: none; padding: 0; }
+				table { border-collapse: collapse; }
+				th, td { text-align: left; padding: .3rem .75rem; border-bottom: 1px solid var(--border); }
+				@media (max-width: 50rem) { body { grid-template-columns: 1fr; } nav { border-right: 0; border-bottom: 1px solid var(--border); } }
+			</style>
+		</head>
+		<body>
+			<nav>
+				<strong><a href="/docs/">CBS docs</a></strong>
+				<a href="/docs/reference">API reference</a>
+				<h2>Guides</h2>
+				for _, g := range guides {
+					if g.Slug == current {
+						<a href={ templ.SafeURL("/docs/guides/" + g.Slug) } aria-current="page">{ g.Title }</a>
+					} else {
+						<a href={ templ.SafeURL("/docs/guides/" + g.Slug) }>{ g.Title }</a>
+					}
+				}
+			</nav>
+			<main>
+				{ children... }
+			</main>
+		</body>
+	</html>
+}
+
+templ index(guides []guide) {
+	@layout("Start", guides, "") {
+		<h1>CBS for integrators</h1>
+		<p>
+			How a tenant's systems work with the bank: call Core's commands and queries, receive webhooks,
+			answer the pre-commit hook and consume events.
+		</p>
+		<p>
+			The <a href="/docs/reference">API reference</a> has every operation and message, generated from the
+			contracts. The guides show how to use them, in this order:
+		</p>
+		<ol>
+			for _, g := range guides {
+				<li><a href={ templ.SafeURL("/docs/guides/" + g.Slug) }>{ g.Title }</a></li>
+			}
+		</ol>
+	}
+}
+
+templ guidePage(guides []guide, i int) {
+	@layout(guides[i].Title, guides, guides[i].Slug) {
+		@templ.Raw(guides[i].HTML)
+		if i+1 < len(guides) {
+			<p><strong>Next:</strong> <a href={ templ.SafeURL("/docs/guides/" + guides[i+1].Slug) }>{ guides[i+1].Title }</a></p>
+		}
+	}
+}
+
+// reference is Scalar's page, set up by the attributes of #api-reference.
+templ reference() {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>API reference · CBS docs</title>
+		</head>
+		<body>
+			<script id="api-reference" data-configuration={ scalarConfig }></script>
+			<script src="/docs/scalar.js"></script>
+		</body>
+	</html>
+}

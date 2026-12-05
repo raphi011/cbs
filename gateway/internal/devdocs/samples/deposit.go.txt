@@ -1,0 +1,15 @@
+// 100.00 EUR: amounts are integers in the asset's smallest unit.
+posted, err := maker.PostTransaction(ctx, connect.NewRequest(&corev1.PostTransactionRequest{
+	Meta: commandMeta("deposit-" + partyID), TypeCode: "DEPOSIT", AccountId: accountID, Amount: "10000",
+}))
+if err != nil {
+	return "", nil, err
+}
+if posted.Msg.RejectionReason != "" {
+	return "", nil, fmt.Errorf("deposit: %s", posted.Msg.RejectionReason)
+}
+read, err := maker.GetBalance(ctx, connect.NewRequest(&corev1.GetBalanceRequest{AccountId: accountID}))
+if err != nil {
+	return "", nil, err
+}
+fmt.Println("booked", read.Msg.Balance.Booked, "available", read.Msg.Balance.Available)

@@ -3,6 +3,7 @@
 gen:
 	go tool sqlc generate
 	go tool buf generate
+	go run ./gateway/internal/devdocs/cmd/samples
 	go tool templ generate
 
 # Everything a tool can repair by itself. CI fails when it leaves a diff.

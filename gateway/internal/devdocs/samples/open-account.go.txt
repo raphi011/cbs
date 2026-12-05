@@ -1,0 +1,30 @@
+// The party is a natural person whose identity the bank has checked.
+_, err = maker.SetPartyStatus(ctx, connect.NewRequest(&corev1.SetPartyStatusRequest{
+	Meta: commandMeta("verify-" + partyID), PartyId: partyID,
+	Kind: corev1.PartyKind_PARTY_KIND_NATURAL, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
+}))
+if err != nil {
+	return "", nil, err
+}
+// Opening an account needs two people: the maker's call records an
+// approval and changes nothing else...
+opened, err := maker.OpenAccount(ctx, connect.NewRequest(&corev1.OpenAccountRequest{
+	Meta: commandMeta("open-" + partyID), ProductCode: "current_account", EntityCode: "MAIN", PartyId: partyID,
+}))
+if err != nil {
+	return "", nil, err
+}
+if opened.Msg.RejectionReason != "" {
+	return "", nil, fmt.Errorf("open account: %s", opened.Msg.RejectionReason)
+}
+// ...and the checker's approval opens it.
+approved, err := checker.Approve(ctx, connect.NewRequest(&corev1.ApproveRequest{
+	Meta: commandMeta("approve-" + partyID), ApprovalId: opened.Msg.ApprovalId,
+}))
+if err != nil {
+	return "", nil, err
+}
+if approved.Msg.RejectionReason != "" {
+	return "", nil, fmt.Errorf("approve: %s", approved.Msg.RejectionReason)
+}
+accountID = approved.Msg.AccountId

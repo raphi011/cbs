@@ -103,6 +103,12 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G139 The edge has no audit record and no idempotency key.
 - G142 Untested at the edge: expired and foreign tokens, revocation mid-request, the binary's commands, edge with webhooks on one database, gRPC and binary Protobuf.
 
+## Docs for integrators
+
+- G212 No try-it console: it would call Core and the edge from the browser, which needs CORS on both.
+- G213 No search across the guides; Scalar searches the reference only.
+- G214 One version of the site, the code's: no version switcher. Updating Scalar is by hand (download, check the integrity, replace the file).
+
 ## Identifiers, assets, entities
 
 - G146 Two `SetAssetStatus` at once may apply in different orders at the Ledger and in Core.
@@ -149,4 +155,4 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G201 The traffic (`devstack/traffic`) pays on the simulated rail only: no cash, cards, holds of its own, accounts opened or closed during a run, or staff work. It runs in wall time and books on the business date, so a simulated month is not a month of the bank until the tenant has a clock (step 5). A persona does not see the bank's answer: a refused customer goes on as before. Nothing detects the mule's pattern; only the sanctioned name is vetoed, and only once staff set a hook policy for the rail's type codes. The `shop`, the one company, pays its first wages from an empty account and is refused.
 - G203 `make smoke` failed once in three runs on an error of River's leader election in Core, five seconds after its start: `leadership.attemptElect timed out after 5s: error beginning transaction`. Not reproduced, cause unknown; the run before it had been stopped seconds earlier. The smoke run counts errors by the chunk a service writes, so a log line cut in two by the pipe is missed. It sets no hook policy, so the hook host runs and decides nothing.
 - G204 A `make run` or `make smoke` that stops leaves its tenant's webhook jobs in the Gateway's queue. The next run has a new wrapping key and retries them: `signing: unwrap: cipher: message authentication failed`, logged as a retry, until `make down`.
-- G179 The sandbox registers its endpoint and replays through `gateway admin`, not the edge: Dex's machine clients are fixed and a subject is bound to one tenant for good, while each `make run` has a new tenant. A Dex client per run needs Dex's gRPC API. `console-dev`'s wiring of the sandbox is checked by hand only; its handlers have a unit test.
+- G179 `make run` serves the edge, but Dex's machine clients are fixed and a subject is bound to one tenant for good, while each run has a new tenant: `channel-a` keeps the tenant of the first run on a database until `make down` (`Stack.Edge` says so). So the sandbox registers its endpoint and replays through `gateway admin`. A Dex client per run needs Dex's gRPC API. `console-dev`'s wiring of the sandbox is checked by hand only; its handlers have a unit test.

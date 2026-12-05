@@ -73,7 +73,7 @@ Ledger is the only service that touches money and it calls nobody. Rail and cust
 | --- | --- | --- |
 | Ledger | Assets, ledger accounts, transactions, postings, holds, balances | Strictest correctness, smallest API, changes rarely, write-heavy hot path, natural audit boundary |
 | Core | Account lifecycle, product catalogue, contract engine, interest and fees, limits, scheduler, GL mapping | Changes weekly with product work; all business rules live here |
-| Integration Gateway | Outbox relay to the broker, webhooks, adapter hosting (rails, custody, rates, screening), public API edge | All third-party I/O; a slow provider must not stall posting; different security posture |
+| Integration Gateway | Outbox relay to the broker, webhooks, adapter hosting (rails, custody, rates, screening), public API edge with the integrators' documentation | All third-party I/O; a slow provider must not stall posting; different security posture |
 
 : The three services {#tbl-services .stack}
 

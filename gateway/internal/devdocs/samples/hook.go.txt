@@ -1,0 +1,15 @@
+// screening is a pre-commit hook. It vetoes a payment from or to a denied
+// name and allows the rest. Core asks again with the same decision_key
+// after a crash; the answer depends on the request alone, so it is the
+// same, and a hook that opens a case opens it once per decision_key.
+type screening struct{ denied map[string]bool }
+
+func (s screening) PreCommit(_ context.Context, req *connect.Request[portsv1.PreCommitRequest]) (*connect.Response[portsv1.PreCommitResponse], error) {
+	if s.denied[strings.ToLower(strings.TrimSpace(req.Msg.CounterpartyName))] {
+		return connect.NewResponse(&portsv1.PreCommitResponse{
+			Verdict: portsv1.Verdict_VERDICT_VETO, Reason: "sanctions_match", Reference: "case-" + req.Msg.DecisionKey,
+		}), nil
+	}
+	return connect.NewResponse(&portsv1.PreCommitResponse{Verdict: portsv1.Verdict_VERDICT_ALLOW}), nil
+}
+

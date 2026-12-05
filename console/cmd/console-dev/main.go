@@ -110,6 +110,11 @@ func run(smoke bool) error {
 	if err != nil {
 		return err
 	}
+	devstack.Step("gateway edge on " + devstack.EdgeAddr + ": the webhook operations and the docs for integrators")
+	channelTenant, err := stack.Edge()
+	if err != nil {
+		return err
+	}
 	publicKey, err := base64.StdEncoding.DecodeString(webhookKey)
 	if err != nil {
 		return fmt.Errorf("gateway admin add-endpoint printed the key %q: %w", webhookKey, err)
@@ -140,7 +145,10 @@ func run(smoke bool) error {
 	}
 	page, receiver, err := sandbox.New(sandbox.Config{
 		TenantID: stack.TenantID, SimRailURL: "http://" + devstack.SimRailAddr, Asset: devstack.SimRailAsset, Scale: scale, ConsoleURL: "http://" + addr,
-		Links: []sandbox.Link{{Name: "events (Redpanda Console)", URL: "http://localhost:8085"}, {Name: "databases (pgweb)", URL: "http://localhost:8086"}},
+		Links: []sandbox.Link{
+			{Name: "events (Redpanda Console)", URL: "http://localhost:8085"}, {Name: "databases (pgweb)", URL: "http://localhost:8086"},
+			{Name: "docs for integrators", URL: "http://" + devstack.EdgeAddr + "/docs/"},
+		},
 		Services: []sandbox.Service{
 			{Name: "ledger", About: "Core's commands get stuck intents, which the console's operations page repairs once it runs again.", Stop: stack.StopLedger, Start: stack.StartLedger},
 			{Name: "hooks", About: "A type code with a hook fails by its policy: fail-closed rejects with screening_unavailable, fail-open books.", Stop: stack.StopHooks, Start: stack.StartHooks},
@@ -164,6 +172,12 @@ func run(smoke bool) error {
 
 	fmt.Printf("\nConsole: http://%s\n         sign in as %s or %s, password %q\n", addr, devstack.Maker, devstack.Checker, devstack.Password)
 	fmt.Printf("Sandbox: http://%s\n         payments on the simulated rail, webhook deliveries, services stopped and started, a synthetic round, the customers' traffic\n", sandboxAddr)
+	fmt.Printf("Docs:    http://%s/docs/\n         the API reference and the integrators' guides\n", devstack.EdgeAddr)
+	fmt.Printf("Core API: http://%s\n         as the users of the console; the edge's webhook operations (http://%s) as the client %s, secret %q\n",
+		stack.CoreAddr, devstack.EdgeAddr, devstack.ChannelID, devstack.ChannelSecret)
+	if channelTenant != stack.TenantID {
+		fmt.Printf("         %s works for the tenant of an earlier run, %s: `make down && make up` gives it this run's\n", devstack.ChannelID, channelTenant)
+	}
 	fmt.Println("Ctrl-C stops them all.")
 	<-interrupt
 	return nil

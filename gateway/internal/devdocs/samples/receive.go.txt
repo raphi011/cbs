@@ -1,0 +1,44 @@
+// receiver takes the deliveries of one endpoint. It answers 2xx only for an
+// event it has stored: any other answer is a failed attempt, and the
+// Gateway sends the event again later.
+func receiver(publicKey ed25519.PublicKey, store func(*eventsv1.Event) error) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			http.Error(w, "unreadable body", http.StatusBadRequest)
+			return
+		}
+		if !verify(publicKey, r.Header, body, time.Now()) {
+			http.Error(w, "bad signature", http.StatusUnauthorized)
+			return
+		}
+		// Fields that are new since this receiver was built are skipped.
+		var event eventsv1.Event
+		if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(body, &event); err != nil {
+			http.Error(w, "not an event", http.StatusBadRequest)
+			return
+		}
+		// An event can arrive twice: store keeps the first of each event_id.
+		if err := store(&event); err != nil {
+			http.Error(w, "not stored", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
+// verify checks a delivery: an Ed25519 signature over
+// "<Webhook-Id>.<Webhook-Timestamp>.<body>", and a timestamp of the last
+// five minutes, so that a delivery that is recorded and sent again later is
+// refused.
+func verify(publicKey ed25519.PublicKey, h http.Header, body []byte, now time.Time) bool {
+	seconds, err := strconv.ParseInt(h.Get("Webhook-Timestamp"), 10, 64)
+	if err != nil || now.Sub(time.Unix(seconds, 0)).Abs() > 5*time.Minute {
+		return false
+	}
+	encoded, ok := strings.CutPrefix(h.Get("Webhook-Signature"), "v1a,")
+	signature, err := base64.StdEncoding.DecodeString(encoded)
+	signed := h.Get("Webhook-Id") + "." + h.Get("Webhook-Timestamp") + "." + string(body)
+	return ok && err == nil && ed25519.Verify(publicKey, []byte(signed), signature)
+}
+

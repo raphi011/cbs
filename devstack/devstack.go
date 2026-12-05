@@ -521,6 +521,50 @@ func (s *Stack) Webhooks() error {
 	return s.Serve("", gateway, "webhooks", "-allow-private-endpoints", "-metadata-interval", "1s", "-schedule", "5s,10s,20s")
 }
 
+// EdgeAddr is where Edge serves the Gateway's public API and the docs.
+const EdgeAddr = "127.0.0.1:8083"
+
+// EdgeScopes are what Edge gives the machine client ChannelID.
+const EdgeScopes = "webhooks:read,webhooks:write"
+
+// Edge serves the Gateway's edge: the webhook operations and the docs for
+// integrators under /docs/. It gives the machine client ChannelID the
+// stack's tenant with EdgeScopes, unless the client has a credential
+// already, and returns the tenant ChannelID works for. It needs Webhooks:
+// the endpoints' signing keys are wrapped with its key.
+//
+// shortcut (G179): a subject keeps its credential for good and the Gateway's
+// database outlives a run, so after the first run on a database ChannelID
+// stays with that run's tenant; `make down && make up` frees it. Upgrade
+// when Dex gets a client per run.
+func (s *Stack) Edge() (channelTenant string, err error) {
+	gateway, err := s.gateway()
+	if err != nil {
+		return "", err
+	}
+	_, subject, err := ClientToken(ChannelID, ChannelSecret)
+	if err != nil {
+		return "", err
+	}
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, s.dsn["GATEWAY_APP_DSN"])
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	err = conn.QueryRow(ctx, "SELECT tenant_id::text FROM credentials WHERE subject = $1", subject).Scan(&channelTenant)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, err := s.Gateway("admin", "add-credential", s.TenantID, subject, EdgeScopes); err != nil {
+			return "", fmt.Errorf("gateway admin add-credential: %w", err)
+		}
+		channelTenant, err = s.TenantID, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return channelTenant, s.Serve(EdgeAddr, gateway, "edge", "-addr", EdgeAddr, "-oidc-issuer", Issuer, "-allow-private-endpoints")
+}
+
 // HooksAddr is where Hooks serves the pre-commit hooks; `make run` gives it
 // to Core as -hook-url.
 const HooksAddr = "127.0.0.1:8088"

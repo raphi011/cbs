@@ -186,6 +186,14 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/gateway/internal/edge/store
               desc: only gateway/internal/edge imports its store
+        # The documentation site is served by the edge and by nothing else.
+        gateway-devdocs:
+          files:
+            - "!**/gateway/internal/edge/**"
+            - "!**/gateway/internal/devdocs/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/gateway/internal/devdocs
+              desc: only gateway/internal/edge serves the documentation site
         gateway-store-simrail:
           files:
             - "!**/gateway/internal/adapters/simrail/**"

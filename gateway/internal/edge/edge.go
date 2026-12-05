@@ -7,8 +7,10 @@
 // scopes are the Gateway's own data (credentials), found by the token's
 // subject.
 //
-// It serves the webhook operations only. Core's commands and queries, which
-// the book also puts at this edge, are not here yet.
+// It serves the webhook operations, and the documentation site for
+// integrators under /docs/, which needs no credential (devdocs). Core's
+// commands and queries, which the book also puts at this edge, are not here
+// yet.
 package edge
 
 import (
@@ -31,6 +33,7 @@ import (
 
 	gatewayv1 "github.com/raphi011/cbs/api/gen/cbs/gateway/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
+	"github.com/raphi011/cbs/gateway/internal/devdocs"
 	"github.com/raphi011/cbs/gateway/internal/edge/store"
 	"github.com/raphi011/cbs/gateway/internal/webhooks"
 	"github.com/raphi011/cbs/platform/clock"
@@ -328,7 +331,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	docs, err := devdocs.New()
+	if err != nil {
+		return err
+	}
 	mux := http.NewServeMux()
+	mux.Handle(devdocs.Prefix, docs) // outside the authenticator: the site is public
 	mux.Handle(New(queue, cfg.Clock, cfg.AllowPrivate).Handler(authenticator.Authenticate,
 		connect.WithInterceptors(telemetry.Interceptor()), connect.WithReadMaxBytes(maxRequest)))
 	protocols := new(http.Protocols)

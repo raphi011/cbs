@@ -1,0 +1,16 @@
+// serveHook serves the hook to Core over mutual TLS: only a caller with a
+// certificate of the bank's CA is answered.
+func serveHook(listener net.Listener, hook portsv1connect.HookServiceHandler, certificate tls.Certificate, bankCA *x509.CertPool) error {
+	mux := http.NewServeMux()
+	mux.Handle(portsv1connect.NewHookServiceHandler(hook))
+	server := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		TLSConfig: &tls.Config{
+			Certificates: []tls.Certificate{certificate}, ClientCAs: bankCA,
+			ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13,
+		},
+	}
+	return server.ServeTLS(listener, "", "")
+}
+

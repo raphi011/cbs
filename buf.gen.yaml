@@ -12,3 +12,14 @@ plugins:
   - local: ["go", "tool", "protoc-gen-connect-go"]
     out: api/gen
     opt: paths=source_relative
+  # The integrators' reference, served by the Gateway's edge under /docs/.
+  # The Ledger is left out: Core is its only caller.
+  - local: ["go", "tool", "protoc-gen-connect-openapi"]
+    out: api/gen
+    strategy: all
+    # The simulated rail is for dev and tests only.
+    exclude_types: [cbs.ledger.v1, cbs.gateway.v1.SimRailService]
+    opt:
+      - path=openapi.yaml
+      - base=api/openapi.base.yaml
+      - fully-qualified-message-names
