@@ -53,6 +53,7 @@ The other docs: `decisions.md` says why the code is as it is and holds the rules
 - [x] M1 Entity registry: `CreateEntity`, `CopyProduct`, internal accounts per entity and asset.
 - [x] 6 Suspense and the simulated rail: Core's listener for services, `gateway simrail`.
 - [x] 7 Pre-commit hooks: `SetHookPolicy`, `gateway hooks` with simulated screening.
+- [x] 7b A fraud scorer as a second hook (ch. 4): `gateway/internal/fraud` keeps every posting from the restricted topic and scores a payment out by rules over the account's newest ones (`pass_through`, `unusual_amount`); the first answer to a decision key is stored and replayed; `-fraud-shadow` scores without vetoing. Rules only, no model: G206.
 - [x] 8 `make demo-gateway`, the synthetic-tenant check, images per binary, the services in Compose (`make stack`).
 
 ## Sandbox, between steps 3 and 4 (done)

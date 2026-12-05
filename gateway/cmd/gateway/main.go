@@ -23,6 +23,7 @@ import (
 	"github.com/raphi011/cbs/gateway/internal/adapters/simrail"
 	"github.com/raphi011/cbs/gateway/internal/coreclient"
 	"github.com/raphi011/cbs/gateway/internal/edge"
+	"github.com/raphi011/cbs/gateway/internal/fraud"
 	"github.com/raphi011/cbs/gateway/internal/hookhost"
 	"github.com/raphi011/cbs/gateway/internal/relay"
 	"github.com/raphi011/cbs/gateway/internal/synthetic"
@@ -597,11 +598,19 @@ func runHooks(ctx context.Context, args []string) error {
 	tlsKey := flags.String("tls-key", os.Getenv("GATEWAY_HOOKS_TLS_KEY"), "PEM file with its key")
 	allowList := flags.String("allow", cmp.Or(os.Getenv("GATEWAY_HOOKS_ALLOW"), "core=PreCommit"), "caller=Operation;caller=...")
 	deny := flags.String("deny", os.Getenv("GATEWAY_SIMSCREEN_DENY"), "the names the simulated screening denies, comma-separated")
+	fraudTypes := flags.String("fraud-types", os.Getenv("GATEWAY_FRAUD_TYPES"), "the type codes of payments out that the fraud scorer decides on, comma-separated; empty: no scorer")
+	fraudShadow := flags.Bool("fraud-shadow", false, "the fraud scorer scores and records, and allows whatever the score")
+	brokers := flags.String("brokers", cmp.Or(os.Getenv("GATEWAY_BROKERS"), "localhost:19092"), "Kafka seed brokers of the fraud scorer's events, comma-separated")
+	group := flags.String("fraud-group", cmp.Or(os.Getenv("GATEWAY_FRAUD_GROUP"), fraud.DefaultGroup), "consumer group of the fraud scorer, one per Gateway database")
+	metadataInterval := flags.Duration("metadata-interval", webhooks.DefaultMetadataInterval, "how often the broker is asked for new topics")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("hooks: unexpected argument %q", flags.Arg(0))
+	}
+	if *metadataInterval <= 0 {
+		return errors.New("hooks: -metadata-interval must be greater than 0")
 	}
 	files, err := mtls.Optional(*tlsCA, *tlsCert, *tlsKey)
 	if err != nil {
@@ -618,7 +627,33 @@ func runHooks(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	err = hookhost.Run(ctx, hookhost.Config{Addr: *addr, TLS: *files, Allow: allow, Hook: hookhost.Simulated(strings.Split(*deny, ","))})
+	hook := hookhost.Simulated(strings.Split(*deny, ","))
+	// The host and the scorer's consumer: when one ends, so does the other.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	consume := func() error { <-ctx.Done(); return nil } // no scorer: nothing to read
+	if *fraudTypes != "" {
+		dsn, err := env("GATEWAY_APP_DSN")
+		if err != nil {
+			return err
+		}
+		pool, err := pgxpool.New(ctx, dsn)
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+		scorer := fraud.New(pool, fraud.Config{Clock: clock.System{}, Types: strings.Split(*fraudTypes, ","), Shadow: *fraudShadow})
+		hook = hookhost.First(hook, scorer.Hook)
+		consume = func() error { return scorer.Run(ctx, strings.Split(*brokers, ","), *group, *metadataInterval) }
+	}
+	consumed := make(chan error, 1)
+	go func() {
+		defer stop()
+		consumed <- consume()
+	}()
+	err = hookhost.Run(ctx, hookhost.Config{Addr: *addr, TLS: *files, Allow: allow, Hook: hook})
+	stop()
+	err = errors.Join(err, <-consumed)
 	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return errors.Join(err, shutdown(flush))

@@ -198,6 +198,12 @@ linters:
           deny:
             - pkg: github.com/raphi011/cbs/gateway/internal/outbox/store
               desc: only gateway/internal/outbox imports its store
+        gateway-store-fraud:
+          files:
+            - "!**/gateway/internal/fraud/**"
+          deny:
+            - pkg: github.com/raphi011/cbs/gateway/internal/fraud/store
+              desc: only gateway/internal/fraud imports its store
         # Test databases are for tests.
         test-helpers:
           files:

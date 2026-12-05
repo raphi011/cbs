@@ -1,7 +1,8 @@
 // Package hookhost serves cbs.ports.v1.HookService to Core: the place a
 // tenant's pre-commit hooks run. Core asks it about a command before the
 // Ledger; the providers behind it, their addresses and their secrets are
-// the Gateway's. It has one hook, the simulated screening.
+// the Gateway's. Its hooks are the simulated screening and, after it, the
+// fraud scorer (gateway/internal/fraud).
 package hookhost
 
 import (
@@ -56,6 +57,20 @@ func Simulated(denied []string) Hook {
 			}, nil
 		}
 		return &portsv1.PreCommitResponse{Verdict: portsv1.Verdict_VERDICT_ALLOW}, nil
+	}
+}
+
+// First asks the hooks in order and answers with the first veto. Without
+// one it answers as the last hook did. A hook that fails is no answer: Core
+// applies the type's failure policy.
+func First(hooks ...Hook) Hook {
+	return func(ctx context.Context, tenantID id.ID, req *portsv1.PreCommitRequest) (resp *portsv1.PreCommitResponse, err error) {
+		for _, hook := range hooks {
+			if resp, err = hook(ctx, tenantID, req); err != nil || resp.GetVerdict() != portsv1.Verdict_VERDICT_ALLOW {
+				return resp, err
+			}
+		}
+		return resp, nil
 	}
 }
 

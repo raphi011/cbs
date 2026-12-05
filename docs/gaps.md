@@ -129,7 +129,10 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G167 A cached identifier that moved books on the account it left for up to 5 minutes.
 - G168 One `gateway simrail` per Gateway database.
 - G169 Untested on the rail: a lost answer after the first step, two steps at once, cache TTL, a dropped message, `asset_mismatch` and `entity_mismatch`, `reject` of a captured payment, bad flags.
-- G170 One hook per type code and one in the host; no provider registry or conformance kit.
+- G170 One hook per type code; the host asks its hooks in a fixed order (`hookhost.First`). No provider registry or conformance kit.
+- G206 The fraud scorer (`gateway/internal/fraud`) knows a posting once its event is read, and an uncaptured hold never: payments out in quick succession are each scored without the others. Its rules count postings, not time, and are constants for every tenant. No verdict between allow and veto, so no review queue, and nothing feeds a confirmed fraud back.
+- G207 `fraud_postings` is never pruned and keeps the internal accounts' postings. The counterparty is an unkeyed SHA-256 of the name, which a list of names reverses; a redaction does not reach it.
+- G208 No test sees a veto of the fraud scorer through Core: `make smoke` has every payment out scored, but its six days have no mule, and at two seconds a day the mule's credits may be read after its payment out is asked about. Untested: two asks under one key at once, a consumer stopped between its rows and its offset.
 - G172 Hooks have no metric.
 - G173 The hook request with personal fields is kept in `intents.hook_request`, where a redaction would not reach it.
 - G174 Two policy approvals for one type code at once: the second fails with an internal error. Untested: concurrent completions asking the hook, a crash between veto and command log.

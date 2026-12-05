@@ -105,6 +105,17 @@ The working answer is always the same shape: make one write the source of truth,
 - After 10 failed recoveries an intent is `stuck` and waits for staff. `ResolveIntent` asks the Ledger what happened and never sends the command again, since a payment executed hours late is its own incident (C87, C88).
 - `TestCrashBetweenIntentAndOutcome` (`e2e/core_test.go`).
 
+### A decision on history, in milliseconds
+
+**Problem.** A fraud check runs before the payment is booked and must answer within the caller's timeout. Its rules need what the account did before ("three strangers paid in, now nearly all of it leaves"), which lives in another service's database and is too much to read per payment.
+
+**Rule.** Keep the history where the decision is made, built from the event stream ahead of time, so that scoring is one keyed read. The copy lags the truth, so the same question asked twice can score differently: store the first answer under the caller's key and replay it. Record with the answer which rule set gave it and with what score, or nobody can say later why a payment was stopped.
+
+**Here.**
+- `gateway/internal/fraud`: `Run` copies postings from the restricted topic, `Hook` reads the newest 200 of the account and stores its decision in `fraud_decisions` before it answers. The reference is `rules-v1:score=70`.
+- `TestHookScoresWhatTheEventsTold`: the answer under a key stands after the account moved on.
+- What the lag costs: G206.
+
 ### Events without a lost or phantom message
 
 **Problem.** A dual write between a database and a broker. Either order can fail halfway: a booked payment nobody hears of, or an event for a payment that was rolled back.

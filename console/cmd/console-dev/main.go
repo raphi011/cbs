@@ -134,6 +134,10 @@ func run(smoke bool) error {
 	if err != nil {
 		return err
 	}
+	devstack.Step("a hook policy for " + devstack.FraudTypes + ": the fraud scorer is asked about every payment out")
+	if err := fraudPolicy(stack, maker, checker); err != nil {
+		return err
+	}
 	page, receiver, err := sandbox.New(sandbox.Config{
 		TenantID: stack.TenantID, SimRailURL: "http://" + devstack.SimRailAddr, Asset: devstack.SimRailAsset, Scale: scale, ConsoleURL: "http://" + addr,
 		Links: []sandbox.Link{{Name: "events (Redpanda Console)", URL: "http://localhost:8085"}, {Name: "databases (pgweb)", URL: "http://localhost:8086"}},
@@ -208,6 +212,33 @@ func openCustomers(stack *devstack.Stack, makerEmail, checkerEmail string) (cust
 		}
 	}
 	return customers, accountID, nil
+}
+
+// fraudPolicy gives the rail's payment out a hook, so that the fraud scorer
+// is asked: the maker sets the policy, the checker approves. Fail-open: a
+// scorer that is down stops no payment.
+func fraudPolicy(stack *devstack.Stack, makerEmail, checkerEmail string) error {
+	maker, _, err := devstack.Token(makerEmail)
+	if err != nil {
+		return err
+	}
+	checker, _, err := devstack.Token(checkerEmail)
+	if err != nil {
+		return err
+	}
+	meta := func(step string) map[string]any {
+		return map[string]any{"idempotencyKey": "fraud-policy-" + step, "issuedAt": time.Now().UTC().Format(time.RFC3339Nano)}
+	}
+	asked, err := devstack.Call(stack.CoreAddr, maker, "SetHookPolicy", map[string]any{
+		"meta": meta("set"), "typeCode": devstack.FraudTypes, "mode": "HOOK_MODE_FAIL_OPEN", "timeoutMs": 2000,
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := devstack.Call(stack.CoreAddr, checker, "Approve", map[string]any{"meta": meta("approve"), "approvalId": asked["approvalId"]}); err != nil {
+		return fmt.Errorf("approve the hook policy: %w", err)
+	}
+	return nil
 }
 
 // errorLines passes the services' logs on and counts the errors in them.

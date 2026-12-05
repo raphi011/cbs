@@ -514,8 +514,12 @@ const HooksAddr = "127.0.0.1:8088"
 // vetoes.
 var ScreeningDeny = []string{"Mallory Sanctioned", "Evil Corp"}
 
-// Hooks starts the hook host with the simulated screening, for callers with
-// a certificate of the run's CA. StopHooks and StartHooks take it away and
+// FraudTypes are the type codes the fraud scorer of Hooks decides on: the
+// simulated rail's payment out.
+const FraudTypes = "SIMRAIL_DEBIT"
+
+// Hooks starts the hook host with the simulated screening and the fraud
+// scorer, for callers with a certificate of the run's CA. StopHooks and StartHooks take it away and
 // back: what Core does under fail-open and fail-closed.
 func (s *Stack) Hooks() error {
 	gateway, err := s.gateway()
@@ -525,7 +529,7 @@ func (s *Stack) Hooks() error {
 	files := mtls.DevFiles(s.dir, "gateway")
 	s.startHooks = func() (func(), error) {
 		return s.serve(HooksAddr, gateway, "hooks", "-addr", HooksAddr, "-tls-ca", files.CA, "-tls-cert", files.Cert, "-tls-key", files.Key,
-			"-deny", strings.Join(ScreeningDeny, ","))
+			"-deny", strings.Join(ScreeningDeny, ","), "-fraud-types", FraudTypes, "-metadata-interval", "1s")
 	}
 	return s.StartHooks()
 }
