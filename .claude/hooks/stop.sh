@@ -11,7 +11,8 @@ grep -q '"stop_hook_active": *true' && exit 0
 git status --porcelain | grep -qE '\.(go|mod|sum|sql|proto|templ|yml|yaml)$' || exit 0
 
 start=$(date +%s)
-out=$(make gen fix lint 2>&1)
+# -k: one failing check does not hide the findings of the others.
+out=$({ make gen fix && make -k lint; } 2>&1)
 rc=$?
 # One line per run, read when the setup is evaluated.
 echo "$(date -u +%FT%TZ) rc=${rc} secs=$(($(date +%s) - start))" >>.claude/hooks/stop.log

@@ -1,4 +1,4 @@
-.PHONY: gen fix lint test test-prop bench demo-ledger demo-core demo-gateway run stack stack-check up down
+.PHONY: gen fix lint lint-vet lint-go lint-sql lint-proto test test-prop bench demo-ledger demo-core demo-gateway run stack stack-check up down
 
 gen:
 	go tool sqlc generate
@@ -6,17 +6,23 @@ gen:
 	go tool templ generate
 
 # Everything a tool can repair by itself. CI fails when it leaves a diff.
+# Issues no tool can repair are lint's to report, so they do not fail fix.
 fix:
 	go fix ./...
-	go tool golangci-lint run --fix
+	go tool golangci-lint run --fix --issues-exit-code=0
 	go tool buf format -w
 	go tool templ fmt .
 	go mod tidy
 
-lint:
+# One target per check, so `make -k lint` reports every check that fails.
+lint: lint-vet lint-go lint-sql lint-proto
+lint-vet:
 	go vet ./...
+lint-go:
 	go tool golangci-lint run
+lint-sql:
 	go tool sqlc diff
+lint-proto:
 	go tool buf lint
 
 # Needs `make up`.
