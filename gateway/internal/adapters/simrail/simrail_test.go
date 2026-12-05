@@ -30,6 +30,7 @@ type core struct {
 	lose    bool     // the next booking is made, and its answer lost
 	calls   []string // the bookings: idempotency key and account
 	divert  string   // set: Core's hook vetoes a credit and diverts it to this item
+	ended   string   // the idempotency key of the capture or release that ended the hold
 }
 
 var errLost = errors.New("the answer was lost")
@@ -62,6 +63,129 @@ func (c *core) OpenSuspenseItem(_ context.Context, r *connect.Request[corev1.Ope
 
 func (c *core) CreateHold(_ context.Context, r *connect.Request[corev1.CreateHoldRequest]) (*connect.Response[corev1.CreateHoldResponse], error) {
 	return connect.NewResponse(&corev1.CreateHoldResponse{HoldId: id.New(clock.System{}).String()}), c.booked(r.Msg.Meta.IdempotencyKey, r.Msg.AccountId)
+}
+
+// A hold ends once at Core: the first capture or release takes it, and the
+// other is refused.
+func (c *core) end(key, what string) (string, error) {
+	if err := c.booked(key, what); err != nil {
+		return "", err
+	}
+	if c.ended != "" && c.ended != key {
+		return "hold_not_found", nil
+	}
+	c.ended = key
+	return "", nil
+}
+
+func (c *core) CaptureHold(_ context.Context, r *connect.Request[corev1.CaptureHoldRequest]) (*connect.Response[corev1.CaptureHoldResponse], error) {
+	reason, err := c.end(r.Msg.Meta.IdempotencyKey, "to "+r.Msg.Details.GetCounterpartyName())
+	return connect.NewResponse(&corev1.CaptureHoldResponse{RejectionReason: reason}), err
+}
+
+func (c *core) ReleaseHold(_ context.Context, r *connect.Request[corev1.ReleaseHoldRequest]) (*connect.Response[corev1.ReleaseHoldResponse], error) {
+	reason, err := c.end(r.Msg.Meta.IdempotencyKey, "")
+	return connect.NewResponse(&corev1.ReleaseHoldResponse{RejectionReason: reason}), err
+}
+
+// The scheme's accept and its return of one payment are worked at once:
+// both steps read the payment held. One of them takes it, and the other
+// asks Core nothing until it has read the payment again. A step
+// whose answer was lost repeats its call, with the payment's details.
+func TestAnswersWorkedAtOnce(t *testing.T) {
+	c := clock.NewTest(time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))
+	tenantID, account := id.New(c), id.New(c)
+	ctx := tenant.With(context.Background(), tenantID)
+	type step = func(*service, context.Context, store.SimrailPayment) error
+	for _, tc := range []struct {
+		name          string
+		first, second step
+		lose          bool   // the first step's answer from Core
+		between       string // the status after the first step took the payment and lost its answer
+		end           string
+		want          []string
+	}{
+		{"the return first", (*service).undo, (*service).accept, false, "", "released", []string{"simrail:release:p "}},
+		{"the accept first", (*service).accept, (*service).undo, false, "", "returned",
+			[]string{"simrail:capture:p to Bob", "simrail:return:p " + account.String()}},
+		{"the return first, its answer lost", (*service).undo, (*service).accept, true, "releasing", "released",
+			[]string{"simrail:release:p ", "simrail:release:p "}},
+		{"the accept first, its answer lost", (*service).accept, (*service).undo, true, "capturing", "returned",
+			[]string{"simrail:capture:p to Bob", "simrail:capture:p to Bob", "simrail:return:p " + account.String()}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &core{resolve: func() (*corev1.ResolveIdentifierResponse, error) {
+				return &corev1.ResolveIdentifierResponse{
+					Identifier: &corev1.Identifier{AccountId: account.String()}, AccountStatus: "active", AssetCode: "EUR", EntityCode: "MAIN",
+				}, nil
+			}}
+			s := &service{
+				cfg:    Config{Core: fake, Asset: "EUR", Entity: "MAIN", Clock: c},
+				router: &tenant.Router{Default: testdb.Pool(t, gatewaytest.DSN(gatewaytest.New(t), "gateway_app"))},
+				cache:  identcache.New(c, 0),
+			}
+			read := func() (p store.SimrailPayment) {
+				t.Helper()
+				p, err := s.payment(ctx, tenantID, "p")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return p
+			}
+			amount, _ := money.Parse("10")
+			typ, identifier, name, none := "legacy", "L-1", "Bob", ""
+			err := s.router.InTx(ctx, func(tx pgx.Tx) error {
+				_, err := store.New(tx).InsertPayment(ctx, store.InsertPaymentParams{
+					TenantID: tenantID, Ref: "p", Direction: out, Status: "requested", Amount: amount,
+					IdentifierType: &typ, Identifier: &identifier, CounterpartyName: &name, ReferenceText: &none,
+				})
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.hold(ctx, read()); err != nil {
+				t.Fatal(err)
+			}
+			fake.calls = nil
+			held := read() // what both steps read
+			if fake.lose = tc.lose; tc.lose {
+				if err := tc.first(s, ctx, held); !errors.Is(err, errLost) {
+					t.Fatalf("the first step, its answer lost: %v", err)
+				}
+				if p := read(); p.Status != tc.between {
+					t.Fatalf("the payment is %s after the lost answer, want %s", p.Status, tc.between)
+				}
+				// The other step meanwhile, from what it read and from what is there now.
+				if err := tc.second(s, ctx, held); !errors.Is(err, errMoved) {
+					t.Fatalf("the second step on the payment it read held: %v", err)
+				}
+				if err := tc.second(s, ctx, read()); tc.between == "capturing" && !errors.Is(err, errWait) || tc.between == "releasing" && err != nil {
+					t.Fatalf("the second step while the payment is %s: %v", tc.between, err)
+				}
+				if err := tc.first(s, ctx, read()); err != nil {
+					t.Fatalf("the first step again: %v", err)
+				}
+			} else {
+				if err := tc.first(s, ctx, held); err != nil {
+					t.Fatal(err)
+				}
+				if err := tc.second(s, ctx, held); !errors.Is(err, errMoved) {
+					t.Fatalf("the second step on the payment it read held: %v", err)
+				}
+			}
+			// River works the second step again.
+			if err := tc.second(s, ctx, read()); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(fake.calls, tc.want) {
+				t.Errorf("Core was asked %q, want %q", fake.calls, tc.want)
+			}
+			if p := read(); p.Status != tc.end || p.Reason != "" || p.CounterpartyName != nil {
+				t.Errorf("the payment is %s (%s) with the name %v, want %s without", p.Status, p.Reason, p.CounterpartyName, tc.end)
+			}
+		})
+	}
 }
 
 // A step whose answer from Core was lost is done again. Meanwhile the

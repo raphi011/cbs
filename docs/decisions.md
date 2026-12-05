@@ -19,7 +19,7 @@ Id families: T tools, E entities, L legal questions, C and D build decisions, S 
 | T9 | Test database | One Postgres from Compose, in CI too; a database per test from a migrated template | No library |
 | T10 | Telemetry | OpenTelemetry SDK, OTLP; `log/slog`. No backend in `compose.yaml` yet | Code depends on OTLP only |
 | T11 | CI | GitHub Actions: vet, golangci-lint with depguard, `go test -race`, buf lint and breaking, `sqlc diff`, govulncheck | |
-| T12 | Containers | One `Dockerfile`, a distroless target per binary; Compose profile `stack`. Tests and demos run the services as processes. Orchestrator at step 10 | |
+| T12 | Containers | One `Dockerfile`, a distroless target per binary; Compose profile `stack`. Tests, `make run` and `make smoke` run the services as processes. Orchestrator at step 10 | |
 | T13 | Console | `templ` + `htmx`, server-rendered | No Node toolchain |
 | T14 | AuthN | `go-oidc` + `oauth2`, Dex in dev and CI; mTLS between services | Real identities for maker-checker |
 | T15 | Jobs | River | Transactional enqueue with Core's state, retries, unique jobs |
@@ -155,14 +155,14 @@ Legal questions. L1, L2, L5 and L7 are assumptions of the user (2026-12-05), not
 
 - D1 Roles are created in `compose/initdb`, not goose: roles are cluster objects, the owner must exist before it migrates, and it cannot grant `REPLICATION`. Grants are in the migrations.
 - D18 CI starts Postgres with `make up`, not a service container: those take no arguments (`wal_level=logical`) and start before the checkout.
-- D19 Demos are Go programs (`*/cmd/*-demo`) that run the binaries as processes and exit non-zero: CI runs them as the test of the binary, with nothing besides Go.
+- D19 `make smoke` is CI's test of the binaries as processes: `e2e/` builds the services in-process and runs no `main`, flag, `maintain` or `admin` command. It is `make run` with an end, not a program of its own, so the stack a developer clicks through is the one CI proves. It checks outcomes under the customers' traffic (`devstack/traffic`, a fixed seed), not scenarios: those are tests in `e2e/`. It fails on any error a service logs, so an error that is expected in normal work must not be logged as one.
 - D24 `ledgertest`, `coretest`, `gatewaytest` are outside `internal/`, so `e2e/` can import them.
 - D25 `e2e/` holds the contract tests between Core and Ledger; Core has no test that fakes the Ledger.
 - D31 The console is one package, `console/app`; its handler tests need Core and Ledger, so they are in `e2e/`.
 - D41 Tests use the Dex of `make up`.
 - D48 (user) River's schema is seven goose files, River's SQL unchanged, one per River version 2 to 8 (version 4 adds an enum value a later one uses, which Postgres refuses in one transaction). `TestRiverSchema` fails after an upgrade that adds a version; `CBS_UPDATE_RIVER=1` rewrites them.
 - D69 The relay's test is in `e2e`: it needs Ledger and Core, and runs the binary so the kill is real.
-- D72 Webhooks are tested with events the test writes to the broker. The path from posting to webhook is `make demo-gateway` and the stack, not `make test`.
+- D72 Webhooks are tested with events the test writes to the broker. The path from posting to webhook is the synthetic round of `make smoke` and of the stack, not `make test`.
 - D74 Tables without `tenant_id` first and without row-level security: `tenants`, Core's `staff_roles` with `staff_entities` and the Gateway's `credentials` (each read to find the tenant), and goose's and River's tables.
 
 ## Schema and hash form

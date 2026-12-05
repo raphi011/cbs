@@ -7,7 +7,7 @@ web:
   http: 0.0.0.0:5556
 oauth2:
   skipApprovalScreen: true
-  # The password grant, for tests and the demo: a token without a browser.
+  # The password grant, for tests and the dev stack: a token without a browser.
   passwordConnector: local
 enablePasswordDB: true
 staticClients:
@@ -33,7 +33,7 @@ staticClients:
     secret: channel-b-dev-secret
 # Core gives maker and checker their role (core admin set-staff-role).
 # outsider can sign in and has no role. demo and demo-checker are the staff of
-# `make demo-core`, so that a demo does not take maker and checker away from
+# `make smoke`, so that a smoke run does not take maker and checker away from
 # a `make run`.
 staticPasswords:
   - email: maker@example.com

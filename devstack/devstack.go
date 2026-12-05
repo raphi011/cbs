@@ -1,7 +1,7 @@
 // Package devstack builds the Ledger and Core and runs them as processes
 // against the Postgres from `make up`, with one bootstrapped tenant. Core
 // calls the Ledger over mutual TLS with certificates of a CA made for the
-// run. It is what `make demo-core` and `make run` have in common.
+// run. It is the stack of `make run` and `make smoke`.
 package devstack
 
 import (
@@ -53,8 +53,9 @@ const (
 	Maker    = "maker@example.com"
 	Checker  = "checker@example.com"
 	Outsider = "outsider@example.com" // can sign in, has no role in Core
-	Demo     = "demo@example.com"     // the maker of `make demo-core`
-	// The checker of `make demo-core`.
+	// The maker and the checker of `make smoke`: a smoke run does not take
+	// Maker and Checker away from the tenant of a `make run` before it.
+	Demo        = "demo@example.com"
 	DemoChecker = "demo-checker@example.com"
 	Password    = "password"
 )
@@ -148,6 +149,18 @@ func OpenAccount(coreAddr, maker, checker, partyID, key string) (map[string]any,
 	return account, nil
 }
 
+// IBAN is the active IBAN of an account as GetAccount returns it, or empty.
+func IBAN(account map[string]any) string {
+	identifiers, _ := account["identifiers"].([]any)
+	for _, v := range identifiers {
+		if identifier, _ := v.(map[string]any); identifier["type"] == "iban" && identifier["status"] == "active" {
+			iban, _ := identifier["value"].(string)
+			return iban
+		}
+	}
+	return ""
+}
+
 // The machine clients of Dex, for the Gateway's edge.
 const (
 	ChannelID, ChannelSecret           = "channel-a", "channel-a-dev-secret"
@@ -201,10 +214,12 @@ type Stack struct {
 	ServiceAddr string
 	TenantID    string // bootstrapped at both services
 
-	dir   string // binaries, the root key and the roots; removed by Stop
-	env   []string
-	dsn   map[string]string // by the name of its variable
-	stops []func()
+	dir    string // binaries, the root key and the roots; removed by Stop
+	env    []string
+	stderr io.Writer         // of the services
+	ledger string            // the Ledger's binary
+	dsn    map[string]string // by the name of its variable
+	stops  []func()
 
 	startLedger func() (stop func(), err error)
 	stopLedger  func()
@@ -234,7 +249,7 @@ func freeAddr() (string, error) {
 
 func (s *Stack) command(name string, args ...string) *exec.Cmd {
 	c := exec.Command(name, args...)
-	c.Env, c.Stderr = s.env, os.Stderr
+	c.Env, c.Stderr = s.env, s.stderr
 	return c
 }
 
@@ -283,7 +298,7 @@ func (s *Stack) serve(addr, binary string, args ...string) (stop func(), err err
 }
 
 // StopLedger ends the Ledger, and StartLedger serves it again on the same
-// address: an outage, for a demo of what Core does without an answer.
+// address: an outage, to see what Core does without an answer.
 func (s *Stack) StopLedger() { s.stopLedger() }
 
 func (s *Stack) StartLedger() (err error) {
@@ -540,6 +555,11 @@ func (s *Stack) deleteTopics() error {
 	return nil
 }
 
+// CheckLedger runs one pass of the Ledger's invariant monitor.
+func (s *Stack) CheckLedger() error {
+	return s.command(s.ledger, "admin", "check-invariants").Run()
+}
+
 // Stop ends the services, the last one started first.
 func (s *Stack) Stop() {
 	for _, v := range slices.Backward(s.stops) {
@@ -551,13 +571,13 @@ func (s *Stack) Stop() {
 // Start migrates both databases, creates a tenant, gives the dev users in
 // staff (email to role) their role in it, and serves the Ledger and Core on
 // free loopback ports. A user has one tenant: the one of the last Start
-// that named them. coreArgs are further arguments of `core serve`.
-func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
+// that named them. The services write their logs to stderr.
+func Start(staff map[string]string, stderr io.Writer) (s *Stack, err error) {
 	dir, err := os.MkdirTemp("", "cbs-dev")
 	if err != nil {
 		return nil, err
 	}
-	s = &Stack{dir: dir, env: os.Environ(), dsn: map[string]string{}}
+	s = &Stack{dir: dir, env: os.Environ(), dsn: map[string]string{}, stderr: stderr}
 	started := s // `return nil, err` sets s to nil before this runs
 	defer func() {
 		if err != nil {
@@ -622,6 +642,7 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 	if err != nil {
 		return nil, err
 	}
+	s.ledger = ledger
 	Step("ledger maintain, core maintain (migrations, as the owner roles)")
 	if err := s.command(ledger, "maintain").Run(); err != nil {
 		return nil, fmt.Errorf("ledger maintain (is the Postgres from `make up` running?): %w", err)
@@ -659,7 +680,7 @@ func Start(staff map[string]string, coreArgs ...string) (s *Stack, err error) {
 		}
 	}
 	Step("core serve on " + s.CoreAddr)
-	if err := s.Serve(s.CoreAddr, core, append([]string{"serve", "-addr", s.CoreAddr}, coreArgs...)...); err != nil {
+	if err := s.Serve(s.CoreAddr, core, "serve", "-addr", s.CoreAddr); err != nil {
 		return nil, err
 	}
 	return s, nil

@@ -20,9 +20,9 @@ UPDATE simrail_payments SET
                       ELSE coalesce($3, account_id) END,
     hold_id = coalesce($4, hold_id),
     suspense_item_id = coalesce($5, suspense_item_id),
-    identifier = CASE WHEN $1 = 'held' THEN identifier END,
-    counterparty_name = CASE WHEN $1 = 'held' THEN counterparty_name END,
-    reference_text = CASE WHEN $1 = 'held' THEN reference_text END,
+    identifier = CASE WHEN $1 IN ('held', 'capturing') THEN identifier END,
+    counterparty_name = CASE WHEN $1 IN ('held', 'capturing') THEN counterparty_name END,
+    reference_text = CASE WHEN $1 IN ('held', 'capturing') THEN reference_text END,
     updated_at = now()
 WHERE tenant_id = $6 AND ref = $7 AND status = $8
 `
@@ -39,7 +39,7 @@ type AdvanceParams struct {
 }
 
 // Moves a payment on from the status its step read. The personal fields go
-// with the first status that needs them no more.
+// with the first status that needs them no more: the capture sends them.
 func (q *Queries) Advance(ctx context.Context, arg AdvanceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, advance,
 		arg.Status,

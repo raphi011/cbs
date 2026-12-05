@@ -732,14 +732,30 @@ func (s *service) hold(ctx context.Context, p store.SimrailPayment) error {
 	return s.advance(ctx, p, store.AdvanceParams{Status: "held", HoldID: &holdID}, "")
 }
 
+// take moves a held payment to the status that says which answer of the
+// scheme is being worked, before the step asks Core: the scheme's accept
+// and its return of one payment may be worked at once, and only one of them
+// may end the hold. The other finds the payment moved.
+func (s *service) take(ctx context.Context, p *store.SimrailPayment, status string) error {
+	if err := s.advance(ctx, *p, store.AdvanceParams{Status: status}, ""); err != nil {
+		return err
+	}
+	p.Status = status
+	return nil
+}
+
 // accept captures the hold of a payment out that the scheme took.
 func (s *service) accept(ctx context.Context, p store.SimrailPayment) error {
 	switch p.Status {
 	case "requested":
 		return errWait
 	case "held":
+		if err := s.take(ctx, &p, "capturing"); err != nil {
+			return err
+		}
+	case "capturing": // taken before, and Core's answer lost
 	default:
-		return nil // done before, or never held
+		return nil // done before, released, or never held
 	}
 	resp, err := s.cfg.Core.CaptureHold(ctx, connect.NewRequest(&corev1.CaptureHoldRequest{
 		Meta: s.meta("capture", p.Ref), AccountId: p.AccountID.String(), HoldId: p.HoldID.String(), Amount: p.Amount.String(), TypeCode: TypeDebit,
@@ -762,9 +778,14 @@ func (s *service) accept(ctx context.Context, p store.SimrailPayment) error {
 // more, the money is held in suspense.
 func (s *service) undo(ctx context.Context, p store.SimrailPayment) error {
 	switch p.Status {
-	case "requested":
+	case "requested", "capturing": // capturing: it comes back once it is captured
 		return errWait
-	case "held":
+	case "held", "releasing": // releasing: taken before, and Core's answer lost
+		if p.Status == "held" {
+			if err := s.take(ctx, &p, "releasing"); err != nil {
+				return err
+			}
+		}
 		resp, err := s.cfg.Core.ReleaseHold(ctx, connect.NewRequest(&corev1.ReleaseHoldRequest{Meta: s.meta("release", p.Ref), AccountId: p.AccountID.String(), HoldId: p.HoldID.String()}))
 		if err != nil {
 			return err

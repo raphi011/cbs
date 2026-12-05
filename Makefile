@@ -1,4 +1,4 @@
-.PHONY: gen fix lint lint-vet lint-go lint-sql lint-proto test test-prop bench demo-ledger demo-core demo-gateway run stack stack-check up down
+.PHONY: gen fix lint lint-vet lint-go lint-sql lint-proto test test-prop bench smoke run stack stack-check up down
 
 gen:
 	go tool sqlc generate
@@ -36,20 +36,12 @@ test-prop:
 bench:
 	go test -run '^$$' -bench . -benchtime 3s ./ledger/internal/api/
 
-# Needs `make up`. Starts the Ledger and walks through its API over HTTP/JSON.
-demo-ledger:
-	go run ./ledger/cmd/ledger-demo
-
-# Needs `make up`. Starts the Ledger and Core, opens a current account and
-# posts to it through Core's API over HTTP/JSON.
-demo-core:
-	go run ./core/cmd/core-demo
-
-# Needs `make up`. Starts the Ledger, Core and the Gateway's relay, simulated
-# rail and webhook sender: a payment in on the rail arrives on a signed
-# webhook, and the synthetic-tenant check runs a round.
-demo-gateway:
-	go run ./gateway/cmd/gateway-demo
+# Needs `make up`, and the ports of `make run`. The stack of `make run` as
+# processes takes six simulated days of the customers' traffic and a round of
+# the synthetic-tenant check; it fails on a payment that is stuck or failed,
+# a broken invariant of the Ledger, or an error in a service's log.
+smoke:
+	go run ./console/cmd/console-dev -smoke
 
 # Needs `make up`. Starts the Ledger, Core, the relay and the console with a new tenant
 # and prints the console's URL. Ctrl-C stops them.

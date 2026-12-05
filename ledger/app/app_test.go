@@ -396,4 +396,11 @@ func TestMonitorDatabase(t *testing.T) {
 		}
 		a.Close()
 	}
+	// The same pass without a service, as the command runs it.
+	if err := app.Check(ctx, cfg.DSN, primary.Clock); err != nil {
+		t.Errorf("the intact database: %v", err)
+	}
+	if err := app.Check(ctx, onReplica.DSN, primary.Clock); !errors.Is(err, monitor.ErrViolation) {
+		t.Errorf("the damaged database: %v, want a violation", err)
+	}
 }

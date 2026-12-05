@@ -22,7 +22,7 @@ The book holds no build order or step numbers: everything about building it is u
 - `docs/dev.md`: local setup, the benchmark, tool behaviour checked by hand.
 - `docs/concepts.md`: the ideas a system that holds money is built on (exact amounts, double entry, idempotency, dual writes, the hash chain and others), each with its problem, its rule and where the code does it. A living document: when work brings up a concept it lacks, add it in the same change.
 
-Search the reference files by id or keyword when you touch an area. Finishing a chunk includes, in the same change: tick it in `roadmap.md` and rewrite "Now"; cut the next step into chunks when it becomes current; add the chunk's gaps and those decisions whose reason the code does not show (what the code does is not a decision to list). Delete an entry that stops being true instead of marking it closed, and never renumber: code comments cite the ids.
+Search the reference files by id or keyword when you touch an area. Finishing a chunk includes, in the same change: tick it in `roadmap.md` and rewrite "Now"; cut the next step into chunks when it becomes current; add the chunk's gaps and those decisions whose reason the code does not show (what the code does is not a decision to list); teach `devstack/traffic` what the chunk lets a customer do (the Traffic rule below). Delete an entry that stops being true instead of marking it closed, and never renumber: code comments cite the ids.
 
 Reading any of these documents for work includes trimming the part you read: delete what is stale, repeated or already said by the code, and shorten what stays. Text that nobody checks against the code goes stale, so keep there only what is still true and still needed.
 
@@ -35,19 +35,19 @@ One Go module, three services, each with a database of its own and no access to 
 - `gateway/`: the relay (write-ahead log to the broker), webhooks, the public edge, the simulated rail, the hook host. It calls Core at Core's listener for services; Core calls its hook host.
 - `console/`: back-office UI (templ, htmx). A client of Core's API with no database.
 - `platform/`: shared code without business logic. `api/proto`: the contracts; `api/gen` is generated and committed.
-- `e2e/`: tests over real services. `devstack/`: starts the services as processes for `make run` and the demos; `devstack/cmd/stack-init` sets up the Compose stack.
+- `e2e/`: tests over real services. `devstack/`: starts the services as processes for `make run` and `make smoke`; `devstack/cmd/stack-init` sets up the Compose stack. `devstack/sandbox` is the page of `make run` that plays the world outside the bank; `devstack/traffic` plays its customers: personas, the actions of a day from a seed, a runner that sends them.
 
 Import rules are enforced by the compiler (`internal/`) and by `depguard` in `.golangci.yml`; a new module or `store` package needs its rule there.
 
 ## Commands
 
-`make up` starts Postgres, Dex, Redpanda and two viewers in Docker; `make test`, the demos and `make run` need it. Then:
+`make up` starts Postgres, Dex, Redpanda and two viewers in Docker; `make test`, `make smoke` and `make run` need it. Then:
 
 - `make gen` regenerates from SQL, `.proto` and `.templ` files; `make fix` applies what tools repair by themselves (`go fix`, `golangci-lint --fix`, the formatters, `go mod tidy`). CI fails when either leaves a diff.
 - A Stop hook (`.claude/hooks/stop.sh`) runs `make gen fix lint` when a Claude turn ends with code changed, and hands back what it could not repair. Do not run the three by hand before stopping; do not hand-fix what `make fix` fixes.
-- `make lint`, `make test`, `make test-prop`, `make demo-ledger`, `make demo-core`, `make demo-gateway`, `make stack-check`: all pass before a chunk is done. CI runs the same, with `buf breaking` and `govulncheck`.
+- `make lint`, `make test`, `make test-prop`, `make smoke`, `make stack-check`: all pass before a chunk is done. CI runs the same, with `buf breaking` and `govulncheck`.
 - `make stack`: the services as containers (Compose profile `stack`, images from `Dockerfile`) with the synthetic-tenant check every minute; `make stack-check` waits for a round that passed. A new binary or a variable a service needs goes into `Dockerfile` and `compose.yaml` too.
-- `make run`: the whole stack with a new tenant and the console; it prints where to sign in.
+- `make run`: the whole stack with a new tenant and the console; it prints where to sign in. `make smoke` is the same stack under six simulated days of `devstack/traffic`, then checked: every payment ended where the scheme's last word puts it, a synthetic round, the Ledger's invariants, no error in a log. Both use the same ports, so one at a time.
 
 Tools are pinned in `go.mod` and run as `go tool <name>`. Install nothing besides Go and Docker.
 
@@ -61,6 +61,7 @@ Tools are pinned in `go.mod` and run as `go tool <name>`. Install nothing beside
 - **Time and ids.** Read time from the injected `clock.Clock`, and make ids with `platform/id`.
 - **Locks.** A fixed order, written down in `docs/decisions.md` (R2, C146). A new lock states its place in that order.
 - **SQL.** Hand-written, in `db/queries`, generated by sqlc. Migrations are goose SQL files in `db/migrations`, forward only.
+- **Traffic.** A change that adds something a customer or a counterparty can do (a rail, a card, a product, a command they trigger), or changes how an existing one behaves, adds it to `devstack/traffic` in the same change: its `Kind`, its case in the `Runner`, the moves of the personas who would do it, and the persona's test. A new kind of customer is a new persona. Staff work and internal jobs are not traffic.
 - **Core changes the Ledger through an intent**, so a crash between the two converges by recovery under the same key. The day close (D49) and the bootstrap (D82) call the Ledger under fixed keys instead.
 
 ## Tests

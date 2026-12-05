@@ -12,15 +12,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	mathrand "math/rand/v2"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
 
 	gatewayv1 "github.com/raphi011/cbs/api/gen/cbs/gateway/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
+	"github.com/raphi011/cbs/devstack/traffic"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/money"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -58,11 +62,16 @@ type Config struct {
 	PublicKey  ed25519.PublicKey
 	Admin      func(args ...string) (string, error)
 	Clock      clock.Clock
+
+	// Customers are the accounts the traffic pays in and out of; none, and
+	// the page starts no traffic.
+	Customers []traffic.Customer
 }
 
 type sandbox struct {
-	cfg  Config
-	rail gatewayv1connect.SimRailServiceClient
+	cfg     Config
+	rail    gatewayv1connect.SimRailServiceClient
+	traffic *traffic.Runner
 
 	// One action at a time: the services' Stop and Start are not safe to
 	// call at once.
@@ -103,6 +112,7 @@ func New(cfg Config) (page, receiver http.Handler, err error) {
 		rail:    gatewayv1connect.NewSimRailServiceClient(http.DefaultClient, cfg.SimRailURL, connect.WithInterceptors(withTenant)),
 		stopped: map[string]bool{},
 	}
+	s.traffic = traffic.NewRunner(s.rail, cfg.Customers)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.show)
 	mux.HandleFunc("POST /payments/in", s.action(s.paymentIn))
@@ -113,6 +123,7 @@ func New(cfg Config) (page, receiver http.Handler, err error) {
 	mux.HandleFunc("POST /synthetic", s.action(s.synthetic))
 	mux.HandleFunc("POST /receiver/{state}", s.action(s.receiverState))
 	mux.HandleFunc("POST /parked/replay", s.action(s.replay))
+	mux.HandleFunc("POST /traffic/{do}", s.action(s.trafficDo))
 	// A page of another site must not post a form here.
 	return http.NewCrossOriginProtection().Handler(mux), http.HandlerFunc(s.receive), nil
 }
@@ -264,6 +275,30 @@ func (s *sandbox) synthetic(r *http.Request) (outcome, error) {
 	return outcome{Text: "The round passed.", Output: out}, nil
 }
 
+// trafficDo starts the customers' traffic, with a seed of its own if the
+// form names none, or stops it.
+func (s *sandbox) trafficDo(r *http.Request) (outcome, error) {
+	if r.PathValue("do") != "start" {
+		s.traffic.Stop()
+		return outcome{Text: "The traffic is stopped."}, nil
+	}
+	seed := mathrand.Uint64()
+	if typed := field(r, "seed"); typed != "" {
+		var err error
+		if seed, err = strconv.ParseUint(typed, 10, 64); err != nil {
+			return outcome{}, errors.New("seed: must be a whole number, or empty")
+		}
+	}
+	seconds, err := strconv.Atoi(field(r, "day_seconds"))
+	if err != nil || seconds < 1 || seconds > 86400 {
+		return outcome{}, errors.New("a simulated day takes 1 to 86400 seconds")
+	}
+	if err := s.traffic.Start(seed, time.Duration(seconds)*time.Second); err != nil {
+		return outcome{}, err
+	}
+	return outcome{Text: "The traffic runs with seed " + strconv.FormatUint(seed, 10) + "."}, nil
+}
+
 // payment is a row of the list: what the rail says of a payment.
 type payment struct {
 	Ref string
@@ -298,7 +333,7 @@ func (s *sandbox) show(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := page(s.cfg, running, o, payments, webhooksView{Down: down, Deliveries: deliveries, Parked: parked, ParkedErr: parkedErr}).Render(r.Context(), w); err != nil {
+	if err := page(s.cfg, running, o, payments, webhooksView{Down: down, Deliveries: deliveries, Parked: parked, ParkedErr: parkedErr}, s.traffic.Status()).Render(r.Context(), w); err != nil {
 		slog.ErrorContext(r.Context(), "sandbox: render", "error", err)
 	}
 }

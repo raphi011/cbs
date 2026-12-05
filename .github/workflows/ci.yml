@@ -36,8 +36,7 @@ jobs:
       - run: make up
       - run: make test
       - run: make test-prop
-      - run: make demo-ledger
-      - run: make demo-core
-      - run: make demo-gateway
+      # The binaries as processes, under the customers' traffic.
+      - run: make smoke
       # The images build, and a round of the synthetic-tenant check passes in Compose.
       - run: make stack-check

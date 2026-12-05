@@ -20,6 +20,7 @@ import (
 
 	gatewayv1 "github.com/raphi011/cbs/api/gen/cbs/gateway/v1"
 	"github.com/raphi011/cbs/api/gen/cbs/gateway/v1/gatewayv1connect"
+	"github.com/raphi011/cbs/devstack/traffic"
 	"github.com/raphi011/cbs/platform/clock"
 	"github.com/raphi011/cbs/platform/signing"
 	"github.com/raphi011/cbs/platform/tenant"
@@ -93,6 +94,7 @@ func TestSandbox(t *testing.T) {
 			}
 			return "round 1 ok", nil
 		},
+		Customers:  []traffic.Customer{{Persona: traffic.Personas[1], Identifier: "AT-daily"}},
 		EndpointID: "ep-1", KeyID: signer.KeyID(), PublicKey: signer.Public(), Clock: clock.NewTest(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)),
 		Admin: func(args ...string) (string, error) {
 			admin = append(admin, args)
@@ -251,6 +253,37 @@ func TestSandbox(t *testing.T) {
 	parkedOut = "something else\n"
 	if got := send("/receiver/up", url.Values{}); !strings.Contains(got, "gateway admin parked printed a line it should not") {
 		t.Errorf("a line of gateway admin parked the page cannot read:\n%s", got)
+	}
+
+	// The traffic: started with a seed, it sends that seed's payments of the
+	// customers to the rail for the tenant until stopped.
+	if got := send("/traffic/start", url.Values{"seed": {"x"}, "day_seconds": {"1"}}); !strings.Contains(got, "seed: must be a whole number") {
+		t.Errorf("a seed that is no number:\n%s", got)
+	}
+	if got := send("/traffic/start", url.Values{"seed": {"5"}, "day_seconds": {"1"}}); !strings.Contains(got, "The traffic runs with seed 5.") ||
+		!strings.Contains(got, "Running with seed 5") || !strings.Contains(got, "<td>AT-daily</td>") {
+		t.Errorf("the traffic started:\n%s", got)
+	}
+	first := func() *gatewayv1.SendPaymentRequest {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for i, m := range r.got {
+			if p, ok := m.(*gatewayv1.SendPaymentRequest); ok && strings.HasPrefix(p.Ref, "trf-5-") && r.tenants[i] == "tenant-1" {
+				return p
+			}
+		}
+		return nil
+	}
+	for deadline := time.Now().Add(10 * time.Second); first() == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the rail got no payment of the traffic")
+		}
+	}
+	if p := first(); p.Identifier != "AT-daily" {
+		t.Errorf("the traffic's payment: %v", p)
+	}
+	if got := send("/traffic/stop", url.Values{}); !strings.Contains(got, "The traffic is stopped.") || !strings.Contains(got, "Stopped. Seed 5") {
+		t.Errorf("the traffic stopped:\n%s", got)
 	}
 
 	// A form of another site is refused.

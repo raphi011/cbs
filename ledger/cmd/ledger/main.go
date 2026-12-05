@@ -57,6 +57,10 @@ const usage = `usage: ledger <command>
   admin create-tenant
              register a new tenant and print its id.
              Needs LEDGER_OWNER_DSN.
+
+  admin check-invariants
+             run one pass of the invariant monitor and fail if an invariant
+             is broken. Reads LEDGER_MONITOR_DSN, or LEDGER_APP_DSN without it.
 `
 
 func main() {
@@ -94,6 +98,15 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		_, err = fmt.Fprintln(out, tenantID)
 		return err
+	case len(args) == 2 && args[0] == "admin" && args[1] == "check-invariants":
+		dsn := os.Getenv("LEDGER_MONITOR_DSN")
+		if dsn == "" {
+			var err error
+			if dsn, err = env("LEDGER_APP_DSN"); err != nil {
+				return err
+			}
+		}
+		return app.Check(ctx, dsn, clock.System{})
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return errors.New("unknown command")

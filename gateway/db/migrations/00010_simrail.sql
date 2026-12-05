@@ -3,7 +3,8 @@
 -- The simulated rail's payments: one row per end-to-end reference, so a
 -- message that is delivered twice finds its row. status says how far the
 -- payment is at Core; a step moves it from the status it read, or not at
--- all.
+-- all. capturing and releasing: an answer of the scheme took the held
+-- payment and is asking Core.
 CREATE TABLE simrail_payments (
     tenant_id         uuid NOT NULL,
     ref               text NOT NULL CHECK (octet_length(ref) BETWEEN 1 AND 100),
@@ -30,9 +31,9 @@ CREATE TABLE simrail_payments (
     PRIMARY KEY (tenant_id, ref),
     CHECK (CASE direction
         WHEN 'in' THEN status IN ('received', 'posted', 'rejected', 'suspense', 'applied', 'returned')
-        ELSE status IN ('requested', 'refused', 'held', 'released', 'captured', 'failed', 'returned', 'suspense', 'applied')
+        ELSE status IN ('requested', 'refused', 'held', 'capturing', 'releasing', 'released', 'captured', 'failed', 'returned', 'suspense', 'applied')
     END),
-    CHECK (status IN ('received', 'requested', 'held')
+    CHECK (status IN ('received', 'requested', 'held', 'capturing')
         OR (identifier IS NULL AND counterparty_name IS NULL AND reference_text IS NULL))
 );
 

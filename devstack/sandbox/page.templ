@@ -1,13 +1,14 @@
 package sandbox
 
 import (
+	"github.com/raphi011/cbs/devstack/traffic"
 	"github.com/raphi011/cbs/platform/money"
 	"net/url"
 	"strconv"
 	"strings"
 )
 
-templ page(cfg Config, running map[string]bool, o outcome, payments []payment, wh webhooksView) {
+templ page(cfg Config, running map[string]bool, o outcome, payments []payment, wh webhooksView, tr traffic.Status) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -241,6 +242,46 @@ templ page(cfg Config, running map[string]bool, o outcome, payments []payment, w
 					<button>Run a round</button>
 				</form>
 			</section>
+			<section>
+				<h2>Traffic</h2>
+				<p>The customers of { strconv.Itoa(len(cfg.Customers)) } accounts pay in and out on the simulated rail as their persona does, and the scheme answers and settles each day. A seed sends the same payments every time; what was sent before is a duplicate to the rail.</p>
+				<table>
+					<tr>
+						<th>Persona</th>
+						<th>Accounts</th>
+						<th>What it does</th>
+					</tr>
+					for _, p := range traffic.Personas {
+						<tr>
+							<td>{ p.Name }</td>
+							<td>{ accountsOf(cfg, p) }</td>
+							<td>{ p.About }</td>
+						</tr>
+					}
+				</table>
+				if tr.Running {
+					<p>Running with seed { strconv.FormatUint(tr.Seed, 10) }: simulated day { strconv.Itoa(tr.Day + 1) }, { strconv.Itoa(tr.Sent) } sent, { strconv.Itoa(tr.Failed) } not taken by the rail.</p>
+					<form method="post" action="/traffic/stop"><button>Stop</button></form>
+				} else {
+					if tr.Sent > 0 {
+						<p>Stopped. Seed { strconv.FormatUint(tr.Seed, 10) } got to simulated day { strconv.Itoa(tr.Day + 1) }: { strconv.Itoa(tr.Sent) } sent, { strconv.Itoa(tr.Failed) } not taken by the rail.</p>
+					}
+					<form method="post" action="/traffic/start">
+						<label>
+							Seed
+							<input name="seed" size="20" placeholder="random"/>
+						</label>
+						<label>
+							A simulated day takes, in seconds
+							<input name="day_seconds" size="5" value="60" required/>
+						</label>
+						<button>Start</button>
+					</form>
+				}
+				if tr.LastError != "" {
+					<p>The last one not taken: { tr.LastError }</p>
+				}
+			</section>
 		</body>
 	</html>
 }
@@ -279,4 +320,15 @@ func answers(p payment) []string {
 		return []string{"return"}
 	}
 	return nil
+}
+
+// accountsOf lists the identifiers of a persona's accounts.
+func accountsOf(cfg Config, p *traffic.Persona) string {
+	var ids []string
+	for _, c := range cfg.Customers {
+		if c.Persona == p {
+			ids = append(ids, c.Identifier)
+		}
+	}
+	return strings.Join(ids, ", ")
 }

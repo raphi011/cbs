@@ -6,7 +6,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING;
 SELECT * FROM simrail_payments WHERE tenant_id = $1 AND ref = $2;
 
 -- Moves a payment on from the status its step read. The personal fields go
--- with the first status that needs them no more.
+-- with the first status that needs them no more: the capture sends them.
 -- name: Advance :execrows
 UPDATE simrail_payments SET
     status = sqlc.arg(status),
@@ -15,9 +15,9 @@ UPDATE simrail_payments SET
                       ELSE coalesce(sqlc.narg(account_id), account_id) END,
     hold_id = coalesce(sqlc.narg(hold_id), hold_id),
     suspense_item_id = coalesce(sqlc.narg(suspense_item_id), suspense_item_id),
-    identifier = CASE WHEN sqlc.arg(status) = 'held' THEN identifier END,
-    counterparty_name = CASE WHEN sqlc.arg(status) = 'held' THEN counterparty_name END,
-    reference_text = CASE WHEN sqlc.arg(status) = 'held' THEN reference_text END,
+    identifier = CASE WHEN sqlc.arg(status) IN ('held', 'capturing') THEN identifier END,
+    counterparty_name = CASE WHEN sqlc.arg(status) IN ('held', 'capturing') THEN counterparty_name END,
+    reference_text = CASE WHEN sqlc.arg(status) IN ('held', 'capturing') THEN reference_text END,
     updated_at = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND ref = sqlc.arg(ref) AND status = sqlc.arg(from_status);
 

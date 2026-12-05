@@ -273,6 +273,17 @@ func (a *App) CheckInvariants(ctx context.Context) error {
 	return monitor.Run(ctx, a.monitors, a.cfg.Clock, monitor.Options{Sample: a.cfg.MonitorSample, Window: a.cfg.MonitorWindow})
 }
 
+// Check is one pass of the invariant monitor on a database, as ledger_app,
+// without a service: `ledger admin check-invariants`.
+func Check(ctx context.Context, dsn string, c clock.Clock) error {
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return monitor.Run(ctx, &tenant.Router{Default: pool}, c, monitor.Options{Sample: DefaultMonitorSample, Window: DefaultMonitorWindow})
+}
+
 // CreateTenant registers a new active tenant and returns its id. It needs
 // the owner role: ledger_app can read the tenant list, not write it.
 func CreateTenant(ctx context.Context, ownerDSN string, c clock.Clock) (id.ID, error) {
