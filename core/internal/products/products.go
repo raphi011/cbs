@@ -49,18 +49,38 @@ func TermsOf(ctx context.Context, db store.DBTX, productID id.ID, version int32)
 	return store.New(db).Terms(ctx, store.TermsParams{ProductID: productID, Version: version})
 }
 
+// SigningClause is a clause of the signing rule a version gives a new
+// account.
+type SigningClause = store.SigningClausesRow
+
+// SigningRule is the rule a version gives a new account; none: the opening
+// brings it.
+func SigningRule(ctx context.Context, db store.DBTX, productID id.ID, version int32) ([]SigningClause, error) {
+	return store.New(db).SigningClauses(ctx, store.SigningClausesParams{ProductID: productID, Version: version})
+}
+
 // Create adds a product with its version 1. ownerKinds are the kinds of
-// party that may own its accounts.
-func Create(ctx context.Context, db store.DBTX, tenantID, productID id.ID, code, kind string, ownerKinds []string, assetID, entityID id.ID, terms Terms, now time.Time) error {
+// party that may own its accounts, signing the rule it gives them.
+func Create(ctx context.Context, db store.DBTX, tenantID, productID id.ID, code, kind string, ownerKinds []string, signing []SigningClause, assetID, entityID id.ID, terms Terms, now time.Time) error {
 	q := store.New(db)
 	err := q.InsertProduct(ctx, store.InsertProductParams{TenantID: tenantID, ProductID: productID, EntityID: entityID, Code: code, Kind: kind})
 	if err != nil {
 		return err
 	}
-	return q.InsertVersion(ctx, store.InsertVersionParams{
+	err = q.InsertVersion(ctx, store.InsertVersionParams{
 		TenantID: tenantID, ProductID: productID, Version: 1, AssetID: assetID,
 		CreatedAt:  pgtype.Timestamptz{Time: now, Valid: true},
 		CalendarID: terms.CalendarID, MonthlyFee: terms.MonthlyFee, FeeInsufficientFunds: terms.FeeInsufficientFunds,
 		OwnerKinds: ownerKinds,
 	})
+	for i, c := range signing {
+		if err != nil {
+			break
+		}
+		err = q.InsertSigningClause(ctx, store.InsertSigningClauseParams{
+			TenantID: tenantID, ProductID: productID, Version: 1, Clause: int32(i),
+			Classes: c.Classes, Signers: c.Signers, AmountLimit: c.AmountLimit,
+		})
+	}
+	return err
 }

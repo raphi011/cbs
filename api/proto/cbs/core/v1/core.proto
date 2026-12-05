@@ -33,8 +33,8 @@ import "google/protobuf/timestamp.proto";
 //
 // Some commands need a checker: OpenAccount, UnblockAccount, FreezeAccount,
 // UnfreezeAccount, SetOverdraftLimit, PostManualAdjustment, SetPartyRole,
-// CloseAccount, MoveIdentifier, CreateEntity, ClearSuspenseItem and
-// SetHookPolicy.
+// SetSigningRule, CloseAccount, MoveIdentifier, CreateEntity,
+// ClearSuspenseItem and SetHookPolicy.
 // Such a command checks the state, records an approval and answers with its
 // id; nothing else changes. Approve, by someone other than its maker,
 // executes it; Reject ends it.
@@ -54,6 +54,7 @@ service CoreService {
   rpc SetOverdraftLimit(SetOverdraftLimitRequest) returns (SetOverdraftLimitResponse);
   rpc PostManualAdjustment(PostManualAdjustmentRequest) returns (PostManualAdjustmentResponse);
   rpc SetPartyRole(SetPartyRoleRequest) returns (SetPartyRoleResponse);
+  rpc SetSigningRule(SetSigningRuleRequest) returns (SetSigningRuleResponse);
   rpc CloseAccount(CloseAccountRequest) returns (CloseAccountResponse);
   rpc CompleteClosure(CompleteClosureRequest) returns (CompleteClosureResponse);
   rpc Approve(ApproveRequest) returns (ApproveResponse);
@@ -159,6 +160,27 @@ enum PartyKind {
   PARTY_KIND_LEGAL = 2;
 }
 
+// A party with a class signs for the account; the account's signing rule
+// says how many of which classes sign together.
+enum SigningClass {
+  SIGNING_CLASS_UNSPECIFIED = 0;
+  SIGNING_CLASS_A = 1;
+  SIGNING_CLASS_B = 2;
+}
+
+// One way to sign: `signers` parties of the classes, together. A rule has 1
+// to 8 clauses, and at least one of them without an amount.
+message SigningClause {
+  repeated SigningClass classes = 1; // 1 or 2, each once
+  int32 signers = 2; // 1 to 9
+  string amount_limit = 3; // up to this amount, in the asset's smallest unit, greater than 0; empty: any amount
+}
+
+message AccountSigner {
+  string party_id = 1; // a known natural person
+  SigningClass signing_class = 2;
+}
+
 enum PartyStatus {
   PARTY_STATUS_UNSPECIFIED = 0;
   PARTY_STATUS_UNVERIFIED = 1;
@@ -178,12 +200,21 @@ message OpenAccountRequest {
   string product_code = 2; // of a product of the entity
   string party_id = 3; // the owner: a known party of a kind the product is for
   string entity_code = 4;
+  // Who signs for the account. The owner is one of them only if listed; the
+  // others become signatories. Empty together with signing_rule: the owner
+  // signs as A under the product's rule.
+  repeated AccountSigner signers = 5;
+  // Empty: the product's rule. Its signers can fulfil every clause.
+  repeated SigningClause signing_rule = 6;
 }
 
 message OpenAccountResponse {
   reserved 2;
 
-  string rejection_reason = 1; // entity_not_found, product_not_found, party_not_found, party_kind_not_eligible, asset_delisted, number_range_unavailable
+  // entity_not_found, product_not_found, party_not_found,
+  // party_kind_not_eligible, signatory_not_natural, signing_rule_required,
+  // signing_rule_unsatisfiable, asset_delisted, number_range_unavailable
+  string rejection_reason = 1;
   string approval_id = 3; // empty if the account is opened
   string iban = 4; // the account's, once it is active
   string account_id = 5; // of an account opened at once
@@ -290,17 +321,36 @@ message PostManualAdjustmentResponse {
 
 // Needs a checker. Gives a known party its one role on the account, or with
 // remove takes the party off it. An account keeps an owner, and only a
-// natural person is a signatory.
+// natural person signs: a signatory has a signing class, an owner or a
+// joint holder may, a beneficiary has none. The account's signers stay
+// enough for its signing rule.
 message SetPartyRoleRequest {
   CommandMeta meta = 1;
   string account_id = 2;
   string party_id = 3;
   PartyRole role = 4; // unspecified with remove
   bool remove = 5;
+  SigningClass signing_class = 6;
 }
 
 message SetPartyRoleResponse {
-  string rejection_reason = 1; // account_not_found, account_closed, party_not_found, signatory_not_natural, party_role_not_found, last_owner
+  // account_not_found, account_closed, party_not_found,
+  // signatory_not_natural, party_role_not_found, last_owner,
+  // signing_rule_unsatisfiable
+  string rejection_reason = 1;
+  string approval_id = 2;
+}
+
+// Needs a checker. Gives the account a new signing rule, which its signers
+// can fulfil: every clause finds enough of them.
+message SetSigningRuleRequest {
+  CommandMeta meta = 1;
+  string account_id = 2;
+  repeated SigningClause clauses = 3;
+}
+
+message SetSigningRuleResponse {
+  string rejection_reason = 1; // account_not_found, account_closed, signing_rule_unsatisfiable
   string approval_id = 2;
 }
 
@@ -403,6 +453,7 @@ message PendingCommand {
     SetHookPolicyRequest set_hook_policy = 11;
     FreezeAccountRequest freeze_account = 12;
     UnfreezeAccountRequest unfreeze_account = 13;
+    SetSigningRuleRequest set_signing_rule = 14;
   }
   // The IBAN the request of an opening reserved.
   string reserved_iban = 10;
@@ -491,6 +542,8 @@ message Account {
   repeated Identifier identifiers = 11; // by type and value, the retired ones too
   bool frozen = 12; // FreezeAccount was approved and UnfreezeAccount was not
   string entity_code = 13; // the legal entity whose account it is
+  repeated SigningClause signing_rule = 14;
+  int32 signing_rule_version = 15; // from 1, one more with every change
 }
 
 // What the outside world names an account by. Type and value are unique in
@@ -657,6 +710,7 @@ message AccountParty {
   PartyRole role = 2;
   PartyStatus status = 3;
   PartyKind kind = 4;
+  SigningClass signing_class = 5; // unspecified: the party does not sign
 }
 
 message GetAccountRequest {

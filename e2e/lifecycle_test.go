@@ -693,8 +693,12 @@ func TestPartyKind(t *testing.T) {
 		t.Errorf("the refused openings reserved %d identifiers", got)
 	}
 
-	// The company's account, pending until the company is verified.
-	account := e.approve(open(coreapp.ProductBusinessAccount, "acme").ApprovalId).AccountId
+	// The company's account, pending until the company is verified. Its
+	// director signs (TestSigningRule).
+	account := e.approve(call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{
+		Meta: e.meta(), ProductCode: coreapp.ProductBusinessAccount, EntityCode: coreapp.EntityMain, PartyId: "acme",
+		Signers: []*corev1.AccountSigner{{PartyId: party, SigningClass: classA}}, SigningRule: []*corev1.SigningClause{clause(1, "", classA)},
+	}).ApprovalId).AccountId
 	if a := e.account(account); a.Status != "pending" || a.ProductCode != coreapp.ProductBusinessAccount || a.Parties[0].Kind != legal {
 		t.Fatalf("the company's account: %v", a)
 	}
@@ -702,7 +706,7 @@ func TestPartyKind(t *testing.T) {
 	if resp := set("acme", natural, corev1.PartyStatus_PARTY_STATUS_VERIFIED); resp.RejectionReason != "party_kind_fixed" || len(resp.ActivatedAccountIds) != 0 {
 		t.Errorf("a company made a natural person: %v", resp)
 	}
-	if a := e.account(account); a.Status != "pending" || a.Parties[0].Kind != legal || a.Parties[0].Status != corev1.PartyStatus_PARTY_STATUS_UNVERIFIED {
+	if a := e.account(account); a.Status != "pending" || a.Parties[0].PartyId != "acme" || a.Parties[0].Kind != legal || a.Parties[0].Status != corev1.PartyStatus_PARTY_STATUS_UNVERIFIED {
 		t.Errorf("after the refused change: %v", a)
 	}
 	if resp := set("acme", legal, corev1.PartyStatus_PARTY_STATUS_VERIFIED); resp.RejectionReason != "" || !slices.Equal(resp.ActivatedAccountIds, []string{account}) {
@@ -716,14 +720,22 @@ func TestPartyKind(t *testing.T) {
 func TestPartyRoles(t *testing.T) {
 	e := newEnv(t)
 	account := e.open()
-	role := func(partyID string, r corev1.PartyRole, remove bool) *corev1.SetPartyRoleResponse {
+	// role asks for it; a signatory signs as B unless a class is given.
+	role := func(partyID string, r corev1.PartyRole, remove bool, class ...corev1.SigningClass) *corev1.SetPartyRoleResponse {
 		t.Helper()
-		return call(t, e.c.SetPartyRole, &corev1.SetPartyRoleRequest{Meta: e.meta(), AccountId: account, PartyId: partyID, Role: r, Remove: remove})
+		req := &corev1.SetPartyRoleRequest{Meta: e.meta(), AccountId: account, PartyId: partyID, Role: r, Remove: remove}
+		if r == corev1.PartyRole_PARTY_ROLE_SIGNATORY {
+			req.SigningClass = classB
+		}
+		if len(class) > 0 {
+			req.SigningClass = class[0]
+		}
+		return call(t, e.c.SetPartyRole, req)
 	}
 	parties := func() (out []string) {
 		t.Helper()
 		for _, p := range e.account(account).Parties {
-			out = append(out, p.PartyId+" "+p.Role.String()+" "+p.Status.String())
+			out = append(out, strings.TrimSuffix(p.PartyId+" "+p.Role.String()+" "+p.Status.String()+" "+signingClassName[p.SigningClass], " "))
 		}
 		return out
 	}
@@ -739,7 +751,7 @@ func TestPartyRoles(t *testing.T) {
 	}
 	e.approve(role("acme", corev1.PartyRole_PARTY_ROLE_BENEFICIARY, false).ApprovalId)
 	e.approve(role("p9", corev1.PartyRole_PARTY_ROLE_SIGNATORY, false).ApprovalId)
-	if got := parties(); !slices.Equal(got, []string{"acme PARTY_ROLE_BENEFICIARY PARTY_STATUS_VERIFIED", "p9 PARTY_ROLE_SIGNATORY PARTY_STATUS_UNVERIFIED", party + " PARTY_ROLE_OWNER PARTY_STATUS_VERIFIED"}) {
+	if got := parties(); !slices.Equal(got, []string{"acme PARTY_ROLE_BENEFICIARY PARTY_STATUS_VERIFIED", "p9 PARTY_ROLE_SIGNATORY PARTY_STATUS_UNVERIFIED B", party + " PARTY_ROLE_OWNER PARTY_STATUS_VERIFIED A"}) {
 		t.Errorf("parties: %v", got)
 	}
 	e.approve(role("acme", 0, true).ApprovalId)
@@ -749,7 +761,7 @@ func TestPartyRoles(t *testing.T) {
 		t.Fatalf("the request alone changed the parties: %v", got)
 	}
 	e.approve(joint.ApprovalId)
-	if got := parties(); !slices.Equal(got, []string{"p9 PARTY_ROLE_JOINT_HOLDER PARTY_STATUS_UNVERIFIED", party + " PARTY_ROLE_OWNER PARTY_STATUS_VERIFIED"}) {
+	if got := parties(); !slices.Equal(got, []string{"p9 PARTY_ROLE_JOINT_HOLDER PARTY_STATUS_UNVERIFIED", party + " PARTY_ROLE_OWNER PARTY_STATUS_VERIFIED A"}) {
 		t.Errorf("parties: %v", got)
 	}
 	// An account keeps an owner.
@@ -764,21 +776,29 @@ func TestPartyRoles(t *testing.T) {
 	if resp := role("nobody", 0, true); resp.RejectionReason != "party_role_not_found" {
 		t.Errorf("remove a party that has no role: %v", resp)
 	}
-	// With a second owner the first can go. Asked for twice, the second
-	// approval meets an account without that party.
+	// With a second owner, who signs as the first did, the first can go.
+	// Asked for twice, the second approval meets an account without that
+	// party.
 	e.approve(role("p9", corev1.PartyRole_PARTY_ROLE_OWNER, false).ApprovalId)
+	if resp := role(party, 0, true); resp.RejectionReason != "signing_rule_unsatisfiable" {
+		t.Errorf("removing the only party that signs: %v", resp)
+	}
+	e.approve(role("p9", corev1.PartyRole_PARTY_ROLE_OWNER, false, classA).ApprovalId)
 	first, second := role(party, 0, true), role(party, 0, true)
 	e.approve(first.ApprovalId)
 	if got := e.decide(second.ApprovalId).RejectionReason; got != "party_role_not_found" {
 		t.Errorf("removing the party again: %q", got)
 	}
-	if got := parties(); !slices.Equal(got, []string{"p9 PARTY_ROLE_OWNER PARTY_STATUS_UNVERIFIED"}) {
+	if got := parties(); !slices.Equal(got, []string{"p9 PARTY_ROLE_OWNER PARTY_STATUS_UNVERIFIED A"}) {
 		t.Errorf("parties: %v", got)
 	}
 	for name, req := range map[string]*corev1.SetPartyRoleRequest{
-		"role and remove": {Meta: e.meta(), AccountId: account, PartyId: "x", Role: corev1.PartyRole_PARTY_ROLE_OWNER, Remove: true},
-		"neither":         {Meta: e.meta(), AccountId: account, PartyId: "x"},
-		"no party":        {Meta: e.meta(), AccountId: account, Role: corev1.PartyRole_PARTY_ROLE_OWNER},
+		"role and remove":             {Meta: e.meta(), AccountId: account, PartyId: "x", Role: corev1.PartyRole_PARTY_ROLE_OWNER, Remove: true},
+		"neither":                     {Meta: e.meta(), AccountId: account, PartyId: "x"},
+		"no party":                    {Meta: e.meta(), AccountId: account, Role: corev1.PartyRole_PARTY_ROLE_OWNER},
+		"a signatory without a class": {Meta: e.meta(), AccountId: account, PartyId: "x", Role: corev1.PartyRole_PARTY_ROLE_SIGNATORY},
+		"a beneficiary who signs":     {Meta: e.meta(), AccountId: account, PartyId: "x", Role: corev1.PartyRole_PARTY_ROLE_BENEFICIARY, SigningClass: classA},
+		"a class with remove":         {Meta: e.meta(), AccountId: account, PartyId: "x", Remove: true, SigningClass: classA},
 	} {
 		if code := codeOf(e.c.SetPartyRole, req); code != connect.CodeInvalidArgument {
 			t.Errorf("%s: %v", name, code)

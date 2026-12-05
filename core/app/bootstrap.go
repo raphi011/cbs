@@ -258,8 +258,15 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		if err := identifiers.CreateRange(ctx, tx, b.TenantID, entityID, ibanCountry, ibanBankCode, ibanAccountDigits); err != nil {
 			return err
 		}
+		// A person signs alone for the own account; a company's rule comes
+		// with its opening.
+		alone := []products.SigningClause{{Classes: []string{"A"}, Signers: 1}}
 		for code, ownerKind := range map[string]string{ProductCurrentAccount: parties.Natural, ProductBusinessAccount: parties.Legal} {
-			err = products.Create(ctx, tx, b.TenantID, id.New(b.Clock), code, products.KindCurrentAccount, []string{ownerKind}, assetID, entityID, terms, b.Clock.Now())
+			signing := alone
+			if ownerKind == parties.Legal {
+				signing = nil
+			}
+			err = products.Create(ctx, tx, b.TenantID, id.New(b.Clock), code, products.KindCurrentAccount, []string{ownerKind}, signing, assetID, entityID, terms, b.Clock.Now())
 			if err != nil {
 				return err
 			}

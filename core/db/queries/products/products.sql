@@ -22,3 +22,10 @@ SELECT calendar_id, monthly_fee, fee_insufficient_funds FROM product_versions WH
 
 -- name: Entity :one
 SELECT entity_id FROM products WHERE product_id = $1;
+
+-- name: InsertSigningClause :exec
+INSERT INTO product_signing_clauses (tenant_id, product_id, version, clause, classes, signers, amount_limit)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: SigningClauses :many
+SELECT classes, signers, amount_limit FROM product_signing_clauses WHERE product_id = $1 AND version = $2 ORDER BY clause;

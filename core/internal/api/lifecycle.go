@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
@@ -79,6 +80,8 @@ func describe(cmd *corev1.PendingCommand) (commandType, accountID string) {
 		return "PostManualAdjustment", c.PostManualAdjustment.GetAccountId()
 	case *corev1.PendingCommand_SetPartyRole:
 		return "SetPartyRole", c.SetPartyRole.GetAccountId()
+	case *corev1.PendingCommand_SetSigningRule:
+		return "SetSigningRule", c.SetSigningRule.GetAccountId()
 	case *corev1.PendingCommand_CloseAccount:
 		return "CloseAccount", c.CloseAccount.GetAccountId()
 	case *corev1.PendingCommand_MoveIdentifier:
@@ -123,6 +126,9 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 			return a, "", err
 		case !slices.Contains(product.OwnerKinds, kind):
 			return a, "party_kind_not_eligible", nil
+		}
+		if _, _, rejection, err := openingSigners(ctx, tx, cmd.GetOpenAccount(), product); err != nil || rejection != "" {
+			return a, rejection, err
 		}
 		// The Ledger opens no account in a delisted asset, and has no
 		// rejection to say so.
@@ -194,16 +200,11 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 				had = r.Role
 			}
 		}
+		class := signingClasses[c.GetSigningClass()]
 		if !c.GetRemove() {
-			// Only a natural person signs (book D18).
-			kind, err := parties.Kind(ctx, tx, c.GetPartyId())
-			switch {
-			case errors.Is(err, parties.ErrNotFound):
-				return a, "party_not_found", nil
-			case err != nil:
-				return a, "", err
-			case partyRoles[c.GetRole()] == parties.Signatory && kind != parties.Natural:
-				return a, "signatory_not_natural", nil
+			rejection, err := signs(ctx, tx, c.GetPartyId())
+			if err != nil || rejection == "party_not_found" || rejection != "" && class != "" {
+				return a, rejection, err
 			}
 		}
 		switch {
@@ -211,6 +212,23 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 			return a, "party_role_not_found", nil
 		case had == parties.Owner && owners == 1 && partyRoles[c.GetRole()] != parties.Owner:
 			return a, "last_owner", nil
+		}
+		// The signers that are left can fulfil the rule (ch. 9).
+		_, rule, err := parties.Rule(ctx, tx, a.AccountID)
+		if err != nil {
+			return a, "", err
+		}
+		if !fulfils(shownClauses(rule), signersOf(roles, c.GetPartyId(), class)) {
+			return a, "signing_rule_unsatisfiable", nil
+		}
+	}
+	if c := cmd.GetSetSigningRule(); c != nil {
+		roles, err := parties.Roles(ctx, tx, a.AccountID)
+		if err != nil {
+			return a, "", err
+		}
+		if !fulfils(c.GetClauses(), signersOf(roles, "", "")) {
+			return a, "signing_rule_unsatisfiable", nil
 		}
 	}
 	if c := cmd.GetMoveIdentifier(); c != nil {
@@ -307,9 +325,29 @@ func (s *Service) OpenAccount(ctx context.Context, req *connect.Request[corev1.O
 	if err := text("party_id", m.GetPartyId()); err != nil {
 		return nil, err
 	}
+	if err := validRule("signing_rule", m.GetSigningRule()); err != nil {
+		return nil, err
+	}
+	if len(m.GetSigners()) > maxSigners {
+		return nil, invalid("signers: at most %d", maxSigners)
+	}
+	var signers strings.Builder
+	for i, signer := range m.GetSigners() {
+		if err := text(fmt.Sprintf("signers[%d].party_id", i), signer.GetPartyId()); err != nil {
+			return nil, err
+		}
+		if signingClasses[signer.GetSigningClass()] == "" {
+			return nil, invalid("signers[%d].signing_class: must be A or B", i)
+		}
+		if slices.ContainsFunc(m.GetSigners()[:i], func(s *corev1.AccountSigner) bool { return s.GetPartyId() == signer.GetPartyId() }) {
+			return nil, invalid("signers[%d].party_id: named twice", i)
+		}
+		signers.WriteString(signer.GetPartyId() + "=" + signingClasses[signer.GetSigningClass()] + ";")
+	}
 	resp := &corev1.OpenAccountResponse{}
 	pending := &corev1.PendingCommand{Command: &corev1.PendingCommand_OpenAccount{OpenAccount: m}}
-	err := s.request(ctx, req, m.GetMeta(), commandlog.Hash("OpenAccount", m.GetProductCode(), m.GetPartyId(), m.GetEntityCode()), resp, nil, pending,
+	hash := commandlog.Hash("OpenAccount", m.GetProductCode(), m.GetPartyId(), m.GetEntityCode(), signers.String(), ruleText(m.GetSigningRule()))
+	err := s.request(ctx, req, m.GetMeta(), hash, resp, nil, pending,
 		func(rejection, approvalID string) {
 			resp.RejectionReason, resp.ApprovalId, resp.Iban = rejection, approvalID, pending.GetReservedIban()
 		})
@@ -437,8 +475,16 @@ func (s *Service) SetPartyRole(ctx context.Context, req *connect.Request[corev1.
 	if _, known := partyRoles[m.GetRole()]; known == m.GetRemove() {
 		return nil, invalid("either role is set or remove is true")
 	}
+	switch class, role := signingClasses[m.GetSigningClass()], partyRoles[m.GetRole()]; {
+	case m.GetSigningClass() != corev1.SigningClass_SIGNING_CLASS_UNSPECIFIED && class == "":
+		return nil, invalid("signing_class: must be A or B")
+	case role == parties.Signatory && class == "":
+		return nil, invalid("signing_class: a signatory has one")
+	case (role == parties.Beneficiary || m.GetRemove()) && class != "":
+		return nil, invalid("signing_class: only an owner, a joint holder or a signatory signs")
+	}
 	resp := &corev1.SetPartyRoleResponse{}
-	hash := commandlog.Hash("SetPartyRole", accountID.String(), m.GetPartyId(), m.GetRole().String(), strconv.FormatBool(m.GetRemove()))
+	hash := commandlog.Hash("SetPartyRole", accountID.String(), m.GetPartyId(), m.GetRole().String(), strconv.FormatBool(m.GetRemove()), m.GetSigningClass().String())
 	err = s.request(ctx, req, m.GetMeta(), hash, resp, &accountID,
 		&corev1.PendingCommand{Command: &corev1.PendingCommand_SetPartyRole{SetPartyRole: m}},
 		func(rejection, approvalID string) { resp.RejectionReason, resp.ApprovalId = rejection, approvalID })
@@ -610,7 +656,25 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 			Meta: ledgerMeta, EntityId: product.EntityID.String(), AssetId: product.AssetID.String(), Checked: true,
 			NormalSide: ledgerv1.Direction_DIRECTION_CREDIT, // a deposit: what the bank owes
 		}
-		return p, parties.SetRole(ctx, tx, tenantID, accountID, c.OpenAccount.GetPartyId(), parties.Owner)
+		// check found the signers and the rule good.
+		signers, rule, _, err := openingSigners(ctx, tx, c.OpenAccount, product)
+		if err != nil {
+			return p, err
+		}
+		ownerClass := ""
+		for _, signer := range signers {
+			if signer.GetPartyId() == c.OpenAccount.GetPartyId() {
+				ownerClass = signingClasses[signer.GetSigningClass()]
+				continue
+			}
+			if err := parties.SetRole(ctx, tx, tenantID, accountID, signer.GetPartyId(), parties.Signatory, signingClasses[signer.GetSigningClass()]); err != nil {
+				return p, err
+			}
+		}
+		if err := parties.SetRole(ctx, tx, tenantID, accountID, c.OpenAccount.GetPartyId(), parties.Owner, ownerClass); err != nil {
+			return p, err
+		}
+		return p, parties.AddRule(ctx, tx, tenantID, accountID, 1, storedClauses(rule), s.clock.Now())
 	case *corev1.PendingCommand_UnblockAccount:
 		a.BlockDebits = a.BlockDebits && !c.UnblockAccount.GetDebits()
 		a.BlockCredits = a.BlockCredits && !c.UnblockAccount.GetCredits()
@@ -656,26 +720,42 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 		if err != nil {
 			return p, err
 		}
-		had := ""
+		class := signingClasses[c.SetPartyRole.GetSigningClass()]
+		had, hadClass := "", ""
 		for _, r := range roles {
 			if r.PartyID == c.SetPartyRole.GetPartyId() {
-				had = r.Role
+				had, hadClass = r.Role, deref(r.SigningClass)
 			}
 		}
-		if had == role {
+		if had == role && hadClass == class {
 			return p, nil // the party has this role already: nothing changes, no event
 		}
 		if c.SetPartyRole.GetRemove() {
 			err = parties.RemoveRole(ctx, tx, a.AccountID, c.SetPartyRole.GetPartyId())
 		} else {
-			err = parties.SetRole(ctx, tx, tenantID, a.AccountID, c.SetPartyRole.GetPartyId(), role)
+			err = parties.SetRole(ctx, tx, tenantID, a.AccountID, c.SetPartyRole.GetPartyId(), role, class)
 		}
 		if err != nil {
 			return p, err
 		}
 		return p, s.emitAccount(ctx, tx, tenantID, a.AccountID, from, func(e *eventsv1.Event) {
 			e.Payload = &eventsv1.Event_AccountPartyRoleChanged{AccountPartyRoleChanged: &eventsv1.AccountPartyRoleChanged{
-				AccountId: a.AccountID.String(), PartyId: c.SetPartyRole.GetPartyId(), Role: role,
+				AccountId: a.AccountID.String(), PartyId: c.SetPartyRole.GetPartyId(), Role: role, SigningClass: class,
+			}}
+		})
+	case *corev1.PendingCommand_SetSigningRule:
+		// Core's own data: no Ledger call, the command ends here.
+		version, was, err := parties.Rule(ctx, tx, a.AccountID)
+		if err != nil || sameRule(shownClauses(was), c.SetSigningRule.GetClauses()) {
+			return p, err // the rule the account has: nothing changes, no event
+		}
+		now := storedClauses(c.SetSigningRule.GetClauses())
+		if err := parties.AddRule(ctx, tx, tenantID, a.AccountID, version+1, now, s.clock.Now()); err != nil {
+			return p, err
+		}
+		return p, s.emitAccount(ctx, tx, tenantID, a.AccountID, from, func(e *eventsv1.Event) {
+			e.Payload = &eventsv1.Event_AccountSigningRuleChanged{AccountSigningRuleChanged: &eventsv1.AccountSigningRuleChanged{
+				AccountId: a.AccountID.String(), Version: version + 1, Clauses: eventClauses(now),
 			}}
 		})
 	case *corev1.PendingCommand_MoveIdentifier:
@@ -861,10 +941,27 @@ func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 		}
 	}
 	roles, err := parties.Roles(ctx, tx, *in.AccountID)
-	if err != nil || len(roles) != 1 {
-		return nil, "", fmt.Errorf("intent %s: the account being opened has %d parties, want its owner: %w", in.IntentID, len(roles), err)
+	if err != nil {
+		return nil, "", err
 	}
-	partyStatus, err := parties.LockStatus(ctx, tx, roles[0].PartyID)
+	owner := ""
+	var signers []*eventsv1.Signer
+	for _, r := range roles {
+		if r.Role == parties.Owner {
+			owner = r.PartyID
+		}
+		if r.SigningClass != nil {
+			signers = append(signers, &eventsv1.Signer{PartyId: r.PartyID, SigningClass: *r.SigningClass})
+		}
+	}
+	if owner == "" {
+		return nil, "", fmt.Errorf("intent %s: the account being opened has no owner", in.IntentID)
+	}
+	_, rule, err := parties.Rule(ctx, tx, *in.AccountID)
+	if err != nil {
+		return nil, "", err
+	}
+	partyStatus, err := parties.LockStatus(ctx, tx, owner)
 	if err != nil {
 		return nil, "", err
 	}
@@ -887,8 +984,8 @@ func applyOpenAccount(ctx context.Context, s *Service, tx pgx.Tx, in intents.Int
 	err = s.emitAccount(ctx, tx, in.TenantID, a.AccountID, originOf(in), func(e *eventsv1.Event) {
 		e.Payload = &eventsv1.Event_AccountOpened{AccountOpened: &eventsv1.AccountOpened{
 			AccountId: a.AccountID.String(), ProductCode: productCode, ProductVersion: a.ProductVersion,
-			AssetId: sent.GetAssetId(), EntityId: sent.GetEntityId(), OwnerPartyId: roles[0].PartyID, Status: status,
-			LedgerAccountId: ids[0].String(),
+			AssetId: sent.GetAssetId(), EntityId: sent.GetEntityId(), OwnerPartyId: owner, Status: status,
+			LedgerAccountId: ids[0].String(), Signers: signers, SigningRule: eventClauses(rule),
 		}}
 	})
 	if err == nil && status == accounts.StatusActive {

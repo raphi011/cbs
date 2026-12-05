@@ -58,6 +58,34 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) er
 	return err
 }
 
+const insertSigningClause = `-- name: InsertSigningClause :exec
+INSERT INTO product_signing_clauses (tenant_id, product_id, version, clause, classes, signers, amount_limit)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertSigningClauseParams struct {
+	TenantID    id.ID
+	ProductID   id.ID
+	Version     int32
+	Clause      int32
+	Classes     []string
+	Signers     int32
+	AmountLimit *money.Amount
+}
+
+func (q *Queries) InsertSigningClause(ctx context.Context, arg InsertSigningClauseParams) error {
+	_, err := q.db.Exec(ctx, insertSigningClause,
+		arg.TenantID,
+		arg.ProductID,
+		arg.Version,
+		arg.Clause,
+		arg.Classes,
+		arg.Signers,
+		arg.AmountLimit,
+	)
+	return err
+}
+
 const insertVersion = `-- name: InsertVersion :exec
 INSERT INTO product_versions (tenant_id, product_id, version, asset_id, created_at,
                               calendar_id, monthly_fee, fee_insufficient_funds, owner_kinds)
@@ -128,6 +156,41 @@ func (q *Queries) LatestVersion(ctx context.Context, arg LatestVersionParams) (L
 		&i.OwnerKinds,
 	)
 	return i, err
+}
+
+const signingClauses = `-- name: SigningClauses :many
+SELECT classes, signers, amount_limit FROM product_signing_clauses WHERE product_id = $1 AND version = $2 ORDER BY clause
+`
+
+type SigningClausesParams struct {
+	ProductID id.ID
+	Version   int32
+}
+
+type SigningClausesRow struct {
+	Classes     []string
+	Signers     int32
+	AmountLimit *money.Amount
+}
+
+func (q *Queries) SigningClauses(ctx context.Context, arg SigningClausesParams) ([]SigningClausesRow, error) {
+	rows, err := q.db.Query(ctx, signingClauses, arg.ProductID, arg.Version)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SigningClausesRow
+	for rows.Next() {
+		var i SigningClausesRow
+		if err := rows.Scan(&i.Classes, &i.Signers, &i.AmountLimit); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const terms = `-- name: Terms :one

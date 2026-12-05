@@ -210,7 +210,9 @@ The working answer is always the same shape: make one write the source of truth,
 
 **Rule.** The system that decides a command knows whether a party is a natural or a legal person, and nothing more about it. A product says which kinds may own it. Only natural persons sign, each through a role on the account, and the account's signing rule says who signs alone and who together.
 
-**Here.** `parties.kind`, fixed by `Put` in `core/db/queries/parties`; `product_versions.owner_kinds`; both checked in `check` (`core/internal/api/lifecycle.go`), with the signatory rule (C182). `TestPartyKind`, `TestPartyRoles`. The signing rule itself is not built (G209).
+A rule nobody can fulfil locks the money in, so it is refused when it is made, not found when a payment is due: every change of the rule or of the signers is checked against the other.
+
+**Here.** `parties.kind`, fixed by `Put` in `core/db/queries/parties`; `product_versions.owner_kinds`; both checked in `check` (`core/internal/api/lifecycle.go`) (C182). The rule and its signers: `core/internal/api/signing.go` (C183), `TestSigningRule`, `TestSigningAtOpening`. Nothing asks for a signature yet (G209).
 
 ### Maker-checker
 

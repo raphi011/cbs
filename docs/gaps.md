@@ -36,7 +36,8 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G63 Of the book's controls on manual adjustments only maker-checker is built (no thresholds, finance role, party-role exclusion, daily review, forced overdraw).
 - G64 Block, unblock, limit and closure carry no reason. `party_roles` keeps no history beyond approvals.
 - G65 Approvals never expire, cannot be withdrawn, and are not paged.
-- G209 The signing rule of ch. 9 is not built: an account has roles but no rule of who signs alone or together and up to which amount, no command names an acting party, and nothing makes a company's account have a natural signatory before it is used. It needs a channel that sends commands on a party's behalf (F2). A minor's guardian is a signatory like any other.
+- G209 Nothing asks for a signature: the signing rule of ch. 9 is kept and kept satisfiable (C183), but no command names an acting party, none waits for a second signer, and a signer's verification is never looked at. It needs a channel that sends commands on a party's behalf (F2).
+- G211 A product gives a default rule and no bounds: any well-formed rule is accepted for any account (product definitions, step 6). The console's opening form takes a rule without amounts only, because it does not know the product's asset; amounts are set on the account's page. `signing_rule_clauses` keeps no actor: who changed a rule is in the approval and the event.
 - G210 A product's owner kinds are set by the bootstrap and copied; no command changes them, and a new version cannot (products have one version until step 6). An account keeps its product when the rule would no longer admit its owner.
 - G66 `SetPartyStatus` racing an opening has no test. A pending account with a second, verified owner stays pending until that party is verified again.
 - G69 A constraint change that fails for good holds back every later one of its account until resolved (C81).

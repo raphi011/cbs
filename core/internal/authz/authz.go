@@ -44,6 +44,7 @@ var may = map[string][]Role{
 	"SetOverdraftLimit":     {Maker},
 	"PostManualAdjustment":  {Maker},
 	"SetPartyRole":          {Maker},
+	"SetSigningRule":        {Maker},
 	"CloseAccount":          {Maker},
 	"CompleteClosure":       {Maker},
 	"ResolveIntent":         {Maker},

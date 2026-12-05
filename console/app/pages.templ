@@ -156,7 +156,7 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, e
 							<td class="id">{ iban(a) }</td>
 							<td>
 								for _, p := range a.Parties {
-									<span class="id">{ p.PartyId }</span> { role(p.Role) }, { partyKind(p.Kind) }, { status(p.Status) }
+									<span class="id">{ p.PartyId }</span> { role(p.Role) }, { partyKind(p.Kind) }, { status(p.Status) }{ signsAs(p.SigningClass) }
 									<br/>
 								}
 							</td>
@@ -202,6 +202,14 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, e
 				<label>
 					Owner, a known party's id
 					<input name="party_id" class="id" list="parties" maxlength="255" required/>
+				</label>
+				<label>
+					Who signs, if not the owner alone
+					<input name="signers" class="id" placeholder="party=A party=B"/>
+				</label>
+				<label>
+					Signing rule, if not the product's
+					<input name="signing_rule" placeholder="1 of A; 2 of A B"/>
 				</label>
 				<button>Request an account</button>
 			</form>
@@ -694,10 +702,12 @@ templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.
 			<dt>Parties</dt>
 			<dd id="parties">
 				for _, p := range account.Parties {
-					<span class="id">{ p.PartyId }</span> { role(p.Role) }, { partyKind(p.Kind) }, { status(p.Status) }
+					<span class="id">{ p.PartyId }</span> { role(p.Role) }, { partyKind(p.Kind) }, { status(p.Status) }{ signsAs(p.SigningClass) }
 					<br/>
 				}
 			</dd>
+			<dt>Signing rule</dt>
+			<dd id="signing">{ u.rule(account.SigningRule) }, version { strconv.Itoa(int(account.SigningRuleVersion)) }</dd>
 			<dt>Opened</dt>
 			<dd>{ timestamp(account.OpenedAt) }</dd>
 			<dt>Asset</dt>
@@ -821,6 +831,26 @@ templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.
 						}
 						<option value="remove">remove from the account</option>
 					</select>
+				</label>
+				<label>
+					Signs
+					<select name="signing_class">
+						<option value="">not at all</option>
+						<option value="A">as A</option>
+						<option value="B">as B</option>
+					</select>
+				</label>
+				<button>Request the change</button>
+			</form>
+		</section>
+		<section>
+			<h3>Signing rule</h3>
+			<p>Who signs together, and up to which amount: clauses apart by a semicolon, one of them without an amount. The parties that sign must be enough for every clause.</p>
+			<form method="post" action={ templ.URL("/accounts/" + account.AccountId + "/rule") } hx-disabled-elt="find button" hx-push-url="false">
+				<input type="hidden" name="key" value={ form.key("rule") }/>
+				<label>
+					Rule
+					<input name="rule" placeholder="1 of A up to 5000.00; 2 of A B" required/>
 				</label>
 				<button>Request the change</button>
 			</form>

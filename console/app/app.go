@@ -529,10 +529,20 @@ func send[Req, Resp any](ctx context.Context, command func(context.Context, *con
 
 // open asks for an account; it exists once a checker approves.
 func (a *App) open(w http.ResponseWriter, r *http.Request) {
-	rejection, _, err := send(r.Context(), a.core.OpenAccount, &corev1.OpenAccountRequest{
-		Meta: a.meta(r), ProductCode: r.PostFormValue("product_code"), PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
-		EntityCode: r.PostFormValue("entity_code"),
-	})
+	// The asset is the product's, which the console does not know before
+	// the account is open: a rule typed here has no amounts (G211).
+	signers, err := readSigners(r.PostFormValue("signers"))
+	var rule []*corev1.SigningClause
+	if err == nil {
+		rule, err = unit{}.readRule(r.PostFormValue("signing_rule"))
+	}
+	var rejection string
+	if err == nil {
+		rejection, _, err = send(r.Context(), a.core.OpenAccount, &corev1.OpenAccountRequest{
+			Meta: a.meta(r), ProductCode: r.PostFormValue("product_code"), PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
+			EntityCode: r.PostFormValue("entity_code"), Signers: signers, SigningRule: rule,
+		})
+	}
 	switch {
 	case err != nil:
 		status, text := problem(r.Context(), err)
@@ -714,7 +724,17 @@ func (a *App) act(w http.ResponseWriter, r *http.Request) {
 		rejection, approvalID, err = send(ctx, a.core.SetPartyRole, &corev1.SetPartyRoleRequest{
 			Meta: a.meta(r), AccountId: accountID, PartyId: value("party_id"),
 			Role: corev1.PartyRole(corev1.PartyRole_value[value("role")]), Remove: value("role") == "remove",
+			SigningClass: signingClasses[value("signing_class")],
 		})
+	case "rule":
+		var u unit
+		var clauses []*corev1.SigningClause
+		if u, err = a.unitOf(ctx, accountID); err != nil {
+			break
+		}
+		if clauses, err = u.readRule(value("rule")); err == nil {
+			rejection, approvalID, err = send(ctx, a.core.SetSigningRule, &corev1.SetSigningRuleRequest{Meta: a.meta(r), AccountId: accountID, Clauses: clauses})
+		}
 	case "close":
 		rejection, approvalID, err = send(ctx, a.core.CloseAccount, &corev1.CloseAccountRequest{Meta: a.meta(r), AccountId: accountID})
 	case "complete":
@@ -816,7 +836,7 @@ func (a *App) showApprovals(w http.ResponseWriter, r *http.Request, status int, 
 	units := map[string]unit{}
 	for i := 0; err == nil && i < len(list.Msg.Approvals); i++ {
 		switch p := list.Msg.Approvals[i]; p.GetCommand().GetCommand().(type) {
-		case *corev1.PendingCommand_SetOverdraftLimit, *corev1.PendingCommand_PostManualAdjustment:
+		case *corev1.PendingCommand_SetOverdraftLimit, *corev1.PendingCommand_PostManualAdjustment, *corev1.PendingCommand_SetSigningRule:
 			units[p.ApprovalId], err = a.unitOf(r.Context(), p.AccountId)
 		}
 	}
@@ -945,7 +965,15 @@ func details(c *corev1.PendingCommand, u unit) string {
 	}
 	switch c := c.GetCommand().(type) {
 	case *corev1.PendingCommand_OpenAccount:
-		return "open a " + c.OpenAccount.GetProductCode() + " of " + c.OpenAccount.GetEntityCode() + " for party " + c.OpenAccount.GetPartyId()
+		var text strings.Builder
+		text.WriteString("open a " + c.OpenAccount.GetProductCode() + " of " + c.OpenAccount.GetEntityCode() + " for party " + c.OpenAccount.GetPartyId())
+		for i, s := range c.OpenAccount.GetSigners() {
+			text.WriteString(map[bool]string{true: ", signed by ", false: ", "}[i == 0] + s.GetPartyId() + " as " + className(s.GetSigningClass()))
+		}
+		if rule := c.OpenAccount.GetSigningRule(); len(rule) > 0 {
+			text.WriteString(", signing rule " + u.rule(rule))
+		}
+		return text.String()
 	case *corev1.PendingCommand_CreateEntity:
 		m := c.CreateEntity
 		return "create the entity " + m.GetCode() + ": " + m.GetName() + ", " + m.GetCountry() + ", functional currency " +
@@ -965,7 +993,9 @@ func details(c *corev1.PendingCommand, u unit) string {
 		if c.SetPartyRole.GetRemove() {
 			return "remove party " + c.SetPartyRole.GetPartyId()
 		}
-		return "party " + c.SetPartyRole.GetPartyId() + " as " + role(c.SetPartyRole.GetRole())
+		return "party " + c.SetPartyRole.GetPartyId() + " as " + role(c.SetPartyRole.GetRole()) + signsAs(c.SetPartyRole.GetSigningClass())
+	case *corev1.PendingCommand_SetSigningRule:
+		return "signing rule " + u.rule(c.SetSigningRule.GetClauses())
 	case *corev1.PendingCommand_CloseAccount:
 		return "close the account"
 	case *corev1.PendingCommand_MoveIdentifier:

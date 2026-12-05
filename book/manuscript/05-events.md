@@ -7,7 +7,7 @@ Events are business facts in the past tense, published as a stable public contra
 | Domain | Events | Emitted by |
 | --- | --- | --- |
 | Ledger | `transaction.posted`, `transaction.reversed`, `transaction.rejected`, `hold.created`, `hold.adjusted`, `hold.captured`, `hold.released`, `hold.expired`, `balance.changed`, `balance.value_dated_changed`, `transaction.metadata_redacted` | Ledger |
-| Account | `account.opened`, `account.activated`, `account.blocked`, `account.unblocked`, `account.dormant`, `account.closed`, `account.terms_changed`, `account.product_migrated`, `account.party_role_changed`, `account.closure_started`, `account.unclaimed_transferred`, `account.migrated_in`, `account.identifier_assigned`, `account.identifier_retired` | Core |
+| Account | `account.opened`, `account.activated`, `account.blocked`, `account.unblocked`, `account.dormant`, `account.closed`, `account.terms_changed`, `account.product_migrated`, `account.party_role_changed`, `account.signing_rule_changed`, `account.closure_started`, `account.unclaimed_transferred`, `account.migrated_in`, `account.identifier_assigned`, `account.identifier_retired` | Core |
 | Interest and fees | `interest.accrued`, `interest.capitalised`, `fee.charged`, `fee.waived`, `tax.withheld`, `fee.reversed` | Core |
 | Limits | `limit.changed`, `limit.breached`, `overdraft.entered`, `overdraft.exited` | Core |
 | Lending | `loan.disbursed`, `instalment.due`, `instalment.paid`, `instalment.overdue`, `loan.rescheduled`, `loan.settled`, `loan.written_off`, `loan.recovery_received` | Core |

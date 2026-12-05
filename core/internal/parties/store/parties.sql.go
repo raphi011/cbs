@@ -8,8 +8,40 @@ package store
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/money"
 )
+
+const addClause = `-- name: AddClause :exec
+INSERT INTO signing_rule_clauses (tenant_id, account_id, version, clause, classes, signers, amount_limit, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type AddClauseParams struct {
+	TenantID    id.ID
+	AccountID   id.ID
+	Version     int32
+	Clause      int32
+	Classes     []string
+	Signers     int32
+	AmountLimit *money.Amount
+	CreatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) AddClause(ctx context.Context, arg AddClauseParams) error {
+	_, err := q.db.Exec(ctx, addClause,
+		arg.TenantID,
+		arg.AccountID,
+		arg.Version,
+		arg.Clause,
+		arg.Classes,
+		arg.Signers,
+		arg.AmountLimit,
+		arg.CreatedAt,
+	)
+	return err
+}
 
 const kind = `-- name: Kind :one
 SELECT kind FROM parties WHERE party_id = $1
@@ -98,7 +130,7 @@ func (q *Queries) RemoveRole(ctx context.Context, arg RemoveRoleParams) error {
 }
 
 const roles = `-- name: Roles :many
-SELECT r.party_id, r.role, p.status, p.kind
+SELECT r.party_id, r.role, p.status, p.kind, r.signing_class
 FROM party_roles r
 JOIN parties p USING (tenant_id, party_id)
 WHERE r.account_id = $1
@@ -106,10 +138,11 @@ ORDER BY r.party_id
 `
 
 type RolesRow struct {
-	PartyID string
-	Role    string
-	Status  string
-	Kind    string
+	PartyID      string
+	Role         string
+	Status       string
+	Kind         string
+	SigningClass *string
 }
 
 func (q *Queries) Roles(ctx context.Context, accountID id.ID) ([]RolesRow, error) {
@@ -126,6 +159,47 @@ func (q *Queries) Roles(ctx context.Context, accountID id.ID) ([]RolesRow, error
 			&i.Role,
 			&i.Status,
 			&i.Kind,
+			&i.SigningClass,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const rule = `-- name: Rule :many
+SELECT c.version, c.classes, c.signers, c.amount_limit
+FROM signing_rule_clauses c
+WHERE c.account_id = $1
+  AND c.version = (SELECT max(n.version) FROM signing_rule_clauses n WHERE n.account_id = $1)
+ORDER BY c.clause
+`
+
+type RuleRow struct {
+	Version     int32
+	Classes     []string
+	Signers     int32
+	AmountLimit *money.Amount
+}
+
+func (q *Queries) Rule(ctx context.Context, accountID id.ID) ([]RuleRow, error) {
+	rows, err := q.db.Query(ctx, rule, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RuleRow
+	for rows.Next() {
+		var i RuleRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.Classes,
+			&i.Signers,
+			&i.AmountLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -138,15 +212,16 @@ func (q *Queries) Roles(ctx context.Context, accountID id.ID) ([]RolesRow, error
 }
 
 const setRole = `-- name: SetRole :exec
-INSERT INTO party_roles (tenant_id, account_id, party_id, role) VALUES ($1, $2, $3, $4)
-ON CONFLICT (tenant_id, account_id, party_id) DO UPDATE SET role = excluded.role
+INSERT INTO party_roles (tenant_id, account_id, party_id, role, signing_class) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, account_id, party_id) DO UPDATE SET role = excluded.role, signing_class = excluded.signing_class
 `
 
 type SetRoleParams struct {
-	TenantID  id.ID
-	AccountID id.ID
-	PartyID   string
-	Role      string
+	TenantID     id.ID
+	AccountID    id.ID
+	PartyID      string
+	Role         string
+	SigningClass *string
 }
 
 func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) error {
@@ -155,6 +230,7 @@ func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) error {
 		arg.AccountID,
 		arg.PartyID,
 		arg.Role,
+		arg.SigningClass,
 	)
 	return err
 }

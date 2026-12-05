@@ -61,6 +61,7 @@ message Event {
     AccountClosureStarted account_closure_started = 24; // account.closure_started
     AccountClosed account_closed = 25; // account.closed
     AccountPartyRoleChanged account_party_role_changed = 26; // account.party_role_changed
+    AccountSigningRuleChanged account_signing_rule_changed = 39; // account.signing_rule_changed
     LimitChanged limit_changed = 27; // limit.changed
     FeeCharged fee_charged = 28; // fee.charged
     FeeWaived fee_waived = 29; // fee.waived
@@ -105,6 +106,27 @@ message AccountOpened {
   // The account at the Ledger: the aggregate of the Ledger's events about
   // this account.
   string ledger_account_id = 8;
+  repeated Signer signers = 9; // who signs for the account, by party id
+  repeated SigningClause signing_rule = 10; // version 1
+}
+
+message Signer {
+  string party_id = 1;
+  string signing_class = 2; // A or B
+}
+
+// One way to sign: `signers` parties of the classes, together.
+message SigningClause {
+  repeated string classes = 1; // A, B
+  int32 signers = 2;
+  string amount_limit = 3; // in the asset's smallest unit; empty: any amount
+}
+
+// The account has a new signing rule.
+message AccountSigningRuleChanged {
+  string account_id = 1;
+  int32 version = 2;
+  repeated SigningClause clauses = 3;
 }
 
 message AccountActivated {
@@ -145,6 +167,7 @@ message AccountPartyRoleChanged {
   string account_id = 1;
   string party_id = 2;
   string role = 3; // owner, joint_holder, signatory, beneficiary; empty: the party's role was removed
+  string signing_class = 4; // A or B; empty: the party does not sign
 }
 
 // The overdraft limit of the account was set.

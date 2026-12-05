@@ -177,6 +177,57 @@ func (PartyKind) EnumDescriptor() ([]byte, []int) {
 	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{2}
 }
 
+// A party with a class signs for the account; the account's signing rule
+// says how many of which classes sign together.
+type SigningClass int32
+
+const (
+	SigningClass_SIGNING_CLASS_UNSPECIFIED SigningClass = 0
+	SigningClass_SIGNING_CLASS_A           SigningClass = 1
+	SigningClass_SIGNING_CLASS_B           SigningClass = 2
+)
+
+// Enum value maps for SigningClass.
+var (
+	SigningClass_name = map[int32]string{
+		0: "SIGNING_CLASS_UNSPECIFIED",
+		1: "SIGNING_CLASS_A",
+		2: "SIGNING_CLASS_B",
+	}
+	SigningClass_value = map[string]int32{
+		"SIGNING_CLASS_UNSPECIFIED": 0,
+		"SIGNING_CLASS_A":           1,
+		"SIGNING_CLASS_B":           2,
+	}
+)
+
+func (x SigningClass) Enum() *SigningClass {
+	p := new(SigningClass)
+	*p = x
+	return p
+}
+
+func (x SigningClass) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SigningClass) Descriptor() protoreflect.EnumDescriptor {
+	return file_cbs_core_v1_core_proto_enumTypes[3].Descriptor()
+}
+
+func (SigningClass) Type() protoreflect.EnumType {
+	return &file_cbs_core_v1_core_proto_enumTypes[3]
+}
+
+func (x SigningClass) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SigningClass.Descriptor instead.
+func (SigningClass) EnumDescriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{3}
+}
+
 type PartyStatus int32
 
 const (
@@ -210,11 +261,11 @@ func (x PartyStatus) String() string {
 }
 
 func (PartyStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_cbs_core_v1_core_proto_enumTypes[3].Descriptor()
+	return file_cbs_core_v1_core_proto_enumTypes[4].Descriptor()
 }
 
 func (PartyStatus) Type() protoreflect.EnumType {
-	return &file_cbs_core_v1_core_proto_enumTypes[3]
+	return &file_cbs_core_v1_core_proto_enumTypes[4]
 }
 
 func (x PartyStatus) Number() protoreflect.EnumNumber {
@@ -223,7 +274,7 @@ func (x PartyStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PartyStatus.Descriptor instead.
 func (PartyStatus) EnumDescriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{3}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{4}
 }
 
 type AssetClass int32
@@ -265,11 +316,11 @@ func (x AssetClass) String() string {
 }
 
 func (AssetClass) Descriptor() protoreflect.EnumDescriptor {
-	return file_cbs_core_v1_core_proto_enumTypes[4].Descriptor()
+	return file_cbs_core_v1_core_proto_enumTypes[5].Descriptor()
 }
 
 func (AssetClass) Type() protoreflect.EnumType {
-	return &file_cbs_core_v1_core_proto_enumTypes[4]
+	return &file_cbs_core_v1_core_proto_enumTypes[5]
 }
 
 func (x AssetClass) Number() protoreflect.EnumNumber {
@@ -278,7 +329,7 @@ func (x AssetClass) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AssetClass.Descriptor instead.
 func (AssetClass) EnumDescriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{4}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{5}
 }
 
 type AssetStatus int32
@@ -314,11 +365,11 @@ func (x AssetStatus) String() string {
 }
 
 func (AssetStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_cbs_core_v1_core_proto_enumTypes[5].Descriptor()
+	return file_cbs_core_v1_core_proto_enumTypes[6].Descriptor()
 }
 
 func (AssetStatus) Type() protoreflect.EnumType {
-	return &file_cbs_core_v1_core_proto_enumTypes[5]
+	return &file_cbs_core_v1_core_proto_enumTypes[6]
 }
 
 func (x AssetStatus) Number() protoreflect.EnumNumber {
@@ -327,7 +378,7 @@ func (x AssetStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AssetStatus.Descriptor instead.
 func (AssetStatus) EnumDescriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{5}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{6}
 }
 
 // Why funds that arrived could not be applied. Each reason has a suspense
@@ -370,11 +421,11 @@ func (x SuspenseReason) String() string {
 }
 
 func (SuspenseReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_cbs_core_v1_core_proto_enumTypes[6].Descriptor()
+	return file_cbs_core_v1_core_proto_enumTypes[7].Descriptor()
 }
 
 func (SuspenseReason) Type() protoreflect.EnumType {
-	return &file_cbs_core_v1_core_proto_enumTypes[6]
+	return &file_cbs_core_v1_core_proto_enumTypes[7]
 }
 
 func (x SuspenseReason) Number() protoreflect.EnumNumber {
@@ -383,7 +434,7 @@ func (x SuspenseReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SuspenseReason.Descriptor instead.
 func (SuspenseReason) EnumDescriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{6}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{7}
 }
 
 // What Core does when the pre-commit hook of a transaction type does not
@@ -424,11 +475,11 @@ func (x HookMode) String() string {
 }
 
 func (HookMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_cbs_core_v1_core_proto_enumTypes[7].Descriptor()
+	return file_cbs_core_v1_core_proto_enumTypes[8].Descriptor()
 }
 
 func (HookMode) Type() protoreflect.EnumType {
-	return &file_cbs_core_v1_core_proto_enumTypes[7]
+	return &file_cbs_core_v1_core_proto_enumTypes[8]
 }
 
 func (x HookMode) Number() protoreflect.EnumNumber {
@@ -437,7 +488,7 @@ func (x HookMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HookMode.Descriptor instead.
 func (HookMode) EnumDescriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{7}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{8}
 }
 
 // What a veto of the hook does to a command (ch. 4).
@@ -478,11 +529,11 @@ func (x VetoAction) String() string {
 }
 
 func (VetoAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_cbs_core_v1_core_proto_enumTypes[8].Descriptor()
+	return file_cbs_core_v1_core_proto_enumTypes[9].Descriptor()
 }
 
 func (VetoAction) Type() protoreflect.EnumType {
-	return &file_cbs_core_v1_core_proto_enumTypes[8]
+	return &file_cbs_core_v1_core_proto_enumTypes[9]
 }
 
 func (x VetoAction) Number() protoreflect.EnumNumber {
@@ -491,7 +542,7 @@ func (x VetoAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VetoAction.Descriptor instead.
 func (VetoAction) EnumDescriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{8}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{9}
 }
 
 // The actor of a command is the caller: the subject of its token.
@@ -558,6 +609,120 @@ func (x *CommandMeta) GetIssuedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// One way to sign: `signers` parties of the classes, together. A rule has 1
+// to 8 clauses, and at least one of them without an amount.
+type SigningClause struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Classes       []SigningClass         `protobuf:"varint,1,rep,packed,name=classes,proto3,enum=cbs.core.v1.SigningClass" json:"classes,omitempty"` // 1 or 2, each once
+	Signers       int32                  `protobuf:"varint,2,opt,name=signers,proto3" json:"signers,omitempty"`                                      // 1 to 9
+	AmountLimit   string                 `protobuf:"bytes,3,opt,name=amount_limit,json=amountLimit,proto3" json:"amount_limit,omitempty"`            // up to this amount, in the asset's smallest unit, greater than 0; empty: any amount
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SigningClause) Reset() {
+	*x = SigningClause{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SigningClause) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SigningClause) ProtoMessage() {}
+
+func (x *SigningClause) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SigningClause.ProtoReflect.Descriptor instead.
+func (*SigningClause) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SigningClause) GetClasses() []SigningClass {
+	if x != nil {
+		return x.Classes
+	}
+	return nil
+}
+
+func (x *SigningClause) GetSigners() int32 {
+	if x != nil {
+		return x.Signers
+	}
+	return 0
+}
+
+func (x *SigningClause) GetAmountLimit() string {
+	if x != nil {
+		return x.AmountLimit
+	}
+	return ""
+}
+
+type AccountSigner struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PartyId       string                 `protobuf:"bytes,1,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"` // a known natural person
+	SigningClass  SigningClass           `protobuf:"varint,2,opt,name=signing_class,json=signingClass,proto3,enum=cbs.core.v1.SigningClass" json:"signing_class,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountSigner) Reset() {
+	*x = AccountSigner{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountSigner) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountSigner) ProtoMessage() {}
+
+func (x *AccountSigner) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountSigner.ProtoReflect.Descriptor instead.
+func (*AccountSigner) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AccountSigner) GetPartyId() string {
+	if x != nil {
+		return x.PartyId
+	}
+	return ""
+}
+
+func (x *AccountSigner) GetSigningClass() SigningClass {
+	if x != nil {
+		return x.SigningClass
+	}
+	return SigningClass_SIGNING_CLASS_UNSPECIFIED
+}
+
 // Needs a checker when staff ask: Approve returns the account's id. A
 // service of the onboarding system opens it at once: no approval, and the
 // answer has the account's id. Either way the account is pending until its
@@ -567,18 +732,24 @@ func (x *CommandMeta) GetIssuedAt() *timestamppb.Timestamp {
 // entity and answers with it. The IBAN is reserved until the account is
 // active, and retired if the opening is rejected or the account is closed.
 type OpenAccountRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
-	ProductCode   string                 `protobuf:"bytes,2,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"` // of a product of the entity
-	PartyId       string                 `protobuf:"bytes,3,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"`             // the owner: a known party of a kind the product is for
-	EntityCode    string                 `protobuf:"bytes,4,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Meta        *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	ProductCode string                 `protobuf:"bytes,2,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"` // of a product of the entity
+	PartyId     string                 `protobuf:"bytes,3,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"`             // the owner: a known party of a kind the product is for
+	EntityCode  string                 `protobuf:"bytes,4,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"`
+	// Who signs for the account. The owner is one of them only if listed; the
+	// others become signatories. Empty together with signing_rule: the owner
+	// signs as A under the product's rule.
+	Signers []*AccountSigner `protobuf:"bytes,5,rep,name=signers,proto3" json:"signers,omitempty"`
+	// Empty: the product's rule. Its signers can fulfil every clause.
+	SigningRule   []*SigningClause `protobuf:"bytes,6,rep,name=signing_rule,json=signingRule,proto3" json:"signing_rule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OpenAccountRequest) Reset() {
 	*x = OpenAccountRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[1]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +761,7 @@ func (x *OpenAccountRequest) String() string {
 func (*OpenAccountRequest) ProtoMessage() {}
 
 func (x *OpenAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[1]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +774,7 @@ func (x *OpenAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenAccountRequest.ProtoReflect.Descriptor instead.
 func (*OpenAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{1}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *OpenAccountRequest) GetMeta() *CommandMeta {
@@ -634,19 +805,36 @@ func (x *OpenAccountRequest) GetEntityCode() string {
 	return ""
 }
 
+func (x *OpenAccountRequest) GetSigners() []*AccountSigner {
+	if x != nil {
+		return x.Signers
+	}
+	return nil
+}
+
+func (x *OpenAccountRequest) GetSigningRule() []*SigningClause {
+	if x != nil {
+		return x.SigningRule
+	}
+	return nil
+}
+
 type OpenAccountResponse struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // entity_not_found, product_not_found, party_not_found, party_kind_not_eligible, asset_delisted, number_range_unavailable
-	ApprovalId      string                 `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`                // empty if the account is opened
-	Iban            string                 `protobuf:"bytes,4,opt,name=iban,proto3" json:"iban,omitempty"`                                              // the account's, once it is active
-	AccountId       string                 `protobuf:"bytes,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`                   // of an account opened at once
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// entity_not_found, product_not_found, party_not_found,
+	// party_kind_not_eligible, signatory_not_natural, signing_rule_required,
+	// signing_rule_unsatisfiable, asset_delisted, number_range_unavailable
+	RejectionReason string `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"`
+	ApprovalId      string `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"` // empty if the account is opened
+	Iban            string `protobuf:"bytes,4,opt,name=iban,proto3" json:"iban,omitempty"`                               // the account's, once it is active
+	AccountId       string `protobuf:"bytes,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`    // of an account opened at once
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *OpenAccountResponse) Reset() {
 	*x = OpenAccountResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[2]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -658,7 +846,7 @@ func (x *OpenAccountResponse) String() string {
 func (*OpenAccountResponse) ProtoMessage() {}
 
 func (x *OpenAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[2]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -671,7 +859,7 @@ func (x *OpenAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenAccountResponse.ProtoReflect.Descriptor instead.
 func (*OpenAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{2}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *OpenAccountResponse) GetRejectionReason() string {
@@ -718,7 +906,7 @@ type SetPartyStatusRequest struct {
 
 func (x *SetPartyStatusRequest) Reset() {
 	*x = SetPartyStatusRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[3]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -730,7 +918,7 @@ func (x *SetPartyStatusRequest) String() string {
 func (*SetPartyStatusRequest) ProtoMessage() {}
 
 func (x *SetPartyStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[3]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,7 +931,7 @@ func (x *SetPartyStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPartyStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetPartyStatusRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{3}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SetPartyStatusRequest) GetMeta() *CommandMeta {
@@ -784,7 +972,7 @@ type SetPartyStatusResponse struct {
 
 func (x *SetPartyStatusResponse) Reset() {
 	*x = SetPartyStatusResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[4]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -796,7 +984,7 @@ func (x *SetPartyStatusResponse) String() string {
 func (*SetPartyStatusResponse) ProtoMessage() {}
 
 func (x *SetPartyStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[4]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -809,7 +997,7 @@ func (x *SetPartyStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPartyStatusResponse.ProtoReflect.Descriptor instead.
 func (*SetPartyStatusResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{4}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SetPartyStatusResponse) GetActivatedAccountIds() []string {
@@ -839,7 +1027,7 @@ type BlockAccountRequest struct {
 
 func (x *BlockAccountRequest) Reset() {
 	*x = BlockAccountRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[5]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -851,7 +1039,7 @@ func (x *BlockAccountRequest) String() string {
 func (*BlockAccountRequest) ProtoMessage() {}
 
 func (x *BlockAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[5]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -864,7 +1052,7 @@ func (x *BlockAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockAccountRequest.ProtoReflect.Descriptor instead.
 func (*BlockAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{5}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BlockAccountRequest) GetMeta() *CommandMeta {
@@ -904,7 +1092,7 @@ type BlockAccountResponse struct {
 
 func (x *BlockAccountResponse) Reset() {
 	*x = BlockAccountResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[6]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +1104,7 @@ func (x *BlockAccountResponse) String() string {
 func (*BlockAccountResponse) ProtoMessage() {}
 
 func (x *BlockAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[6]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +1117,7 @@ func (x *BlockAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockAccountResponse.ProtoReflect.Descriptor instead.
 func (*BlockAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{6}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BlockAccountResponse) GetRejectionReason() string {
@@ -952,7 +1140,7 @@ type UnblockAccountRequest struct {
 
 func (x *UnblockAccountRequest) Reset() {
 	*x = UnblockAccountRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[7]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -964,7 +1152,7 @@ func (x *UnblockAccountRequest) String() string {
 func (*UnblockAccountRequest) ProtoMessage() {}
 
 func (x *UnblockAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[7]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,7 +1165,7 @@ func (x *UnblockAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnblockAccountRequest.ProtoReflect.Descriptor instead.
 func (*UnblockAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{7}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UnblockAccountRequest) GetMeta() *CommandMeta {
@@ -1020,7 +1208,7 @@ type UnblockAccountResponse struct {
 
 func (x *UnblockAccountResponse) Reset() {
 	*x = UnblockAccountResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[8]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1032,7 +1220,7 @@ func (x *UnblockAccountResponse) String() string {
 func (*UnblockAccountResponse) ProtoMessage() {}
 
 func (x *UnblockAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[8]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1045,7 +1233,7 @@ func (x *UnblockAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnblockAccountResponse.ProtoReflect.Descriptor instead.
 func (*UnblockAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{8}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *UnblockAccountResponse) GetRejectionReason() string {
@@ -1078,7 +1266,7 @@ type FreezeAccountRequest struct {
 
 func (x *FreezeAccountRequest) Reset() {
 	*x = FreezeAccountRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[9]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1090,7 +1278,7 @@ func (x *FreezeAccountRequest) String() string {
 func (*FreezeAccountRequest) ProtoMessage() {}
 
 func (x *FreezeAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[9]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1103,7 +1291,7 @@ func (x *FreezeAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreezeAccountRequest.ProtoReflect.Descriptor instead.
 func (*FreezeAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{9}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *FreezeAccountRequest) GetMeta() *CommandMeta {
@@ -1137,7 +1325,7 @@ type FreezeAccountResponse struct {
 
 func (x *FreezeAccountResponse) Reset() {
 	*x = FreezeAccountResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[10]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1149,7 +1337,7 @@ func (x *FreezeAccountResponse) String() string {
 func (*FreezeAccountResponse) ProtoMessage() {}
 
 func (x *FreezeAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[10]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1162,7 +1350,7 @@ func (x *FreezeAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreezeAccountResponse.ProtoReflect.Descriptor instead.
 func (*FreezeAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{10}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FreezeAccountResponse) GetRejectionReason() string {
@@ -1191,7 +1379,7 @@ type UnfreezeAccountRequest struct {
 
 func (x *UnfreezeAccountRequest) Reset() {
 	*x = UnfreezeAccountRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[11]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1203,7 +1391,7 @@ func (x *UnfreezeAccountRequest) String() string {
 func (*UnfreezeAccountRequest) ProtoMessage() {}
 
 func (x *UnfreezeAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[11]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1216,7 +1404,7 @@ func (x *UnfreezeAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnfreezeAccountRequest.ProtoReflect.Descriptor instead.
 func (*UnfreezeAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{11}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UnfreezeAccountRequest) GetMeta() *CommandMeta {
@@ -1243,7 +1431,7 @@ type UnfreezeAccountResponse struct {
 
 func (x *UnfreezeAccountResponse) Reset() {
 	*x = UnfreezeAccountResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[12]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1255,7 +1443,7 @@ func (x *UnfreezeAccountResponse) String() string {
 func (*UnfreezeAccountResponse) ProtoMessage() {}
 
 func (x *UnfreezeAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[12]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1268,7 +1456,7 @@ func (x *UnfreezeAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnfreezeAccountResponse.ProtoReflect.Descriptor instead.
 func (*UnfreezeAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{12}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UnfreezeAccountResponse) GetRejectionReason() string {
@@ -1297,7 +1485,7 @@ type SetOverdraftLimitRequest struct {
 
 func (x *SetOverdraftLimitRequest) Reset() {
 	*x = SetOverdraftLimitRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[13]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1309,7 +1497,7 @@ func (x *SetOverdraftLimitRequest) String() string {
 func (*SetOverdraftLimitRequest) ProtoMessage() {}
 
 func (x *SetOverdraftLimitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[13]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1322,7 +1510,7 @@ func (x *SetOverdraftLimitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOverdraftLimitRequest.ProtoReflect.Descriptor instead.
 func (*SetOverdraftLimitRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{13}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SetOverdraftLimitRequest) GetMeta() *CommandMeta {
@@ -1356,7 +1544,7 @@ type SetOverdraftLimitResponse struct {
 
 func (x *SetOverdraftLimitResponse) Reset() {
 	*x = SetOverdraftLimitResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[14]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1368,7 +1556,7 @@ func (x *SetOverdraftLimitResponse) String() string {
 func (*SetOverdraftLimitResponse) ProtoMessage() {}
 
 func (x *SetOverdraftLimitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[14]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1381,7 +1569,7 @@ func (x *SetOverdraftLimitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOverdraftLimitResponse.ProtoReflect.Descriptor instead.
 func (*SetOverdraftLimitResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{14}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetOverdraftLimitResponse) GetRejectionReason() string {
@@ -1414,7 +1602,7 @@ type PostManualAdjustmentRequest struct {
 
 func (x *PostManualAdjustmentRequest) Reset() {
 	*x = PostManualAdjustmentRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[15]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1426,7 +1614,7 @@ func (x *PostManualAdjustmentRequest) String() string {
 func (*PostManualAdjustmentRequest) ProtoMessage() {}
 
 func (x *PostManualAdjustmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[15]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1439,7 +1627,7 @@ func (x *PostManualAdjustmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostManualAdjustmentRequest.ProtoReflect.Descriptor instead.
 func (*PostManualAdjustmentRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{15}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PostManualAdjustmentRequest) GetMeta() *CommandMeta {
@@ -1494,7 +1682,7 @@ type PostManualAdjustmentResponse struct {
 
 func (x *PostManualAdjustmentResponse) Reset() {
 	*x = PostManualAdjustmentResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[16]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1506,7 +1694,7 @@ func (x *PostManualAdjustmentResponse) String() string {
 func (*PostManualAdjustmentResponse) ProtoMessage() {}
 
 func (x *PostManualAdjustmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[16]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1519,7 +1707,7 @@ func (x *PostManualAdjustmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostManualAdjustmentResponse.ProtoReflect.Descriptor instead.
 func (*PostManualAdjustmentResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{16}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PostManualAdjustmentResponse) GetRejectionReason() string {
@@ -1538,7 +1726,9 @@ func (x *PostManualAdjustmentResponse) GetApprovalId() string {
 
 // Needs a checker. Gives a known party its one role on the account, or with
 // remove takes the party off it. An account keeps an owner, and only a
-// natural person is a signatory.
+// natural person signs: a signatory has a signing class, an owner or a
+// joint holder may, a beneficiary has none. The account's signers stay
+// enough for its signing rule.
 type SetPartyRoleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
@@ -1546,13 +1736,14 @@ type SetPartyRoleRequest struct {
 	PartyId       string                 `protobuf:"bytes,3,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"`
 	Role          PartyRole              `protobuf:"varint,4,opt,name=role,proto3,enum=cbs.core.v1.PartyRole" json:"role,omitempty"` // unspecified with remove
 	Remove        bool                   `protobuf:"varint,5,opt,name=remove,proto3" json:"remove,omitempty"`
+	SigningClass  SigningClass           `protobuf:"varint,6,opt,name=signing_class,json=signingClass,proto3,enum=cbs.core.v1.SigningClass" json:"signing_class,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SetPartyRoleRequest) Reset() {
 	*x = SetPartyRoleRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[17]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1564,7 +1755,7 @@ func (x *SetPartyRoleRequest) String() string {
 func (*SetPartyRoleRequest) ProtoMessage() {}
 
 func (x *SetPartyRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[17]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1577,7 +1768,7 @@ func (x *SetPartyRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPartyRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetPartyRoleRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{17}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetPartyRoleRequest) GetMeta() *CommandMeta {
@@ -1615,17 +1806,27 @@ func (x *SetPartyRoleRequest) GetRemove() bool {
 	return false
 }
 
+func (x *SetPartyRoleRequest) GetSigningClass() SigningClass {
+	if x != nil {
+		return x.SigningClass
+	}
+	return SigningClass_SIGNING_CLASS_UNSPECIFIED
+}
+
 type SetPartyRoleResponse struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // account_not_found, account_closed, party_not_found, signatory_not_natural, party_role_not_found, last_owner
-	ApprovalId      string                 `protobuf:"bytes,2,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// account_not_found, account_closed, party_not_found,
+	// signatory_not_natural, party_role_not_found, last_owner,
+	// signing_rule_unsatisfiable
+	RejectionReason string `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"`
+	ApprovalId      string `protobuf:"bytes,2,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SetPartyRoleResponse) Reset() {
 	*x = SetPartyRoleResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[18]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1637,7 +1838,7 @@ func (x *SetPartyRoleResponse) String() string {
 func (*SetPartyRoleResponse) ProtoMessage() {}
 
 func (x *SetPartyRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[18]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1650,7 +1851,7 @@ func (x *SetPartyRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPartyRoleResponse.ProtoReflect.Descriptor instead.
 func (*SetPartyRoleResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{18}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetPartyRoleResponse) GetRejectionReason() string {
@@ -1661,6 +1862,120 @@ func (x *SetPartyRoleResponse) GetRejectionReason() string {
 }
 
 func (x *SetPartyRoleResponse) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+// Needs a checker. Gives the account a new signing rule, which its signers
+// can fulfil: every clause finds enough of them.
+type SetSigningRuleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Meta          *CommandMeta           `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	AccountId     string                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Clauses       []*SigningClause       `protobuf:"bytes,3,rep,name=clauses,proto3" json:"clauses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSigningRuleRequest) Reset() {
+	*x = SetSigningRuleRequest{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSigningRuleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSigningRuleRequest) ProtoMessage() {}
+
+func (x *SetSigningRuleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSigningRuleRequest.ProtoReflect.Descriptor instead.
+func (*SetSigningRuleRequest) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *SetSigningRuleRequest) GetMeta() *CommandMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *SetSigningRuleRequest) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *SetSigningRuleRequest) GetClauses() []*SigningClause {
+	if x != nil {
+		return x.Clauses
+	}
+	return nil
+}
+
+type SetSigningRuleResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RejectionReason string                 `protobuf:"bytes,1,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"` // account_not_found, account_closed, signing_rule_unsatisfiable
+	ApprovalId      string                 `protobuf:"bytes,2,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SetSigningRuleResponse) Reset() {
+	*x = SetSigningRuleResponse{}
+	mi := &file_cbs_core_v1_core_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSigningRuleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSigningRuleResponse) ProtoMessage() {}
+
+func (x *SetSigningRuleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cbs_core_v1_core_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSigningRuleResponse.ProtoReflect.Descriptor instead.
+func (*SetSigningRuleResponse) Descriptor() ([]byte, []int) {
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SetSigningRuleResponse) GetRejectionReason() string {
+	if x != nil {
+		return x.RejectionReason
+	}
+	return ""
+}
+
+func (x *SetSigningRuleResponse) GetApprovalId() string {
 	if x != nil {
 		return x.ApprovalId
 	}
@@ -1679,7 +1994,7 @@ type CloseAccountRequest struct {
 
 func (x *CloseAccountRequest) Reset() {
 	*x = CloseAccountRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[19]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1691,7 +2006,7 @@ func (x *CloseAccountRequest) String() string {
 func (*CloseAccountRequest) ProtoMessage() {}
 
 func (x *CloseAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[19]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1704,7 +2019,7 @@ func (x *CloseAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseAccountRequest.ProtoReflect.Descriptor instead.
 func (*CloseAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{19}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CloseAccountRequest) GetMeta() *CommandMeta {
@@ -1731,7 +2046,7 @@ type CloseAccountResponse struct {
 
 func (x *CloseAccountResponse) Reset() {
 	*x = CloseAccountResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[20]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1743,7 +2058,7 @@ func (x *CloseAccountResponse) String() string {
 func (*CloseAccountResponse) ProtoMessage() {}
 
 func (x *CloseAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[20]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1756,7 +2071,7 @@ func (x *CloseAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseAccountResponse.ProtoReflect.Descriptor instead.
 func (*CloseAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{20}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CloseAccountResponse) GetRejectionReason() string {
@@ -1785,7 +2100,7 @@ type CompleteClosureRequest struct {
 
 func (x *CompleteClosureRequest) Reset() {
 	*x = CompleteClosureRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[21]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1797,7 +2112,7 @@ func (x *CompleteClosureRequest) String() string {
 func (*CompleteClosureRequest) ProtoMessage() {}
 
 func (x *CompleteClosureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[21]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1810,7 +2125,7 @@ func (x *CompleteClosureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteClosureRequest.ProtoReflect.Descriptor instead.
 func (*CompleteClosureRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{21}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CompleteClosureRequest) GetMeta() *CommandMeta {
@@ -1836,7 +2151,7 @@ type CompleteClosureResponse struct {
 
 func (x *CompleteClosureResponse) Reset() {
 	*x = CompleteClosureResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[22]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1848,7 +2163,7 @@ func (x *CompleteClosureResponse) String() string {
 func (*CompleteClosureResponse) ProtoMessage() {}
 
 func (x *CompleteClosureResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[22]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1861,7 +2176,7 @@ func (x *CompleteClosureResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteClosureResponse.ProtoReflect.Descriptor instead.
 func (*CompleteClosureResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{22}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CompleteClosureResponse) GetRejectionReason() string {
@@ -1891,7 +2206,7 @@ type ChargeFeeRequest struct {
 
 func (x *ChargeFeeRequest) Reset() {
 	*x = ChargeFeeRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[23]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1903,7 +2218,7 @@ func (x *ChargeFeeRequest) String() string {
 func (*ChargeFeeRequest) ProtoMessage() {}
 
 func (x *ChargeFeeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[23]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1916,7 +2231,7 @@ func (x *ChargeFeeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChargeFeeRequest.ProtoReflect.Descriptor instead.
 func (*ChargeFeeRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{23}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ChargeFeeRequest) GetMeta() *CommandMeta {
@@ -1947,7 +2262,7 @@ type ChargeFeeResponse struct {
 
 func (x *ChargeFeeResponse) Reset() {
 	*x = ChargeFeeResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[24]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1959,7 +2274,7 @@ func (x *ChargeFeeResponse) String() string {
 func (*ChargeFeeResponse) ProtoMessage() {}
 
 func (x *ChargeFeeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[24]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1972,7 +2287,7 @@ func (x *ChargeFeeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChargeFeeResponse.ProtoReflect.Descriptor instead.
 func (*ChargeFeeResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{24}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ChargeFeeResponse) GetRejectionReason() string {
@@ -2014,7 +2329,7 @@ type FeeCharge struct {
 
 func (x *FeeCharge) Reset() {
 	*x = FeeCharge{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[25]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2026,7 +2341,7 @@ func (x *FeeCharge) String() string {
 func (*FeeCharge) ProtoMessage() {}
 
 func (x *FeeCharge) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[25]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2039,7 +2354,7 @@ func (x *FeeCharge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeeCharge.ProtoReflect.Descriptor instead.
 func (*FeeCharge) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{25}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *FeeCharge) GetPeriod() string {
@@ -2117,7 +2432,7 @@ type ApproveRequest struct {
 
 func (x *ApproveRequest) Reset() {
 	*x = ApproveRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[26]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2129,7 +2444,7 @@ func (x *ApproveRequest) String() string {
 func (*ApproveRequest) ProtoMessage() {}
 
 func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[26]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2142,7 +2457,7 @@ func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveRequest.ProtoReflect.Descriptor instead.
 func (*ApproveRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{26}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ApproveRequest) GetMeta() *CommandMeta {
@@ -2172,7 +2487,7 @@ type ApproveResponse struct {
 
 func (x *ApproveResponse) Reset() {
 	*x = ApproveResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[27]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2184,7 +2499,7 @@ func (x *ApproveResponse) String() string {
 func (*ApproveResponse) ProtoMessage() {}
 
 func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[27]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2197,7 +2512,7 @@ func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveResponse.ProtoReflect.Descriptor instead.
 func (*ApproveResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{27}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ApproveResponse) GetRejectionReason() string {
@@ -2231,7 +2546,7 @@ type RejectRequest struct {
 
 func (x *RejectRequest) Reset() {
 	*x = RejectRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[28]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2243,7 +2558,7 @@ func (x *RejectRequest) String() string {
 func (*RejectRequest) ProtoMessage() {}
 
 func (x *RejectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[28]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2256,7 +2571,7 @@ func (x *RejectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectRequest.ProtoReflect.Descriptor instead.
 func (*RejectRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{28}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RejectRequest) GetMeta() *CommandMeta {
@@ -2282,7 +2597,7 @@ type RejectResponse struct {
 
 func (x *RejectResponse) Reset() {
 	*x = RejectResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[29]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2294,7 +2609,7 @@ func (x *RejectResponse) String() string {
 func (*RejectResponse) ProtoMessage() {}
 
 func (x *RejectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[29]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2307,7 +2622,7 @@ func (x *RejectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectResponse.ProtoReflect.Descriptor instead.
 func (*RejectResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{29}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RejectResponse) GetRejectionReason() string {
@@ -2334,6 +2649,7 @@ type PendingCommand struct {
 	//	*PendingCommand_SetHookPolicy
 	//	*PendingCommand_FreezeAccount
 	//	*PendingCommand_UnfreezeAccount
+	//	*PendingCommand_SetSigningRule
 	Command isPendingCommand_Command `protobuf_oneof:"command"`
 	// The IBAN the request of an opening reserved.
 	ReservedIban  string `protobuf:"bytes,10,opt,name=reserved_iban,json=reservedIban,proto3" json:"reserved_iban,omitempty"`
@@ -2343,7 +2659,7 @@ type PendingCommand struct {
 
 func (x *PendingCommand) Reset() {
 	*x = PendingCommand{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[30]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2355,7 +2671,7 @@ func (x *PendingCommand) String() string {
 func (*PendingCommand) ProtoMessage() {}
 
 func (x *PendingCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[30]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2368,7 +2684,7 @@ func (x *PendingCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingCommand.ProtoReflect.Descriptor instead.
 func (*PendingCommand) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{30}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *PendingCommand) GetCommand() isPendingCommand_Command {
@@ -2486,6 +2802,15 @@ func (x *PendingCommand) GetUnfreezeAccount() *UnfreezeAccountRequest {
 	return nil
 }
 
+func (x *PendingCommand) GetSetSigningRule() *SetSigningRuleRequest {
+	if x != nil {
+		if x, ok := x.Command.(*PendingCommand_SetSigningRule); ok {
+			return x.SetSigningRule
+		}
+	}
+	return nil
+}
+
 func (x *PendingCommand) GetReservedIban() string {
 	if x != nil {
 		return x.ReservedIban
@@ -2545,6 +2870,10 @@ type PendingCommand_UnfreezeAccount struct {
 	UnfreezeAccount *UnfreezeAccountRequest `protobuf:"bytes,13,opt,name=unfreeze_account,json=unfreezeAccount,proto3,oneof"`
 }
 
+type PendingCommand_SetSigningRule struct {
+	SetSigningRule *SetSigningRuleRequest `protobuf:"bytes,14,opt,name=set_signing_rule,json=setSigningRule,proto3,oneof"`
+}
+
 func (*PendingCommand_OpenAccount) isPendingCommand_Command() {}
 
 func (*PendingCommand_UnblockAccount) isPendingCommand_Command() {}
@@ -2569,6 +2898,8 @@ func (*PendingCommand_FreezeAccount) isPendingCommand_Command() {}
 
 func (*PendingCommand_UnfreezeAccount) isPendingCommand_Command() {}
 
+func (*PendingCommand_SetSigningRule) isPendingCommand_Command() {}
+
 type Approval struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
@@ -2587,7 +2918,7 @@ type Approval struct {
 
 func (x *Approval) Reset() {
 	*x = Approval{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[31]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2599,7 +2930,7 @@ func (x *Approval) String() string {
 func (*Approval) ProtoMessage() {}
 
 func (x *Approval) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[31]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2612,7 +2943,7 @@ func (x *Approval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Approval.ProtoReflect.Descriptor instead.
 func (*Approval) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{31}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Approval) GetApprovalId() string {
@@ -2697,7 +3028,7 @@ type ListApprovalsRequest struct {
 
 func (x *ListApprovalsRequest) Reset() {
 	*x = ListApprovalsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[32]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2709,7 +3040,7 @@ func (x *ListApprovalsRequest) String() string {
 func (*ListApprovalsRequest) ProtoMessage() {}
 
 func (x *ListApprovalsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[32]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2722,7 +3053,7 @@ func (x *ListApprovalsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsRequest.ProtoReflect.Descriptor instead.
 func (*ListApprovalsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{32}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListApprovalsRequest) GetStatus() string {
@@ -2748,7 +3079,7 @@ type ListApprovalsResponse struct {
 
 func (x *ListApprovalsResponse) Reset() {
 	*x = ListApprovalsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[33]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2760,7 +3091,7 @@ func (x *ListApprovalsResponse) String() string {
 func (*ListApprovalsResponse) ProtoMessage() {}
 
 func (x *ListApprovalsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[33]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2773,7 +3104,7 @@ func (x *ListApprovalsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsResponse.ProtoReflect.Descriptor instead.
 func (*ListApprovalsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{33}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListApprovalsResponse) GetApprovals() []*Approval {
@@ -2797,7 +3128,7 @@ type PostTransactionRequest struct {
 
 func (x *PostTransactionRequest) Reset() {
 	*x = PostTransactionRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[34]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2809,7 +3140,7 @@ func (x *PostTransactionRequest) String() string {
 func (*PostTransactionRequest) ProtoMessage() {}
 
 func (x *PostTransactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[34]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2822,7 +3153,7 @@ func (x *PostTransactionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostTransactionRequest.ProtoReflect.Descriptor instead.
 func (*PostTransactionRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{34}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *PostTransactionRequest) GetMeta() *CommandMeta {
@@ -2883,7 +3214,7 @@ type PaymentDetails struct {
 
 func (x *PaymentDetails) Reset() {
 	*x = PaymentDetails{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[35]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2895,7 +3226,7 @@ func (x *PaymentDetails) String() string {
 func (*PaymentDetails) ProtoMessage() {}
 
 func (x *PaymentDetails) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[35]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2908,7 +3239,7 @@ func (x *PaymentDetails) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PaymentDetails.ProtoReflect.Descriptor instead.
 func (*PaymentDetails) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{35}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *PaymentDetails) GetEndToEndRef() string {
@@ -2966,7 +3297,7 @@ type PostTransactionResponse struct {
 
 func (x *PostTransactionResponse) Reset() {
 	*x = PostTransactionResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[36]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2978,7 +3309,7 @@ func (x *PostTransactionResponse) String() string {
 func (*PostTransactionResponse) ProtoMessage() {}
 
 func (x *PostTransactionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[36]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2991,7 +3322,7 @@ func (x *PostTransactionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostTransactionResponse.ProtoReflect.Descriptor instead.
 func (*PostTransactionResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{36}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *PostTransactionResponse) GetRejectionReason() string {
@@ -3044,7 +3375,7 @@ type Balance struct {
 
 func (x *Balance) Reset() {
 	*x = Balance{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[37]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3056,7 +3387,7 @@ func (x *Balance) String() string {
 func (*Balance) ProtoMessage() {}
 
 func (x *Balance) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[37]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3069,7 +3400,7 @@ func (x *Balance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Balance.ProtoReflect.Descriptor instead.
 func (*Balance) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{37}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *Balance) GetBooked() string {
@@ -3122,27 +3453,29 @@ func (x *Balance) GetPendingCredit() string {
 }
 
 type Account struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	AccountId      string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	ProductCode    string                 `protobuf:"bytes,2,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
-	ProductVersion int32                  `protobuf:"varint,3,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
-	Status         string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"` // pending, active, closing, closed
-	AssetId        string                 `protobuf:"bytes,5,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
-	OpenedAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
-	BlockDebits    bool                   `protobuf:"varint,7,opt,name=block_debits,json=blockDebits,proto3" json:"block_debits,omitempty"`
-	BlockCredits   bool                   `protobuf:"varint,8,opt,name=block_credits,json=blockCredits,proto3" json:"block_credits,omitempty"`
-	Parties        []*AccountParty        `protobuf:"bytes,9,rep,name=parties,proto3" json:"parties,omitempty"`                          // by party id
-	Fees           []*FeeCharge           `protobuf:"bytes,10,rep,name=fees,proto3" json:"fees,omitempty"`                               // oldest month first
-	Identifiers    []*Identifier          `protobuf:"bytes,11,rep,name=identifiers,proto3" json:"identifiers,omitempty"`                 // by type and value, the retired ones too
-	Frozen         bool                   `protobuf:"varint,12,opt,name=frozen,proto3" json:"frozen,omitempty"`                          // FreezeAccount was approved and UnfreezeAccount was not
-	EntityCode     string                 `protobuf:"bytes,13,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"` // the legal entity whose account it is
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	AccountId          string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	ProductCode        string                 `protobuf:"bytes,2,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
+	ProductVersion     int32                  `protobuf:"varint,3,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
+	Status             string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"` // pending, active, closing, closed
+	AssetId            string                 `protobuf:"bytes,5,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	OpenedAt           *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
+	BlockDebits        bool                   `protobuf:"varint,7,opt,name=block_debits,json=blockDebits,proto3" json:"block_debits,omitempty"`
+	BlockCredits       bool                   `protobuf:"varint,8,opt,name=block_credits,json=blockCredits,proto3" json:"block_credits,omitempty"`
+	Parties            []*AccountParty        `protobuf:"bytes,9,rep,name=parties,proto3" json:"parties,omitempty"`                          // by party id
+	Fees               []*FeeCharge           `protobuf:"bytes,10,rep,name=fees,proto3" json:"fees,omitempty"`                               // oldest month first
+	Identifiers        []*Identifier          `protobuf:"bytes,11,rep,name=identifiers,proto3" json:"identifiers,omitempty"`                 // by type and value, the retired ones too
+	Frozen             bool                   `protobuf:"varint,12,opt,name=frozen,proto3" json:"frozen,omitempty"`                          // FreezeAccount was approved and UnfreezeAccount was not
+	EntityCode         string                 `protobuf:"bytes,13,opt,name=entity_code,json=entityCode,proto3" json:"entity_code,omitempty"` // the legal entity whose account it is
+	SigningRule        []*SigningClause       `protobuf:"bytes,14,rep,name=signing_rule,json=signingRule,proto3" json:"signing_rule,omitempty"`
+	SigningRuleVersion int32                  `protobuf:"varint,15,opt,name=signing_rule_version,json=signingRuleVersion,proto3" json:"signing_rule_version,omitempty"` // from 1, one more with every change
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Account) Reset() {
 	*x = Account{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[38]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3154,7 +3487,7 @@ func (x *Account) String() string {
 func (*Account) ProtoMessage() {}
 
 func (x *Account) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[38]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3167,7 +3500,7 @@ func (x *Account) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Account.ProtoReflect.Descriptor instead.
 func (*Account) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{38}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Account) GetAccountId() string {
@@ -3261,6 +3594,20 @@ func (x *Account) GetEntityCode() string {
 	return ""
 }
 
+func (x *Account) GetSigningRule() []*SigningClause {
+	if x != nil {
+		return x.SigningRule
+	}
+	return nil
+}
+
+func (x *Account) GetSigningRuleVersion() int32 {
+	if x != nil {
+		return x.SigningRuleVersion
+	}
+	return 0
+}
+
 // What the outside world names an account by. Type and value are unique in
 // the tenant and point to one account; an account may have many. A value is
 // given out once: a retired identifier is never issued again.
@@ -3281,7 +3628,7 @@ type Identifier struct {
 
 func (x *Identifier) Reset() {
 	*x = Identifier{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[39]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3293,7 +3640,7 @@ func (x *Identifier) String() string {
 func (*Identifier) ProtoMessage() {}
 
 func (x *Identifier) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[39]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3306,7 +3653,7 @@ func (x *Identifier) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Identifier.ProtoReflect.Descriptor instead.
 func (*Identifier) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{39}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *Identifier) GetType() string {
@@ -3352,7 +3699,7 @@ type AssignIdentifierRequest struct {
 
 func (x *AssignIdentifierRequest) Reset() {
 	*x = AssignIdentifierRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[40]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3364,7 +3711,7 @@ func (x *AssignIdentifierRequest) String() string {
 func (*AssignIdentifierRequest) ProtoMessage() {}
 
 func (x *AssignIdentifierRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[40]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3377,7 +3724,7 @@ func (x *AssignIdentifierRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssignIdentifierRequest.ProtoReflect.Descriptor instead.
 func (*AssignIdentifierRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{40}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *AssignIdentifierRequest) GetMeta() *CommandMeta {
@@ -3420,7 +3767,7 @@ type AssignIdentifierResponse struct {
 
 func (x *AssignIdentifierResponse) Reset() {
 	*x = AssignIdentifierResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[41]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3432,7 +3779,7 @@ func (x *AssignIdentifierResponse) String() string {
 func (*AssignIdentifierResponse) ProtoMessage() {}
 
 func (x *AssignIdentifierResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[41]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3445,7 +3792,7 @@ func (x *AssignIdentifierResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssignIdentifierResponse.ProtoReflect.Descriptor instead.
 func (*AssignIdentifierResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{41}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *AssignIdentifierResponse) GetRejectionReason() string {
@@ -3475,7 +3822,7 @@ type RetireIdentifierRequest struct {
 
 func (x *RetireIdentifierRequest) Reset() {
 	*x = RetireIdentifierRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[42]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3487,7 +3834,7 @@ func (x *RetireIdentifierRequest) String() string {
 func (*RetireIdentifierRequest) ProtoMessage() {}
 
 func (x *RetireIdentifierRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[42]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3500,7 +3847,7 @@ func (x *RetireIdentifierRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetireIdentifierRequest.ProtoReflect.Descriptor instead.
 func (*RetireIdentifierRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{42}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RetireIdentifierRequest) GetMeta() *CommandMeta {
@@ -3536,7 +3883,7 @@ type RetireIdentifierResponse struct {
 
 func (x *RetireIdentifierResponse) Reset() {
 	*x = RetireIdentifierResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[43]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3548,7 +3895,7 @@ func (x *RetireIdentifierResponse) String() string {
 func (*RetireIdentifierResponse) ProtoMessage() {}
 
 func (x *RetireIdentifierResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[43]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3561,7 +3908,7 @@ func (x *RetireIdentifierResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetireIdentifierResponse.ProtoReflect.Descriptor instead.
 func (*RetireIdentifierResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{43}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RetireIdentifierResponse) GetRejectionReason() string {
@@ -3594,7 +3941,7 @@ type MoveIdentifierRequest struct {
 
 func (x *MoveIdentifierRequest) Reset() {
 	*x = MoveIdentifierRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[44]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3606,7 +3953,7 @@ func (x *MoveIdentifierRequest) String() string {
 func (*MoveIdentifierRequest) ProtoMessage() {}
 
 func (x *MoveIdentifierRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[44]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3619,7 +3966,7 @@ func (x *MoveIdentifierRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveIdentifierRequest.ProtoReflect.Descriptor instead.
 func (*MoveIdentifierRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{44}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *MoveIdentifierRequest) GetMeta() *CommandMeta {
@@ -3662,7 +4009,7 @@ type MoveIdentifierResponse struct {
 
 func (x *MoveIdentifierResponse) Reset() {
 	*x = MoveIdentifierResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[45]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3674,7 +4021,7 @@ func (x *MoveIdentifierResponse) String() string {
 func (*MoveIdentifierResponse) ProtoMessage() {}
 
 func (x *MoveIdentifierResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[45]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3687,7 +4034,7 @@ func (x *MoveIdentifierResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveIdentifierResponse.ProtoReflect.Descriptor instead.
 func (*MoveIdentifierResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{45}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *MoveIdentifierResponse) GetRejectionReason() string {
@@ -3716,7 +4063,7 @@ type ResolveIdentifierRequest struct {
 
 func (x *ResolveIdentifierRequest) Reset() {
 	*x = ResolveIdentifierRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[46]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3728,7 +4075,7 @@ func (x *ResolveIdentifierRequest) String() string {
 func (*ResolveIdentifierRequest) ProtoMessage() {}
 
 func (x *ResolveIdentifierRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[46]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3741,7 +4088,7 @@ func (x *ResolveIdentifierRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveIdentifierRequest.ProtoReflect.Descriptor instead.
 func (*ResolveIdentifierRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{46}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ResolveIdentifierRequest) GetType() string {
@@ -3773,7 +4120,7 @@ type ResolveIdentifierResponse struct {
 
 func (x *ResolveIdentifierResponse) Reset() {
 	*x = ResolveIdentifierResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[47]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3785,7 +4132,7 @@ func (x *ResolveIdentifierResponse) String() string {
 func (*ResolveIdentifierResponse) ProtoMessage() {}
 
 func (x *ResolveIdentifierResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[47]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3798,7 +4145,7 @@ func (x *ResolveIdentifierResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveIdentifierResponse.ProtoReflect.Descriptor instead.
 func (*ResolveIdentifierResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{47}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ResolveIdentifierResponse) GetIdentifier() *Identifier {
@@ -3857,7 +4204,7 @@ type IdentifierChange struct {
 
 func (x *IdentifierChange) Reset() {
 	*x = IdentifierChange{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[48]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3869,7 +4216,7 @@ func (x *IdentifierChange) String() string {
 func (*IdentifierChange) ProtoMessage() {}
 
 func (x *IdentifierChange) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[48]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3882,7 +4229,7 @@ func (x *IdentifierChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentifierChange.ProtoReflect.Descriptor instead.
 func (*IdentifierChange) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{48}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *IdentifierChange) GetSeq() int32 {
@@ -3932,7 +4279,7 @@ type ListIdentifierHistoryRequest struct {
 
 func (x *ListIdentifierHistoryRequest) Reset() {
 	*x = ListIdentifierHistoryRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[49]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3944,7 +4291,7 @@ func (x *ListIdentifierHistoryRequest) String() string {
 func (*ListIdentifierHistoryRequest) ProtoMessage() {}
 
 func (x *ListIdentifierHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[49]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3957,7 +4304,7 @@ func (x *ListIdentifierHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIdentifierHistoryRequest.ProtoReflect.Descriptor instead.
 func (*ListIdentifierHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{49}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListIdentifierHistoryRequest) GetType() string {
@@ -3983,7 +4330,7 @@ type ListIdentifierHistoryResponse struct {
 
 func (x *ListIdentifierHistoryResponse) Reset() {
 	*x = ListIdentifierHistoryResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[50]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3995,7 +4342,7 @@ func (x *ListIdentifierHistoryResponse) String() string {
 func (*ListIdentifierHistoryResponse) ProtoMessage() {}
 
 func (x *ListIdentifierHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[50]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4008,7 +4355,7 @@ func (x *ListIdentifierHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIdentifierHistoryResponse.ProtoReflect.Descriptor instead.
 func (*ListIdentifierHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{50}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListIdentifierHistoryResponse) GetChanges() []*IdentifierChange {
@@ -4032,7 +4379,7 @@ type AddAssetRequest struct {
 
 func (x *AddAssetRequest) Reset() {
 	*x = AddAssetRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[51]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4044,7 +4391,7 @@ func (x *AddAssetRequest) String() string {
 func (*AddAssetRequest) ProtoMessage() {}
 
 func (x *AddAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[51]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4057,7 +4404,7 @@ func (x *AddAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddAssetRequest.ProtoReflect.Descriptor instead.
 func (*AddAssetRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{51}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AddAssetRequest) GetMeta() *CommandMeta {
@@ -4105,7 +4452,7 @@ type AddAssetResponse struct {
 
 func (x *AddAssetResponse) Reset() {
 	*x = AddAssetResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[52]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4117,7 +4464,7 @@ func (x *AddAssetResponse) String() string {
 func (*AddAssetResponse) ProtoMessage() {}
 
 func (x *AddAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[52]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4130,7 +4477,7 @@ func (x *AddAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddAssetResponse.ProtoReflect.Descriptor instead.
 func (*AddAssetResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{52}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *AddAssetResponse) GetRejectionReason() string {
@@ -4162,7 +4509,7 @@ type Asset struct {
 
 func (x *Asset) Reset() {
 	*x = Asset{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[53]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4174,7 +4521,7 @@ func (x *Asset) String() string {
 func (*Asset) ProtoMessage() {}
 
 func (x *Asset) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[53]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4187,7 +4534,7 @@ func (x *Asset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Asset.ProtoReflect.Descriptor instead.
 func (*Asset) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{53}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *Asset) GetAssetId() string {
@@ -4226,7 +4573,7 @@ type ListAssetsRequest struct {
 
 func (x *ListAssetsRequest) Reset() {
 	*x = ListAssetsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[54]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4238,7 +4585,7 @@ func (x *ListAssetsRequest) String() string {
 func (*ListAssetsRequest) ProtoMessage() {}
 
 func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[54]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4251,7 +4598,7 @@ func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ListAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{54}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{58}
 }
 
 type ListAssetsResponse struct {
@@ -4263,7 +4610,7 @@ type ListAssetsResponse struct {
 
 func (x *ListAssetsResponse) Reset() {
 	*x = ListAssetsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[55]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4275,7 +4622,7 @@ func (x *ListAssetsResponse) String() string {
 func (*ListAssetsResponse) ProtoMessage() {}
 
 func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[55]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4288,7 +4635,7 @@ func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsResponse.ProtoReflect.Descriptor instead.
 func (*ListAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{55}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListAssetsResponse) GetAssets() []*Asset {
@@ -4312,7 +4659,7 @@ type SetAssetStatusRequest struct {
 
 func (x *SetAssetStatusRequest) Reset() {
 	*x = SetAssetStatusRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[56]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4324,7 +4671,7 @@ func (x *SetAssetStatusRequest) String() string {
 func (*SetAssetStatusRequest) ProtoMessage() {}
 
 func (x *SetAssetStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[56]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4337,7 +4684,7 @@ func (x *SetAssetStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAssetStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetAssetStatusRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{56}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *SetAssetStatusRequest) GetMeta() *CommandMeta {
@@ -4370,7 +4717,7 @@ type SetAssetStatusResponse struct {
 
 func (x *SetAssetStatusResponse) Reset() {
 	*x = SetAssetStatusResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[57]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4382,7 +4729,7 @@ func (x *SetAssetStatusResponse) String() string {
 func (*SetAssetStatusResponse) ProtoMessage() {}
 
 func (x *SetAssetStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[57]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4395,7 +4742,7 @@ func (x *SetAssetStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAssetStatusResponse.ProtoReflect.Descriptor instead.
 func (*SetAssetStatusResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{57}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *SetAssetStatusResponse) GetRejectionReason() string {
@@ -4411,13 +4758,14 @@ type AccountParty struct {
 	Role          PartyRole              `protobuf:"varint,2,opt,name=role,proto3,enum=cbs.core.v1.PartyRole" json:"role,omitempty"`
 	Status        PartyStatus            `protobuf:"varint,3,opt,name=status,proto3,enum=cbs.core.v1.PartyStatus" json:"status,omitempty"`
 	Kind          PartyKind              `protobuf:"varint,4,opt,name=kind,proto3,enum=cbs.core.v1.PartyKind" json:"kind,omitempty"`
+	SigningClass  SigningClass           `protobuf:"varint,5,opt,name=signing_class,json=signingClass,proto3,enum=cbs.core.v1.SigningClass" json:"signing_class,omitempty"` // unspecified: the party does not sign
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccountParty) Reset() {
 	*x = AccountParty{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[58]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4429,7 +4777,7 @@ func (x *AccountParty) String() string {
 func (*AccountParty) ProtoMessage() {}
 
 func (x *AccountParty) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[58]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4442,7 +4790,7 @@ func (x *AccountParty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountParty.ProtoReflect.Descriptor instead.
 func (*AccountParty) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{58}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *AccountParty) GetPartyId() string {
@@ -4473,6 +4821,13 @@ func (x *AccountParty) GetKind() PartyKind {
 	return PartyKind_PARTY_KIND_UNSPECIFIED
 }
 
+func (x *AccountParty) GetSigningClass() SigningClass {
+	if x != nil {
+		return x.SigningClass
+	}
+	return SigningClass_SIGNING_CLASS_UNSPECIFIED
+}
+
 type GetAccountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
@@ -4482,7 +4837,7 @@ type GetAccountRequest struct {
 
 func (x *GetAccountRequest) Reset() {
 	*x = GetAccountRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[59]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4494,7 +4849,7 @@ func (x *GetAccountRequest) String() string {
 func (*GetAccountRequest) ProtoMessage() {}
 
 func (x *GetAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[59]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4507,7 +4862,7 @@ func (x *GetAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountRequest.ProtoReflect.Descriptor instead.
 func (*GetAccountRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{59}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *GetAccountRequest) GetAccountId() string {
@@ -4526,7 +4881,7 @@ type GetAccountResponse struct {
 
 func (x *GetAccountResponse) Reset() {
 	*x = GetAccountResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[60]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4538,7 +4893,7 @@ func (x *GetAccountResponse) String() string {
 func (*GetAccountResponse) ProtoMessage() {}
 
 func (x *GetAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[60]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4551,7 +4906,7 @@ func (x *GetAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountResponse.ProtoReflect.Descriptor instead.
 func (*GetAccountResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{60}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *GetAccountResponse) GetAccount() *Account {
@@ -4571,7 +4926,7 @@ type ListAccountsRequest struct {
 
 func (x *ListAccountsRequest) Reset() {
 	*x = ListAccountsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[61]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4583,7 +4938,7 @@ func (x *ListAccountsRequest) String() string {
 func (*ListAccountsRequest) ProtoMessage() {}
 
 func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[61]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4596,7 +4951,7 @@ func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{61}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ListAccountsRequest) GetEntityCode() string {
@@ -4615,7 +4970,7 @@ type ListAccountsResponse struct {
 
 func (x *ListAccountsResponse) Reset() {
 	*x = ListAccountsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[62]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4627,7 +4982,7 @@ func (x *ListAccountsResponse) String() string {
 func (*ListAccountsResponse) ProtoMessage() {}
 
 func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[62]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4640,7 +4995,7 @@ func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{62}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ListAccountsResponse) GetAccounts() []*Account {
@@ -4659,7 +5014,7 @@ type GetBalanceRequest struct {
 
 func (x *GetBalanceRequest) Reset() {
 	*x = GetBalanceRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[63]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4671,7 +5026,7 @@ func (x *GetBalanceRequest) String() string {
 func (*GetBalanceRequest) ProtoMessage() {}
 
 func (x *GetBalanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[63]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4684,7 +5039,7 @@ func (x *GetBalanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBalanceRequest.ProtoReflect.Descriptor instead.
 func (*GetBalanceRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{63}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *GetBalanceRequest) GetAccountId() string {
@@ -4703,7 +5058,7 @@ type GetBalanceResponse struct {
 
 func (x *GetBalanceResponse) Reset() {
 	*x = GetBalanceResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[64]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4715,7 +5070,7 @@ func (x *GetBalanceResponse) String() string {
 func (*GetBalanceResponse) ProtoMessage() {}
 
 func (x *GetBalanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[64]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4728,7 +5083,7 @@ func (x *GetBalanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBalanceResponse.ProtoReflect.Descriptor instead.
 func (*GetBalanceResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{64}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *GetBalanceResponse) GetBalance() *Balance {
@@ -4749,7 +5104,7 @@ type ListTransactionsRequest struct {
 
 func (x *ListTransactionsRequest) Reset() {
 	*x = ListTransactionsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[65]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4761,7 +5116,7 @@ func (x *ListTransactionsRequest) String() string {
 func (*ListTransactionsRequest) ProtoMessage() {}
 
 func (x *ListTransactionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[65]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4774,7 +5129,7 @@ func (x *ListTransactionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTransactionsRequest.ProtoReflect.Descriptor instead.
 func (*ListTransactionsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{65}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListTransactionsRequest) GetAccountId() string {
@@ -4818,7 +5173,7 @@ type Entry struct {
 
 func (x *Entry) Reset() {
 	*x = Entry{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[66]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4830,7 +5185,7 @@ func (x *Entry) String() string {
 func (*Entry) ProtoMessage() {}
 
 func (x *Entry) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[66]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4843,7 +5198,7 @@ func (x *Entry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Entry.ProtoReflect.Descriptor instead.
 func (*Entry) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{66}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *Entry) GetSeq() int64 {
@@ -4939,7 +5294,7 @@ type ListTransactionsResponse struct {
 
 func (x *ListTransactionsResponse) Reset() {
 	*x = ListTransactionsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[67]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4951,7 +5306,7 @@ func (x *ListTransactionsResponse) String() string {
 func (*ListTransactionsResponse) ProtoMessage() {}
 
 func (x *ListTransactionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[67]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4964,7 +5319,7 @@ func (x *ListTransactionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTransactionsResponse.ProtoReflect.Descriptor instead.
 func (*ListTransactionsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{67}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ListTransactionsResponse) GetEntries() []*Entry {
@@ -4992,7 +5347,7 @@ type StuckIntent struct {
 
 func (x *StuckIntent) Reset() {
 	*x = StuckIntent{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[68]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5004,7 +5359,7 @@ func (x *StuckIntent) String() string {
 func (*StuckIntent) ProtoMessage() {}
 
 func (x *StuckIntent) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[68]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5017,7 +5372,7 @@ func (x *StuckIntent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StuckIntent.ProtoReflect.Descriptor instead.
 func (*StuckIntent) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{68}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *StuckIntent) GetIntentId() string {
@@ -5084,7 +5439,7 @@ type ListStuckIntentsRequest struct {
 
 func (x *ListStuckIntentsRequest) Reset() {
 	*x = ListStuckIntentsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[69]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5096,7 +5451,7 @@ func (x *ListStuckIntentsRequest) String() string {
 func (*ListStuckIntentsRequest) ProtoMessage() {}
 
 func (x *ListStuckIntentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[69]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5109,7 +5464,7 @@ func (x *ListStuckIntentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStuckIntentsRequest.ProtoReflect.Descriptor instead.
 func (*ListStuckIntentsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{69}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{73}
 }
 
 type ListStuckIntentsResponse struct {
@@ -5121,7 +5476,7 @@ type ListStuckIntentsResponse struct {
 
 func (x *ListStuckIntentsResponse) Reset() {
 	*x = ListStuckIntentsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[70]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5133,7 +5488,7 @@ func (x *ListStuckIntentsResponse) String() string {
 func (*ListStuckIntentsResponse) ProtoMessage() {}
 
 func (x *ListStuckIntentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[70]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5146,7 +5501,7 @@ func (x *ListStuckIntentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStuckIntentsResponse.ProtoReflect.Descriptor instead.
 func (*ListStuckIntentsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{70}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ListStuckIntentsResponse) GetIntents() []*StuckIntent {
@@ -5171,7 +5526,7 @@ type ResolveIntentRequest struct {
 
 func (x *ResolveIntentRequest) Reset() {
 	*x = ResolveIntentRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[71]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5183,7 +5538,7 @@ func (x *ResolveIntentRequest) String() string {
 func (*ResolveIntentRequest) ProtoMessage() {}
 
 func (x *ResolveIntentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[71]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5196,7 +5551,7 @@ func (x *ResolveIntentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveIntentRequest.ProtoReflect.Descriptor instead.
 func (*ResolveIntentRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{71}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ResolveIntentRequest) GetMeta() *CommandMeta {
@@ -5223,7 +5578,7 @@ type ResolveIntentResponse struct {
 
 func (x *ResolveIntentResponse) Reset() {
 	*x = ResolveIntentResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[72]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5235,7 +5590,7 @@ func (x *ResolveIntentResponse) String() string {
 func (*ResolveIntentResponse) ProtoMessage() {}
 
 func (x *ResolveIntentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[72]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5248,7 +5603,7 @@ func (x *ResolveIntentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveIntentResponse.ProtoReflect.Descriptor instead.
 func (*ResolveIntentResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{72}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ResolveIntentResponse) GetRejectionReason() string {
@@ -5282,7 +5637,7 @@ type FailedJob struct {
 
 func (x *FailedJob) Reset() {
 	*x = FailedJob{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[73]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5294,7 +5649,7 @@ func (x *FailedJob) String() string {
 func (*FailedJob) ProtoMessage() {}
 
 func (x *FailedJob) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[73]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5307,7 +5662,7 @@ func (x *FailedJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FailedJob.ProtoReflect.Descriptor instead.
 func (*FailedJob) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{73}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *FailedJob) GetJobId() int64 {
@@ -5374,7 +5729,7 @@ type ListFailedJobsRequest struct {
 
 func (x *ListFailedJobsRequest) Reset() {
 	*x = ListFailedJobsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[74]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5386,7 +5741,7 @@ func (x *ListFailedJobsRequest) String() string {
 func (*ListFailedJobsRequest) ProtoMessage() {}
 
 func (x *ListFailedJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[74]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5399,7 +5754,7 @@ func (x *ListFailedJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFailedJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListFailedJobsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{74}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{78}
 }
 
 type ListFailedJobsResponse struct {
@@ -5411,7 +5766,7 @@ type ListFailedJobsResponse struct {
 
 func (x *ListFailedJobsResponse) Reset() {
 	*x = ListFailedJobsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[75]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5423,7 +5778,7 @@ func (x *ListFailedJobsResponse) String() string {
 func (*ListFailedJobsResponse) ProtoMessage() {}
 
 func (x *ListFailedJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[75]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5436,7 +5791,7 @@ func (x *ListFailedJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFailedJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListFailedJobsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{75}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ListFailedJobsResponse) GetJobs() []*FailedJob {
@@ -5458,7 +5813,7 @@ type RetryJobRequest struct {
 
 func (x *RetryJobRequest) Reset() {
 	*x = RetryJobRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[76]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5470,7 +5825,7 @@ func (x *RetryJobRequest) String() string {
 func (*RetryJobRequest) ProtoMessage() {}
 
 func (x *RetryJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[76]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5483,7 +5838,7 @@ func (x *RetryJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryJobRequest.ProtoReflect.Descriptor instead.
 func (*RetryJobRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{76}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *RetryJobRequest) GetMeta() *CommandMeta {
@@ -5509,7 +5864,7 @@ type RetryJobResponse struct {
 
 func (x *RetryJobResponse) Reset() {
 	*x = RetryJobResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[77]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5521,7 +5876,7 @@ func (x *RetryJobResponse) String() string {
 func (*RetryJobResponse) ProtoMessage() {}
 
 func (x *RetryJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[77]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5534,7 +5889,7 @@ func (x *RetryJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryJobResponse.ProtoReflect.Descriptor instead.
 func (*RetryJobResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{77}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *RetryJobResponse) GetRejectionReason() string {
@@ -5562,7 +5917,7 @@ type Calendar struct {
 
 func (x *Calendar) Reset() {
 	*x = Calendar{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[78]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5574,7 +5929,7 @@ func (x *Calendar) String() string {
 func (*Calendar) ProtoMessage() {}
 
 func (x *Calendar) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[78]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5587,7 +5942,7 @@ func (x *Calendar) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Calendar.ProtoReflect.Descriptor instead.
 func (*Calendar) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{78}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *Calendar) GetCalendarId() string {
@@ -5654,7 +6009,7 @@ type ListCalendarsRequest struct {
 
 func (x *ListCalendarsRequest) Reset() {
 	*x = ListCalendarsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[79]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5666,7 +6021,7 @@ func (x *ListCalendarsRequest) String() string {
 func (*ListCalendarsRequest) ProtoMessage() {}
 
 func (x *ListCalendarsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[79]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5679,7 +6034,7 @@ func (x *ListCalendarsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCalendarsRequest.ProtoReflect.Descriptor instead.
 func (*ListCalendarsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{79}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{83}
 }
 
 type ListCalendarsResponse struct {
@@ -5691,7 +6046,7 @@ type ListCalendarsResponse struct {
 
 func (x *ListCalendarsResponse) Reset() {
 	*x = ListCalendarsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[80]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5703,7 +6058,7 @@ func (x *ListCalendarsResponse) String() string {
 func (*ListCalendarsResponse) ProtoMessage() {}
 
 func (x *ListCalendarsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[80]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5716,7 +6071,7 @@ func (x *ListCalendarsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCalendarsResponse.ProtoReflect.Descriptor instead.
 func (*ListCalendarsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{80}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ListCalendarsResponse) GetCalendars() []*Calendar {
@@ -5740,7 +6095,7 @@ type SetCalendarDayRequest struct {
 
 func (x *SetCalendarDayRequest) Reset() {
 	*x = SetCalendarDayRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[81]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5752,7 +6107,7 @@ func (x *SetCalendarDayRequest) String() string {
 func (*SetCalendarDayRequest) ProtoMessage() {}
 
 func (x *SetCalendarDayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[81]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5765,7 +6120,7 @@ func (x *SetCalendarDayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCalendarDayRequest.ProtoReflect.Descriptor instead.
 func (*SetCalendarDayRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{81}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *SetCalendarDayRequest) GetMeta() *CommandMeta {
@@ -5805,7 +6160,7 @@ type SetCalendarDayResponse struct {
 
 func (x *SetCalendarDayResponse) Reset() {
 	*x = SetCalendarDayResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[82]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5817,7 +6172,7 @@ func (x *SetCalendarDayResponse) String() string {
 func (*SetCalendarDayResponse) ProtoMessage() {}
 
 func (x *SetCalendarDayResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[82]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5830,7 +6185,7 @@ func (x *SetCalendarDayResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCalendarDayResponse.ProtoReflect.Descriptor instead.
 func (*SetCalendarDayResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{82}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *SetCalendarDayResponse) GetRejectionReason() string {
@@ -5858,7 +6213,7 @@ type Entity struct {
 
 func (x *Entity) Reset() {
 	*x = Entity{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[83]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5870,7 +6225,7 @@ func (x *Entity) String() string {
 func (*Entity) ProtoMessage() {}
 
 func (x *Entity) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[83]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5883,7 +6238,7 @@ func (x *Entity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Entity.ProtoReflect.Descriptor instead.
 func (*Entity) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{83}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *Entity) GetCode() string {
@@ -5962,7 +6317,7 @@ type CreateEntityRequest struct {
 
 func (x *CreateEntityRequest) Reset() {
 	*x = CreateEntityRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[84]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5974,7 +6329,7 @@ func (x *CreateEntityRequest) String() string {
 func (*CreateEntityRequest) ProtoMessage() {}
 
 func (x *CreateEntityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[84]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5987,7 +6342,7 @@ func (x *CreateEntityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateEntityRequest.ProtoReflect.Descriptor instead.
 func (*CreateEntityRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{84}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *CreateEntityRequest) GetMeta() *CommandMeta {
@@ -6049,7 +6404,7 @@ type CreateEntityResponse struct {
 
 func (x *CreateEntityResponse) Reset() {
 	*x = CreateEntityResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[85]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6061,7 +6416,7 @@ func (x *CreateEntityResponse) String() string {
 func (*CreateEntityResponse) ProtoMessage() {}
 
 func (x *CreateEntityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[85]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6074,7 +6429,7 @@ func (x *CreateEntityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateEntityResponse.ProtoReflect.Descriptor instead.
 func (*CreateEntityResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{85}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *CreateEntityResponse) GetRejectionReason() string {
@@ -6105,7 +6460,7 @@ type CopyProductRequest struct {
 
 func (x *CopyProductRequest) Reset() {
 	*x = CopyProductRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[86]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6117,7 +6472,7 @@ func (x *CopyProductRequest) String() string {
 func (*CopyProductRequest) ProtoMessage() {}
 
 func (x *CopyProductRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[86]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6130,7 +6485,7 @@ func (x *CopyProductRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyProductRequest.ProtoReflect.Descriptor instead.
 func (*CopyProductRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{86}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *CopyProductRequest) GetMeta() *CommandMeta {
@@ -6170,7 +6525,7 @@ type CopyProductResponse struct {
 
 func (x *CopyProductResponse) Reset() {
 	*x = CopyProductResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[87]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6182,7 +6537,7 @@ func (x *CopyProductResponse) String() string {
 func (*CopyProductResponse) ProtoMessage() {}
 
 func (x *CopyProductResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[87]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6195,7 +6550,7 @@ func (x *CopyProductResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyProductResponse.ProtoReflect.Descriptor instead.
 func (*CopyProductResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{87}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *CopyProductResponse) GetRejectionReason() string {
@@ -6213,7 +6568,7 @@ type ListEntitiesRequest struct {
 
 func (x *ListEntitiesRequest) Reset() {
 	*x = ListEntitiesRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[88]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6225,7 +6580,7 @@ func (x *ListEntitiesRequest) String() string {
 func (*ListEntitiesRequest) ProtoMessage() {}
 
 func (x *ListEntitiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[88]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6238,7 +6593,7 @@ func (x *ListEntitiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEntitiesRequest.ProtoReflect.Descriptor instead.
 func (*ListEntitiesRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{88}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{92}
 }
 
 type ListEntitiesResponse struct {
@@ -6250,7 +6605,7 @@ type ListEntitiesResponse struct {
 
 func (x *ListEntitiesResponse) Reset() {
 	*x = ListEntitiesResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[89]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6262,7 +6617,7 @@ func (x *ListEntitiesResponse) String() string {
 func (*ListEntitiesResponse) ProtoMessage() {}
 
 func (x *ListEntitiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[89]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6275,7 +6630,7 @@ func (x *ListEntitiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEntitiesResponse.ProtoReflect.Descriptor instead.
 func (*ListEntitiesResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{89}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *ListEntitiesResponse) GetEntities() []*Entity {
@@ -6304,7 +6659,7 @@ type CreateHoldRequest struct {
 
 func (x *CreateHoldRequest) Reset() {
 	*x = CreateHoldRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[90]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6316,7 +6671,7 @@ func (x *CreateHoldRequest) String() string {
 func (*CreateHoldRequest) ProtoMessage() {}
 
 func (x *CreateHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[90]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6329,7 +6684,7 @@ func (x *CreateHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateHoldRequest.ProtoReflect.Descriptor instead.
 func (*CreateHoldRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{90}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *CreateHoldRequest) GetMeta() *CommandMeta {
@@ -6396,7 +6751,7 @@ type CreateHoldResponse struct {
 
 func (x *CreateHoldResponse) Reset() {
 	*x = CreateHoldResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[91]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6408,7 +6763,7 @@ func (x *CreateHoldResponse) String() string {
 func (*CreateHoldResponse) ProtoMessage() {}
 
 func (x *CreateHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[91]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6421,7 +6776,7 @@ func (x *CreateHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateHoldResponse.ProtoReflect.Descriptor instead.
 func (*CreateHoldResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{91}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *CreateHoldResponse) GetRejectionReason() string {
@@ -6462,7 +6817,7 @@ type CaptureHoldRequest struct {
 
 func (x *CaptureHoldRequest) Reset() {
 	*x = CaptureHoldRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[92]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6474,7 +6829,7 @@ func (x *CaptureHoldRequest) String() string {
 func (*CaptureHoldRequest) ProtoMessage() {}
 
 func (x *CaptureHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[92]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6487,7 +6842,7 @@ func (x *CaptureHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureHoldRequest.ProtoReflect.Descriptor instead.
 func (*CaptureHoldRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{92}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *CaptureHoldRequest) GetMeta() *CommandMeta {
@@ -6548,7 +6903,7 @@ type CaptureHoldResponse struct {
 
 func (x *CaptureHoldResponse) Reset() {
 	*x = CaptureHoldResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[93]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6560,7 +6915,7 @@ func (x *CaptureHoldResponse) String() string {
 func (*CaptureHoldResponse) ProtoMessage() {}
 
 func (x *CaptureHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[93]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6573,7 +6928,7 @@ func (x *CaptureHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureHoldResponse.ProtoReflect.Descriptor instead.
 func (*CaptureHoldResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{93}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *CaptureHoldResponse) GetRejectionReason() string {
@@ -6615,7 +6970,7 @@ type ReleaseHoldRequest struct {
 
 func (x *ReleaseHoldRequest) Reset() {
 	*x = ReleaseHoldRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[94]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6627,7 +6982,7 @@ func (x *ReleaseHoldRequest) String() string {
 func (*ReleaseHoldRequest) ProtoMessage() {}
 
 func (x *ReleaseHoldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[94]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6640,7 +6995,7 @@ func (x *ReleaseHoldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHoldRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseHoldRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{94}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ReleaseHoldRequest) GetMeta() *CommandMeta {
@@ -6674,7 +7029,7 @@ type ReleaseHoldResponse struct {
 
 func (x *ReleaseHoldResponse) Reset() {
 	*x = ReleaseHoldResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[95]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6686,7 +7041,7 @@ func (x *ReleaseHoldResponse) String() string {
 func (*ReleaseHoldResponse) ProtoMessage() {}
 
 func (x *ReleaseHoldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[95]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6699,7 +7054,7 @@ func (x *ReleaseHoldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHoldResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseHoldResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{95}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ReleaseHoldResponse) GetRejectionReason() string {
@@ -6734,7 +7089,7 @@ type PostInternalTransactionRequest struct {
 
 func (x *PostInternalTransactionRequest) Reset() {
 	*x = PostInternalTransactionRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[96]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6746,7 +7101,7 @@ func (x *PostInternalTransactionRequest) String() string {
 func (*PostInternalTransactionRequest) ProtoMessage() {}
 
 func (x *PostInternalTransactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[96]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6759,7 +7114,7 @@ func (x *PostInternalTransactionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostInternalTransactionRequest.ProtoReflect.Descriptor instead.
 func (*PostInternalTransactionRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{96}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *PostInternalTransactionRequest) GetMeta() *CommandMeta {
@@ -6824,7 +7179,7 @@ type PostInternalTransactionResponse struct {
 
 func (x *PostInternalTransactionResponse) Reset() {
 	*x = PostInternalTransactionResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[97]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6836,7 +7191,7 @@ func (x *PostInternalTransactionResponse) String() string {
 func (*PostInternalTransactionResponse) ProtoMessage() {}
 
 func (x *PostInternalTransactionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[97]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6849,7 +7204,7 @@ func (x *PostInternalTransactionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostInternalTransactionResponse.ProtoReflect.Descriptor instead.
 func (*PostInternalTransactionResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{97}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *PostInternalTransactionResponse) GetRejectionReason() string {
@@ -6892,7 +7247,7 @@ type OpenSuspenseItemRequest struct {
 
 func (x *OpenSuspenseItemRequest) Reset() {
 	*x = OpenSuspenseItemRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[98]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6904,7 +7259,7 @@ func (x *OpenSuspenseItemRequest) String() string {
 func (*OpenSuspenseItemRequest) ProtoMessage() {}
 
 func (x *OpenSuspenseItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[98]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6917,7 +7272,7 @@ func (x *OpenSuspenseItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSuspenseItemRequest.ProtoReflect.Descriptor instead.
 func (*OpenSuspenseItemRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{98}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *OpenSuspenseItemRequest) GetMeta() *CommandMeta {
@@ -6982,7 +7337,7 @@ type OpenSuspenseItemResponse struct {
 
 func (x *OpenSuspenseItemResponse) Reset() {
 	*x = OpenSuspenseItemResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[99]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6994,7 +7349,7 @@ func (x *OpenSuspenseItemResponse) String() string {
 func (*OpenSuspenseItemResponse) ProtoMessage() {}
 
 func (x *OpenSuspenseItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[99]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7007,7 +7362,7 @@ func (x *OpenSuspenseItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSuspenseItemResponse.ProtoReflect.Descriptor instead.
 func (*OpenSuspenseItemResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{99}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *OpenSuspenseItemResponse) GetRejectionReason() string {
@@ -7053,7 +7408,7 @@ type ClearSuspenseItemRequest struct {
 
 func (x *ClearSuspenseItemRequest) Reset() {
 	*x = ClearSuspenseItemRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[100]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7065,7 +7420,7 @@ func (x *ClearSuspenseItemRequest) String() string {
 func (*ClearSuspenseItemRequest) ProtoMessage() {}
 
 func (x *ClearSuspenseItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[100]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7078,7 +7433,7 @@ func (x *ClearSuspenseItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearSuspenseItemRequest.ProtoReflect.Descriptor instead.
 func (*ClearSuspenseItemRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{100}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ClearSuspenseItemRequest) GetMeta() *CommandMeta {
@@ -7164,7 +7519,7 @@ type ClearSuspenseItemResponse struct {
 
 func (x *ClearSuspenseItemResponse) Reset() {
 	*x = ClearSuspenseItemResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[101]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7176,7 +7531,7 @@ func (x *ClearSuspenseItemResponse) String() string {
 func (*ClearSuspenseItemResponse) ProtoMessage() {}
 
 func (x *ClearSuspenseItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[101]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7189,7 +7544,7 @@ func (x *ClearSuspenseItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearSuspenseItemResponse.ProtoReflect.Descriptor instead.
 func (*ClearSuspenseItemResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{101}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ClearSuspenseItemResponse) GetRejectionReason() string {
@@ -7229,7 +7584,7 @@ type SuspenseItem struct {
 
 func (x *SuspenseItem) Reset() {
 	*x = SuspenseItem{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[102]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7241,7 +7596,7 @@ func (x *SuspenseItem) String() string {
 func (*SuspenseItem) ProtoMessage() {}
 
 func (x *SuspenseItem) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[102]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7254,7 +7609,7 @@ func (x *SuspenseItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuspenseItem.ProtoReflect.Descriptor instead.
 func (*SuspenseItem) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{102}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *SuspenseItem) GetItemId() string {
@@ -7371,7 +7726,7 @@ type ListSuspenseItemsRequest struct {
 
 func (x *ListSuspenseItemsRequest) Reset() {
 	*x = ListSuspenseItemsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[103]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7383,7 +7738,7 @@ func (x *ListSuspenseItemsRequest) String() string {
 func (*ListSuspenseItemsRequest) ProtoMessage() {}
 
 func (x *ListSuspenseItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[103]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7396,7 +7751,7 @@ func (x *ListSuspenseItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSuspenseItemsRequest.ProtoReflect.Descriptor instead.
 func (*ListSuspenseItemsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{103}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *ListSuspenseItemsRequest) GetStatus() string {
@@ -7415,7 +7770,7 @@ type ListSuspenseItemsResponse struct {
 
 func (x *ListSuspenseItemsResponse) Reset() {
 	*x = ListSuspenseItemsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[104]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7427,7 +7782,7 @@ func (x *ListSuspenseItemsResponse) String() string {
 func (*ListSuspenseItemsResponse) ProtoMessage() {}
 
 func (x *ListSuspenseItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[104]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7440,7 +7795,7 @@ func (x *ListSuspenseItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSuspenseItemsResponse.ProtoReflect.Descriptor instead.
 func (*ListSuspenseItemsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{104}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *ListSuspenseItemsResponse) GetItems() []*SuspenseItem {
@@ -7472,7 +7827,7 @@ type SetHookPolicyRequest struct {
 
 func (x *SetHookPolicyRequest) Reset() {
 	*x = SetHookPolicyRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[105]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7484,7 +7839,7 @@ func (x *SetHookPolicyRequest) String() string {
 func (*SetHookPolicyRequest) ProtoMessage() {}
 
 func (x *SetHookPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[105]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7497,7 +7852,7 @@ func (x *SetHookPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHookPolicyRequest.ProtoReflect.Descriptor instead.
 func (*SetHookPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{105}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *SetHookPolicyRequest) GetMeta() *CommandMeta {
@@ -7552,7 +7907,7 @@ type SetHookPolicyResponse struct {
 
 func (x *SetHookPolicyResponse) Reset() {
 	*x = SetHookPolicyResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[106]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7564,7 +7919,7 @@ func (x *SetHookPolicyResponse) String() string {
 func (*SetHookPolicyResponse) ProtoMessage() {}
 
 func (x *SetHookPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[106]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7577,7 +7932,7 @@ func (x *SetHookPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHookPolicyResponse.ProtoReflect.Descriptor instead.
 func (*SetHookPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{106}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *SetHookPolicyResponse) GetRejectionReason() string {
@@ -7611,7 +7966,7 @@ type HookPolicy struct {
 
 func (x *HookPolicy) Reset() {
 	*x = HookPolicy{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[107]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7623,7 +7978,7 @@ func (x *HookPolicy) String() string {
 func (*HookPolicy) ProtoMessage() {}
 
 func (x *HookPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[107]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7636,7 +7991,7 @@ func (x *HookPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookPolicy.ProtoReflect.Descriptor instead.
 func (*HookPolicy) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{107}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *HookPolicy) GetTypeCode() string {
@@ -7703,7 +8058,7 @@ type ListHookPoliciesRequest struct {
 
 func (x *ListHookPoliciesRequest) Reset() {
 	*x = ListHookPoliciesRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[108]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7715,7 +8070,7 @@ func (x *ListHookPoliciesRequest) String() string {
 func (*ListHookPoliciesRequest) ProtoMessage() {}
 
 func (x *ListHookPoliciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[108]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7728,7 +8083,7 @@ func (x *ListHookPoliciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHookPoliciesRequest.ProtoReflect.Descriptor instead.
 func (*ListHookPoliciesRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{108}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{112}
 }
 
 type ListHookPoliciesResponse struct {
@@ -7740,7 +8095,7 @@ type ListHookPoliciesResponse struct {
 
 func (x *ListHookPoliciesResponse) Reset() {
 	*x = ListHookPoliciesResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[109]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7752,7 +8107,7 @@ func (x *ListHookPoliciesResponse) String() string {
 func (*ListHookPoliciesResponse) ProtoMessage() {}
 
 func (x *ListHookPoliciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[109]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7765,7 +8120,7 @@ func (x *ListHookPoliciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHookPoliciesResponse.ProtoReflect.Descriptor instead.
 func (*ListHookPoliciesResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{109}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *ListHookPoliciesResponse) GetPolicies() []*HookPolicy {
@@ -7794,7 +8149,7 @@ type HookDecision struct {
 
 func (x *HookDecision) Reset() {
 	*x = HookDecision{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[110]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7806,7 +8161,7 @@ func (x *HookDecision) String() string {
 func (*HookDecision) ProtoMessage() {}
 
 func (x *HookDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[110]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7819,7 +8174,7 @@ func (x *HookDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookDecision.ProtoReflect.Descriptor instead.
 func (*HookDecision) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{110}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *HookDecision) GetIntentId() string {
@@ -7901,7 +8256,7 @@ type ListHookDecisionsRequest struct {
 
 func (x *ListHookDecisionsRequest) Reset() {
 	*x = ListHookDecisionsRequest{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[111]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7913,7 +8268,7 @@ func (x *ListHookDecisionsRequest) String() string {
 func (*ListHookDecisionsRequest) ProtoMessage() {}
 
 func (x *ListHookDecisionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[111]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7926,7 +8281,7 @@ func (x *ListHookDecisionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHookDecisionsRequest.ProtoReflect.Descriptor instead.
 func (*ListHookDecisionsRequest) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{111}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *ListHookDecisionsRequest) GetAccountId() string {
@@ -7945,7 +8300,7 @@ type ListHookDecisionsResponse struct {
 
 func (x *ListHookDecisionsResponse) Reset() {
 	*x = ListHookDecisionsResponse{}
-	mi := &file_cbs_core_v1_core_proto_msgTypes[112]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7957,7 +8312,7 @@ func (x *ListHookDecisionsResponse) String() string {
 func (*ListHookDecisionsResponse) ProtoMessage() {}
 
 func (x *ListHookDecisionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cbs_core_v1_core_proto_msgTypes[112]
+	mi := &file_cbs_core_v1_core_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7970,7 +8325,7 @@ func (x *ListHookDecisionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHookDecisionsResponse.ProtoReflect.Descriptor instead.
 func (*ListHookDecisionsResponse) Descriptor() ([]byte, []int) {
-	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{112}
+	return file_cbs_core_v1_core_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *ListHookDecisionsResponse) GetDecisions() []*HookDecision {
@@ -7988,13 +8343,22 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\vCommandMeta\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12%\n" +
 	"\x0ecorrelation_id\x18\x03 \x01(\tR\rcorrelationId\x127\n" +
-	"\tissued_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAtJ\x04\b\x02\x10\x03R\x05actor\"\xa1\x01\n" +
+	"\tissued_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAtJ\x04\b\x02\x10\x03R\x05actor\"\x81\x01\n" +
+	"\rSigningClause\x123\n" +
+	"\aclasses\x18\x01 \x03(\x0e2\x19.cbs.core.v1.SigningClassR\aclasses\x12\x18\n" +
+	"\asigners\x18\x02 \x01(\x05R\asigners\x12!\n" +
+	"\famount_limit\x18\x03 \x01(\tR\vamountLimit\"j\n" +
+	"\rAccountSigner\x12\x19\n" +
+	"\bparty_id\x18\x01 \x01(\tR\apartyId\x12>\n" +
+	"\rsigning_class\x18\x02 \x01(\x0e2\x19.cbs.core.v1.SigningClassR\fsigningClass\"\x96\x02\n" +
 	"\x12OpenAccountRequest\x12,\n" +
 	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12!\n" +
 	"\fproduct_code\x18\x02 \x01(\tR\vproductCode\x12\x19\n" +
 	"\bparty_id\x18\x03 \x01(\tR\apartyId\x12\x1f\n" +
 	"\ventity_code\x18\x04 \x01(\tR\n" +
-	"entityCode\"\x9a\x01\n" +
+	"entityCode\x124\n" +
+	"\asigners\x18\x05 \x03(\v2\x1a.cbs.core.v1.AccountSignerR\asigners\x12=\n" +
+	"\fsigning_rule\x18\x06 \x03(\v2\x1a.cbs.core.v1.SigningClauseR\vsigningRule\"\x9a\x01\n" +
 	"\x13OpenAccountResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
 	"\vapproval_id\x18\x03 \x01(\tR\n" +
@@ -8066,15 +8430,25 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x1cPostManualAdjustmentResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
 	"\vapproval_id\x18\x02 \x01(\tR\n" +
-	"approvalId\"\xc1\x01\n" +
+	"approvalId\"\x81\x02\n" +
 	"\x13SetPartyRoleRequest\x12,\n" +
 	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\tR\taccountId\x12\x19\n" +
 	"\bparty_id\x18\x03 \x01(\tR\apartyId\x12*\n" +
 	"\x04role\x18\x04 \x01(\x0e2\x16.cbs.core.v1.PartyRoleR\x04role\x12\x16\n" +
-	"\x06remove\x18\x05 \x01(\bR\x06remove\"b\n" +
+	"\x06remove\x18\x05 \x01(\bR\x06remove\x12>\n" +
+	"\rsigning_class\x18\x06 \x01(\x0e2\x19.cbs.core.v1.SigningClassR\fsigningClass\"b\n" +
 	"\x14SetPartyRoleResponse\x12)\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
+	"\vapproval_id\x18\x02 \x01(\tR\n" +
+	"approvalId\"\x9a\x01\n" +
+	"\x15SetSigningRuleRequest\x12,\n" +
+	"\x04meta\x18\x01 \x01(\v2\x18.cbs.core.v1.CommandMetaR\x04meta\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x02 \x01(\tR\taccountId\x124\n" +
+	"\aclauses\x18\x03 \x03(\v2\x1a.cbs.core.v1.SigningClauseR\aclauses\"d\n" +
+	"\x16SetSigningRuleResponse\x12)\n" +
 	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\x12\x1f\n" +
 	"\vapproval_id\x18\x02 \x01(\tR\n" +
 	"approvalId\"b\n" +
@@ -8125,7 +8499,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\vapproval_id\x18\x02 \x01(\tR\n" +
 	"approvalId\";\n" +
 	"\x0eRejectResponse\x12)\n" +
-	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xff\a\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xcf\b\n" +
 	"\x0ePendingCommand\x12D\n" +
 	"\fopen_account\x18\x01 \x01(\v2\x1f.cbs.core.v1.OpenAccountRequestH\x00R\vopenAccount\x12M\n" +
 	"\x0funblock_account\x18\x02 \x01(\v2\".cbs.core.v1.UnblockAccountRequestH\x00R\x0eunblockAccount\x12W\n" +
@@ -8138,7 +8512,8 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x13clear_suspense_item\x18\t \x01(\v2%.cbs.core.v1.ClearSuspenseItemRequestH\x00R\x11clearSuspenseItem\x12K\n" +
 	"\x0fset_hook_policy\x18\v \x01(\v2!.cbs.core.v1.SetHookPolicyRequestH\x00R\rsetHookPolicy\x12J\n" +
 	"\x0efreeze_account\x18\f \x01(\v2!.cbs.core.v1.FreezeAccountRequestH\x00R\rfreezeAccount\x12P\n" +
-	"\x10unfreeze_account\x18\r \x01(\v2#.cbs.core.v1.UnfreezeAccountRequestH\x00R\x0funfreezeAccount\x12#\n" +
+	"\x10unfreeze_account\x18\r \x01(\v2#.cbs.core.v1.UnfreezeAccountRequestH\x00R\x0funfreezeAccount\x12N\n" +
+	"\x10set_signing_rule\x18\x0e \x01(\v2\".cbs.core.v1.SetSigningRuleRequestH\x00R\x0esetSigningRule\x12#\n" +
 	"\rreserved_iban\x18\n" +
 	" \x01(\tR\freservedIbanB\t\n" +
 	"\acommand\"\x87\x03\n" +
@@ -8195,7 +8570,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\fcredit_limit\x18\x04 \x01(\tR\vcreditLimit\x12\x1c\n" +
 	"\tavailable\x18\x05 \x01(\tR\tavailable\x12\x19\n" +
 	"\blast_seq\x18\x06 \x01(\x03R\alastSeq\x12%\n" +
-	"\x0epending_credit\x18\a \x01(\tR\rpendingCredit\"\xfd\x03\n" +
+	"\x0epending_credit\x18\a \x01(\tR\rpendingCredit\"\xee\x04\n" +
 	"\aAccount\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12!\n" +
@@ -8212,7 +8587,9 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\videntifiers\x18\v \x03(\v2\x17.cbs.core.v1.IdentifierR\videntifiers\x12\x16\n" +
 	"\x06frozen\x18\f \x01(\bR\x06frozen\x12\x1f\n" +
 	"\ventity_code\x18\r \x01(\tR\n" +
-	"entityCode\"m\n" +
+	"entityCode\x12=\n" +
+	"\fsigning_rule\x18\x0e \x03(\v2\x1a.cbs.core.v1.SigningClauseR\vsigningRule\x120\n" +
+	"\x14signing_rule_version\x18\x0f \x01(\x05R\x12signingRuleVersion\"m\n" +
 	"\n" +
 	"Identifier\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
@@ -8299,12 +8676,13 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\basset_id\x18\x02 \x01(\tR\aassetId\x120\n" +
 	"\x06status\x18\x03 \x01(\x0e2\x18.cbs.core.v1.AssetStatusR\x06status\"C\n" +
 	"\x16SetAssetStatusResponse\x12)\n" +
-	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xb3\x01\n" +
+	"\x10rejection_reason\x18\x01 \x01(\tR\x0frejectionReason\"\xf3\x01\n" +
 	"\fAccountParty\x12\x19\n" +
 	"\bparty_id\x18\x01 \x01(\tR\apartyId\x12*\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x16.cbs.core.v1.PartyRoleR\x04role\x120\n" +
 	"\x06status\x18\x03 \x01(\x0e2\x18.cbs.core.v1.PartyStatusR\x06status\x12*\n" +
-	"\x04kind\x18\x04 \x01(\x0e2\x16.cbs.core.v1.PartyKindR\x04kind\"2\n" +
+	"\x04kind\x18\x04 \x01(\x0e2\x16.cbs.core.v1.PartyKindR\x04kind\x12>\n" +
+	"\rsigning_class\x18\x05 \x01(\x0e2\x19.cbs.core.v1.SigningClassR\fsigningClass\"2\n" +
 	"\x11GetAccountRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\"D\n" +
@@ -8602,7 +8980,11 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\tPartyKind\x12\x1a\n" +
 	"\x16PARTY_KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PARTY_KIND_NATURAL\x10\x01\x12\x14\n" +
-	"\x10PARTY_KIND_LEGAL\x10\x02*c\n" +
+	"\x10PARTY_KIND_LEGAL\x10\x02*W\n" +
+	"\fSigningClass\x12\x1d\n" +
+	"\x19SIGNING_CLASS_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fSIGNING_CLASS_A\x10\x01\x12\x13\n" +
+	"\x0fSIGNING_CLASS_B\x10\x02*c\n" +
 	"\vPartyStatus\x12\x1c\n" +
 	"\x18PARTY_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PARTY_STATUS_UNVERIFIED\x10\x01\x12\x19\n" +
@@ -8632,7 +9014,7 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"VetoAction\x12\x1b\n" +
 	"\x17VETO_ACTION_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12VETO_ACTION_REJECT\x10\x01\x12\x16\n" +
-	"\x12VETO_ACTION_DIVERT\x10\x022\xc2!\n" +
+	"\x12VETO_ACTION_DIVERT\x10\x022\x9d\"\n" +
 	"\vCoreService\x12P\n" +
 	"\vOpenAccount\x12\x1f.cbs.core.v1.OpenAccountRequest\x1a .cbs.core.v1.OpenAccountResponse\x12\\\n" +
 	"\x0fPostTransaction\x12#.cbs.core.v1.PostTransactionRequest\x1a$.cbs.core.v1.PostTransactionResponse\x12Y\n" +
@@ -8643,7 +9025,8 @@ const file_cbs_core_v1_core_proto_rawDesc = "" +
 	"\x0fUnfreezeAccount\x12#.cbs.core.v1.UnfreezeAccountRequest\x1a$.cbs.core.v1.UnfreezeAccountResponse\x12b\n" +
 	"\x11SetOverdraftLimit\x12%.cbs.core.v1.SetOverdraftLimitRequest\x1a&.cbs.core.v1.SetOverdraftLimitResponse\x12k\n" +
 	"\x14PostManualAdjustment\x12(.cbs.core.v1.PostManualAdjustmentRequest\x1a).cbs.core.v1.PostManualAdjustmentResponse\x12S\n" +
-	"\fSetPartyRole\x12 .cbs.core.v1.SetPartyRoleRequest\x1a!.cbs.core.v1.SetPartyRoleResponse\x12S\n" +
+	"\fSetPartyRole\x12 .cbs.core.v1.SetPartyRoleRequest\x1a!.cbs.core.v1.SetPartyRoleResponse\x12Y\n" +
+	"\x0eSetSigningRule\x12\".cbs.core.v1.SetSigningRuleRequest\x1a#.cbs.core.v1.SetSigningRuleResponse\x12S\n" +
 	"\fCloseAccount\x12 .cbs.core.v1.CloseAccountRequest\x1a!.cbs.core.v1.CloseAccountResponse\x12\\\n" +
 	"\x0fCompleteClosure\x12#.cbs.core.v1.CompleteClosureRequest\x1a$.cbs.core.v1.CompleteClosureResponse\x12D\n" +
 	"\aApprove\x12\x1b.cbs.core.v1.ApproveRequest\x1a\x1c.cbs.core.v1.ApproveResponse\x12A\n" +
@@ -8699,345 +9082,362 @@ func file_cbs_core_v1_core_proto_rawDescGZIP() []byte {
 	return file_cbs_core_v1_core_proto_rawDescData
 }
 
-var file_cbs_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 114)
+var file_cbs_core_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
+var file_cbs_core_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 118)
 var file_cbs_core_v1_core_proto_goTypes = []any{
 	(Direction)(0),                          // 0: cbs.core.v1.Direction
 	(PartyRole)(0),                          // 1: cbs.core.v1.PartyRole
 	(PartyKind)(0),                          // 2: cbs.core.v1.PartyKind
-	(PartyStatus)(0),                        // 3: cbs.core.v1.PartyStatus
-	(AssetClass)(0),                         // 4: cbs.core.v1.AssetClass
-	(AssetStatus)(0),                        // 5: cbs.core.v1.AssetStatus
-	(SuspenseReason)(0),                     // 6: cbs.core.v1.SuspenseReason
-	(HookMode)(0),                           // 7: cbs.core.v1.HookMode
-	(VetoAction)(0),                         // 8: cbs.core.v1.VetoAction
-	(*CommandMeta)(nil),                     // 9: cbs.core.v1.CommandMeta
-	(*OpenAccountRequest)(nil),              // 10: cbs.core.v1.OpenAccountRequest
-	(*OpenAccountResponse)(nil),             // 11: cbs.core.v1.OpenAccountResponse
-	(*SetPartyStatusRequest)(nil),           // 12: cbs.core.v1.SetPartyStatusRequest
-	(*SetPartyStatusResponse)(nil),          // 13: cbs.core.v1.SetPartyStatusResponse
-	(*BlockAccountRequest)(nil),             // 14: cbs.core.v1.BlockAccountRequest
-	(*BlockAccountResponse)(nil),            // 15: cbs.core.v1.BlockAccountResponse
-	(*UnblockAccountRequest)(nil),           // 16: cbs.core.v1.UnblockAccountRequest
-	(*UnblockAccountResponse)(nil),          // 17: cbs.core.v1.UnblockAccountResponse
-	(*FreezeAccountRequest)(nil),            // 18: cbs.core.v1.FreezeAccountRequest
-	(*FreezeAccountResponse)(nil),           // 19: cbs.core.v1.FreezeAccountResponse
-	(*UnfreezeAccountRequest)(nil),          // 20: cbs.core.v1.UnfreezeAccountRequest
-	(*UnfreezeAccountResponse)(nil),         // 21: cbs.core.v1.UnfreezeAccountResponse
-	(*SetOverdraftLimitRequest)(nil),        // 22: cbs.core.v1.SetOverdraftLimitRequest
-	(*SetOverdraftLimitResponse)(nil),       // 23: cbs.core.v1.SetOverdraftLimitResponse
-	(*PostManualAdjustmentRequest)(nil),     // 24: cbs.core.v1.PostManualAdjustmentRequest
-	(*PostManualAdjustmentResponse)(nil),    // 25: cbs.core.v1.PostManualAdjustmentResponse
-	(*SetPartyRoleRequest)(nil),             // 26: cbs.core.v1.SetPartyRoleRequest
-	(*SetPartyRoleResponse)(nil),            // 27: cbs.core.v1.SetPartyRoleResponse
-	(*CloseAccountRequest)(nil),             // 28: cbs.core.v1.CloseAccountRequest
-	(*CloseAccountResponse)(nil),            // 29: cbs.core.v1.CloseAccountResponse
-	(*CompleteClosureRequest)(nil),          // 30: cbs.core.v1.CompleteClosureRequest
-	(*CompleteClosureResponse)(nil),         // 31: cbs.core.v1.CompleteClosureResponse
-	(*ChargeFeeRequest)(nil),                // 32: cbs.core.v1.ChargeFeeRequest
-	(*ChargeFeeResponse)(nil),               // 33: cbs.core.v1.ChargeFeeResponse
-	(*FeeCharge)(nil),                       // 34: cbs.core.v1.FeeCharge
-	(*ApproveRequest)(nil),                  // 35: cbs.core.v1.ApproveRequest
-	(*ApproveResponse)(nil),                 // 36: cbs.core.v1.ApproveResponse
-	(*RejectRequest)(nil),                   // 37: cbs.core.v1.RejectRequest
-	(*RejectResponse)(nil),                  // 38: cbs.core.v1.RejectResponse
-	(*PendingCommand)(nil),                  // 39: cbs.core.v1.PendingCommand
-	(*Approval)(nil),                        // 40: cbs.core.v1.Approval
-	(*ListApprovalsRequest)(nil),            // 41: cbs.core.v1.ListApprovalsRequest
-	(*ListApprovalsResponse)(nil),           // 42: cbs.core.v1.ListApprovalsResponse
-	(*PostTransactionRequest)(nil),          // 43: cbs.core.v1.PostTransactionRequest
-	(*PaymentDetails)(nil),                  // 44: cbs.core.v1.PaymentDetails
-	(*PostTransactionResponse)(nil),         // 45: cbs.core.v1.PostTransactionResponse
-	(*Balance)(nil),                         // 46: cbs.core.v1.Balance
-	(*Account)(nil),                         // 47: cbs.core.v1.Account
-	(*Identifier)(nil),                      // 48: cbs.core.v1.Identifier
-	(*AssignIdentifierRequest)(nil),         // 49: cbs.core.v1.AssignIdentifierRequest
-	(*AssignIdentifierResponse)(nil),        // 50: cbs.core.v1.AssignIdentifierResponse
-	(*RetireIdentifierRequest)(nil),         // 51: cbs.core.v1.RetireIdentifierRequest
-	(*RetireIdentifierResponse)(nil),        // 52: cbs.core.v1.RetireIdentifierResponse
-	(*MoveIdentifierRequest)(nil),           // 53: cbs.core.v1.MoveIdentifierRequest
-	(*MoveIdentifierResponse)(nil),          // 54: cbs.core.v1.MoveIdentifierResponse
-	(*ResolveIdentifierRequest)(nil),        // 55: cbs.core.v1.ResolveIdentifierRequest
-	(*ResolveIdentifierResponse)(nil),       // 56: cbs.core.v1.ResolveIdentifierResponse
-	(*IdentifierChange)(nil),                // 57: cbs.core.v1.IdentifierChange
-	(*ListIdentifierHistoryRequest)(nil),    // 58: cbs.core.v1.ListIdentifierHistoryRequest
-	(*ListIdentifierHistoryResponse)(nil),   // 59: cbs.core.v1.ListIdentifierHistoryResponse
-	(*AddAssetRequest)(nil),                 // 60: cbs.core.v1.AddAssetRequest
-	(*AddAssetResponse)(nil),                // 61: cbs.core.v1.AddAssetResponse
-	(*Asset)(nil),                           // 62: cbs.core.v1.Asset
-	(*ListAssetsRequest)(nil),               // 63: cbs.core.v1.ListAssetsRequest
-	(*ListAssetsResponse)(nil),              // 64: cbs.core.v1.ListAssetsResponse
-	(*SetAssetStatusRequest)(nil),           // 65: cbs.core.v1.SetAssetStatusRequest
-	(*SetAssetStatusResponse)(nil),          // 66: cbs.core.v1.SetAssetStatusResponse
-	(*AccountParty)(nil),                    // 67: cbs.core.v1.AccountParty
-	(*GetAccountRequest)(nil),               // 68: cbs.core.v1.GetAccountRequest
-	(*GetAccountResponse)(nil),              // 69: cbs.core.v1.GetAccountResponse
-	(*ListAccountsRequest)(nil),             // 70: cbs.core.v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),            // 71: cbs.core.v1.ListAccountsResponse
-	(*GetBalanceRequest)(nil),               // 72: cbs.core.v1.GetBalanceRequest
-	(*GetBalanceResponse)(nil),              // 73: cbs.core.v1.GetBalanceResponse
-	(*ListTransactionsRequest)(nil),         // 74: cbs.core.v1.ListTransactionsRequest
-	(*Entry)(nil),                           // 75: cbs.core.v1.Entry
-	(*ListTransactionsResponse)(nil),        // 76: cbs.core.v1.ListTransactionsResponse
-	(*StuckIntent)(nil),                     // 77: cbs.core.v1.StuckIntent
-	(*ListStuckIntentsRequest)(nil),         // 78: cbs.core.v1.ListStuckIntentsRequest
-	(*ListStuckIntentsResponse)(nil),        // 79: cbs.core.v1.ListStuckIntentsResponse
-	(*ResolveIntentRequest)(nil),            // 80: cbs.core.v1.ResolveIntentRequest
-	(*ResolveIntentResponse)(nil),           // 81: cbs.core.v1.ResolveIntentResponse
-	(*FailedJob)(nil),                       // 82: cbs.core.v1.FailedJob
-	(*ListFailedJobsRequest)(nil),           // 83: cbs.core.v1.ListFailedJobsRequest
-	(*ListFailedJobsResponse)(nil),          // 84: cbs.core.v1.ListFailedJobsResponse
-	(*RetryJobRequest)(nil),                 // 85: cbs.core.v1.RetryJobRequest
-	(*RetryJobResponse)(nil),                // 86: cbs.core.v1.RetryJobResponse
-	(*Calendar)(nil),                        // 87: cbs.core.v1.Calendar
-	(*ListCalendarsRequest)(nil),            // 88: cbs.core.v1.ListCalendarsRequest
-	(*ListCalendarsResponse)(nil),           // 89: cbs.core.v1.ListCalendarsResponse
-	(*SetCalendarDayRequest)(nil),           // 90: cbs.core.v1.SetCalendarDayRequest
-	(*SetCalendarDayResponse)(nil),          // 91: cbs.core.v1.SetCalendarDayResponse
-	(*Entity)(nil),                          // 92: cbs.core.v1.Entity
-	(*CreateEntityRequest)(nil),             // 93: cbs.core.v1.CreateEntityRequest
-	(*CreateEntityResponse)(nil),            // 94: cbs.core.v1.CreateEntityResponse
-	(*CopyProductRequest)(nil),              // 95: cbs.core.v1.CopyProductRequest
-	(*CopyProductResponse)(nil),             // 96: cbs.core.v1.CopyProductResponse
-	(*ListEntitiesRequest)(nil),             // 97: cbs.core.v1.ListEntitiesRequest
-	(*ListEntitiesResponse)(nil),            // 98: cbs.core.v1.ListEntitiesResponse
-	(*CreateHoldRequest)(nil),               // 99: cbs.core.v1.CreateHoldRequest
-	(*CreateHoldResponse)(nil),              // 100: cbs.core.v1.CreateHoldResponse
-	(*CaptureHoldRequest)(nil),              // 101: cbs.core.v1.CaptureHoldRequest
-	(*CaptureHoldResponse)(nil),             // 102: cbs.core.v1.CaptureHoldResponse
-	(*ReleaseHoldRequest)(nil),              // 103: cbs.core.v1.ReleaseHoldRequest
-	(*ReleaseHoldResponse)(nil),             // 104: cbs.core.v1.ReleaseHoldResponse
-	(*PostInternalTransactionRequest)(nil),  // 105: cbs.core.v1.PostInternalTransactionRequest
-	(*PostInternalTransactionResponse)(nil), // 106: cbs.core.v1.PostInternalTransactionResponse
-	(*OpenSuspenseItemRequest)(nil),         // 107: cbs.core.v1.OpenSuspenseItemRequest
-	(*OpenSuspenseItemResponse)(nil),        // 108: cbs.core.v1.OpenSuspenseItemResponse
-	(*ClearSuspenseItemRequest)(nil),        // 109: cbs.core.v1.ClearSuspenseItemRequest
-	(*ClearSuspenseItemResponse)(nil),       // 110: cbs.core.v1.ClearSuspenseItemResponse
-	(*SuspenseItem)(nil),                    // 111: cbs.core.v1.SuspenseItem
-	(*ListSuspenseItemsRequest)(nil),        // 112: cbs.core.v1.ListSuspenseItemsRequest
-	(*ListSuspenseItemsResponse)(nil),       // 113: cbs.core.v1.ListSuspenseItemsResponse
-	(*SetHookPolicyRequest)(nil),            // 114: cbs.core.v1.SetHookPolicyRequest
-	(*SetHookPolicyResponse)(nil),           // 115: cbs.core.v1.SetHookPolicyResponse
-	(*HookPolicy)(nil),                      // 116: cbs.core.v1.HookPolicy
-	(*ListHookPoliciesRequest)(nil),         // 117: cbs.core.v1.ListHookPoliciesRequest
-	(*ListHookPoliciesResponse)(nil),        // 118: cbs.core.v1.ListHookPoliciesResponse
-	(*HookDecision)(nil),                    // 119: cbs.core.v1.HookDecision
-	(*ListHookDecisionsRequest)(nil),        // 120: cbs.core.v1.ListHookDecisionsRequest
-	(*ListHookDecisionsResponse)(nil),       // 121: cbs.core.v1.ListHookDecisionsResponse
-	nil,                                     // 122: cbs.core.v1.Entry.MetadataEntry
-	(*timestamppb.Timestamp)(nil),           // 123: google.protobuf.Timestamp
+	(SigningClass)(0),                       // 3: cbs.core.v1.SigningClass
+	(PartyStatus)(0),                        // 4: cbs.core.v1.PartyStatus
+	(AssetClass)(0),                         // 5: cbs.core.v1.AssetClass
+	(AssetStatus)(0),                        // 6: cbs.core.v1.AssetStatus
+	(SuspenseReason)(0),                     // 7: cbs.core.v1.SuspenseReason
+	(HookMode)(0),                           // 8: cbs.core.v1.HookMode
+	(VetoAction)(0),                         // 9: cbs.core.v1.VetoAction
+	(*CommandMeta)(nil),                     // 10: cbs.core.v1.CommandMeta
+	(*SigningClause)(nil),                   // 11: cbs.core.v1.SigningClause
+	(*AccountSigner)(nil),                   // 12: cbs.core.v1.AccountSigner
+	(*OpenAccountRequest)(nil),              // 13: cbs.core.v1.OpenAccountRequest
+	(*OpenAccountResponse)(nil),             // 14: cbs.core.v1.OpenAccountResponse
+	(*SetPartyStatusRequest)(nil),           // 15: cbs.core.v1.SetPartyStatusRequest
+	(*SetPartyStatusResponse)(nil),          // 16: cbs.core.v1.SetPartyStatusResponse
+	(*BlockAccountRequest)(nil),             // 17: cbs.core.v1.BlockAccountRequest
+	(*BlockAccountResponse)(nil),            // 18: cbs.core.v1.BlockAccountResponse
+	(*UnblockAccountRequest)(nil),           // 19: cbs.core.v1.UnblockAccountRequest
+	(*UnblockAccountResponse)(nil),          // 20: cbs.core.v1.UnblockAccountResponse
+	(*FreezeAccountRequest)(nil),            // 21: cbs.core.v1.FreezeAccountRequest
+	(*FreezeAccountResponse)(nil),           // 22: cbs.core.v1.FreezeAccountResponse
+	(*UnfreezeAccountRequest)(nil),          // 23: cbs.core.v1.UnfreezeAccountRequest
+	(*UnfreezeAccountResponse)(nil),         // 24: cbs.core.v1.UnfreezeAccountResponse
+	(*SetOverdraftLimitRequest)(nil),        // 25: cbs.core.v1.SetOverdraftLimitRequest
+	(*SetOverdraftLimitResponse)(nil),       // 26: cbs.core.v1.SetOverdraftLimitResponse
+	(*PostManualAdjustmentRequest)(nil),     // 27: cbs.core.v1.PostManualAdjustmentRequest
+	(*PostManualAdjustmentResponse)(nil),    // 28: cbs.core.v1.PostManualAdjustmentResponse
+	(*SetPartyRoleRequest)(nil),             // 29: cbs.core.v1.SetPartyRoleRequest
+	(*SetPartyRoleResponse)(nil),            // 30: cbs.core.v1.SetPartyRoleResponse
+	(*SetSigningRuleRequest)(nil),           // 31: cbs.core.v1.SetSigningRuleRequest
+	(*SetSigningRuleResponse)(nil),          // 32: cbs.core.v1.SetSigningRuleResponse
+	(*CloseAccountRequest)(nil),             // 33: cbs.core.v1.CloseAccountRequest
+	(*CloseAccountResponse)(nil),            // 34: cbs.core.v1.CloseAccountResponse
+	(*CompleteClosureRequest)(nil),          // 35: cbs.core.v1.CompleteClosureRequest
+	(*CompleteClosureResponse)(nil),         // 36: cbs.core.v1.CompleteClosureResponse
+	(*ChargeFeeRequest)(nil),                // 37: cbs.core.v1.ChargeFeeRequest
+	(*ChargeFeeResponse)(nil),               // 38: cbs.core.v1.ChargeFeeResponse
+	(*FeeCharge)(nil),                       // 39: cbs.core.v1.FeeCharge
+	(*ApproveRequest)(nil),                  // 40: cbs.core.v1.ApproveRequest
+	(*ApproveResponse)(nil),                 // 41: cbs.core.v1.ApproveResponse
+	(*RejectRequest)(nil),                   // 42: cbs.core.v1.RejectRequest
+	(*RejectResponse)(nil),                  // 43: cbs.core.v1.RejectResponse
+	(*PendingCommand)(nil),                  // 44: cbs.core.v1.PendingCommand
+	(*Approval)(nil),                        // 45: cbs.core.v1.Approval
+	(*ListApprovalsRequest)(nil),            // 46: cbs.core.v1.ListApprovalsRequest
+	(*ListApprovalsResponse)(nil),           // 47: cbs.core.v1.ListApprovalsResponse
+	(*PostTransactionRequest)(nil),          // 48: cbs.core.v1.PostTransactionRequest
+	(*PaymentDetails)(nil),                  // 49: cbs.core.v1.PaymentDetails
+	(*PostTransactionResponse)(nil),         // 50: cbs.core.v1.PostTransactionResponse
+	(*Balance)(nil),                         // 51: cbs.core.v1.Balance
+	(*Account)(nil),                         // 52: cbs.core.v1.Account
+	(*Identifier)(nil),                      // 53: cbs.core.v1.Identifier
+	(*AssignIdentifierRequest)(nil),         // 54: cbs.core.v1.AssignIdentifierRequest
+	(*AssignIdentifierResponse)(nil),        // 55: cbs.core.v1.AssignIdentifierResponse
+	(*RetireIdentifierRequest)(nil),         // 56: cbs.core.v1.RetireIdentifierRequest
+	(*RetireIdentifierResponse)(nil),        // 57: cbs.core.v1.RetireIdentifierResponse
+	(*MoveIdentifierRequest)(nil),           // 58: cbs.core.v1.MoveIdentifierRequest
+	(*MoveIdentifierResponse)(nil),          // 59: cbs.core.v1.MoveIdentifierResponse
+	(*ResolveIdentifierRequest)(nil),        // 60: cbs.core.v1.ResolveIdentifierRequest
+	(*ResolveIdentifierResponse)(nil),       // 61: cbs.core.v1.ResolveIdentifierResponse
+	(*IdentifierChange)(nil),                // 62: cbs.core.v1.IdentifierChange
+	(*ListIdentifierHistoryRequest)(nil),    // 63: cbs.core.v1.ListIdentifierHistoryRequest
+	(*ListIdentifierHistoryResponse)(nil),   // 64: cbs.core.v1.ListIdentifierHistoryResponse
+	(*AddAssetRequest)(nil),                 // 65: cbs.core.v1.AddAssetRequest
+	(*AddAssetResponse)(nil),                // 66: cbs.core.v1.AddAssetResponse
+	(*Asset)(nil),                           // 67: cbs.core.v1.Asset
+	(*ListAssetsRequest)(nil),               // 68: cbs.core.v1.ListAssetsRequest
+	(*ListAssetsResponse)(nil),              // 69: cbs.core.v1.ListAssetsResponse
+	(*SetAssetStatusRequest)(nil),           // 70: cbs.core.v1.SetAssetStatusRequest
+	(*SetAssetStatusResponse)(nil),          // 71: cbs.core.v1.SetAssetStatusResponse
+	(*AccountParty)(nil),                    // 72: cbs.core.v1.AccountParty
+	(*GetAccountRequest)(nil),               // 73: cbs.core.v1.GetAccountRequest
+	(*GetAccountResponse)(nil),              // 74: cbs.core.v1.GetAccountResponse
+	(*ListAccountsRequest)(nil),             // 75: cbs.core.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),            // 76: cbs.core.v1.ListAccountsResponse
+	(*GetBalanceRequest)(nil),               // 77: cbs.core.v1.GetBalanceRequest
+	(*GetBalanceResponse)(nil),              // 78: cbs.core.v1.GetBalanceResponse
+	(*ListTransactionsRequest)(nil),         // 79: cbs.core.v1.ListTransactionsRequest
+	(*Entry)(nil),                           // 80: cbs.core.v1.Entry
+	(*ListTransactionsResponse)(nil),        // 81: cbs.core.v1.ListTransactionsResponse
+	(*StuckIntent)(nil),                     // 82: cbs.core.v1.StuckIntent
+	(*ListStuckIntentsRequest)(nil),         // 83: cbs.core.v1.ListStuckIntentsRequest
+	(*ListStuckIntentsResponse)(nil),        // 84: cbs.core.v1.ListStuckIntentsResponse
+	(*ResolveIntentRequest)(nil),            // 85: cbs.core.v1.ResolveIntentRequest
+	(*ResolveIntentResponse)(nil),           // 86: cbs.core.v1.ResolveIntentResponse
+	(*FailedJob)(nil),                       // 87: cbs.core.v1.FailedJob
+	(*ListFailedJobsRequest)(nil),           // 88: cbs.core.v1.ListFailedJobsRequest
+	(*ListFailedJobsResponse)(nil),          // 89: cbs.core.v1.ListFailedJobsResponse
+	(*RetryJobRequest)(nil),                 // 90: cbs.core.v1.RetryJobRequest
+	(*RetryJobResponse)(nil),                // 91: cbs.core.v1.RetryJobResponse
+	(*Calendar)(nil),                        // 92: cbs.core.v1.Calendar
+	(*ListCalendarsRequest)(nil),            // 93: cbs.core.v1.ListCalendarsRequest
+	(*ListCalendarsResponse)(nil),           // 94: cbs.core.v1.ListCalendarsResponse
+	(*SetCalendarDayRequest)(nil),           // 95: cbs.core.v1.SetCalendarDayRequest
+	(*SetCalendarDayResponse)(nil),          // 96: cbs.core.v1.SetCalendarDayResponse
+	(*Entity)(nil),                          // 97: cbs.core.v1.Entity
+	(*CreateEntityRequest)(nil),             // 98: cbs.core.v1.CreateEntityRequest
+	(*CreateEntityResponse)(nil),            // 99: cbs.core.v1.CreateEntityResponse
+	(*CopyProductRequest)(nil),              // 100: cbs.core.v1.CopyProductRequest
+	(*CopyProductResponse)(nil),             // 101: cbs.core.v1.CopyProductResponse
+	(*ListEntitiesRequest)(nil),             // 102: cbs.core.v1.ListEntitiesRequest
+	(*ListEntitiesResponse)(nil),            // 103: cbs.core.v1.ListEntitiesResponse
+	(*CreateHoldRequest)(nil),               // 104: cbs.core.v1.CreateHoldRequest
+	(*CreateHoldResponse)(nil),              // 105: cbs.core.v1.CreateHoldResponse
+	(*CaptureHoldRequest)(nil),              // 106: cbs.core.v1.CaptureHoldRequest
+	(*CaptureHoldResponse)(nil),             // 107: cbs.core.v1.CaptureHoldResponse
+	(*ReleaseHoldRequest)(nil),              // 108: cbs.core.v1.ReleaseHoldRequest
+	(*ReleaseHoldResponse)(nil),             // 109: cbs.core.v1.ReleaseHoldResponse
+	(*PostInternalTransactionRequest)(nil),  // 110: cbs.core.v1.PostInternalTransactionRequest
+	(*PostInternalTransactionResponse)(nil), // 111: cbs.core.v1.PostInternalTransactionResponse
+	(*OpenSuspenseItemRequest)(nil),         // 112: cbs.core.v1.OpenSuspenseItemRequest
+	(*OpenSuspenseItemResponse)(nil),        // 113: cbs.core.v1.OpenSuspenseItemResponse
+	(*ClearSuspenseItemRequest)(nil),        // 114: cbs.core.v1.ClearSuspenseItemRequest
+	(*ClearSuspenseItemResponse)(nil),       // 115: cbs.core.v1.ClearSuspenseItemResponse
+	(*SuspenseItem)(nil),                    // 116: cbs.core.v1.SuspenseItem
+	(*ListSuspenseItemsRequest)(nil),        // 117: cbs.core.v1.ListSuspenseItemsRequest
+	(*ListSuspenseItemsResponse)(nil),       // 118: cbs.core.v1.ListSuspenseItemsResponse
+	(*SetHookPolicyRequest)(nil),            // 119: cbs.core.v1.SetHookPolicyRequest
+	(*SetHookPolicyResponse)(nil),           // 120: cbs.core.v1.SetHookPolicyResponse
+	(*HookPolicy)(nil),                      // 121: cbs.core.v1.HookPolicy
+	(*ListHookPoliciesRequest)(nil),         // 122: cbs.core.v1.ListHookPoliciesRequest
+	(*ListHookPoliciesResponse)(nil),        // 123: cbs.core.v1.ListHookPoliciesResponse
+	(*HookDecision)(nil),                    // 124: cbs.core.v1.HookDecision
+	(*ListHookDecisionsRequest)(nil),        // 125: cbs.core.v1.ListHookDecisionsRequest
+	(*ListHookDecisionsResponse)(nil),       // 126: cbs.core.v1.ListHookDecisionsResponse
+	nil,                                     // 127: cbs.core.v1.Entry.MetadataEntry
+	(*timestamppb.Timestamp)(nil),           // 128: google.protobuf.Timestamp
 }
 var file_cbs_core_v1_core_proto_depIdxs = []int32{
-	123, // 0: cbs.core.v1.CommandMeta.issued_at:type_name -> google.protobuf.Timestamp
-	9,   // 1: cbs.core.v1.OpenAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 2: cbs.core.v1.SetPartyStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	3,   // 3: cbs.core.v1.SetPartyStatusRequest.status:type_name -> cbs.core.v1.PartyStatus
-	2,   // 4: cbs.core.v1.SetPartyStatusRequest.kind:type_name -> cbs.core.v1.PartyKind
-	9,   // 5: cbs.core.v1.BlockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 6: cbs.core.v1.UnblockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 7: cbs.core.v1.FreezeAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 8: cbs.core.v1.UnfreezeAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 9: cbs.core.v1.SetOverdraftLimitRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 10: cbs.core.v1.PostManualAdjustmentRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	0,   // 11: cbs.core.v1.PostManualAdjustmentRequest.direction:type_name -> cbs.core.v1.Direction
-	9,   // 12: cbs.core.v1.SetPartyRoleRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	1,   // 13: cbs.core.v1.SetPartyRoleRequest.role:type_name -> cbs.core.v1.PartyRole
-	9,   // 14: cbs.core.v1.CloseAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 15: cbs.core.v1.CompleteClosureRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 16: cbs.core.v1.ChargeFeeRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	34,  // 17: cbs.core.v1.ChargeFeeResponse.fee:type_name -> cbs.core.v1.FeeCharge
-	9,   // 18: cbs.core.v1.ApproveRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 19: cbs.core.v1.RejectRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	10,  // 20: cbs.core.v1.PendingCommand.open_account:type_name -> cbs.core.v1.OpenAccountRequest
-	16,  // 21: cbs.core.v1.PendingCommand.unblock_account:type_name -> cbs.core.v1.UnblockAccountRequest
-	22,  // 22: cbs.core.v1.PendingCommand.set_overdraft_limit:type_name -> cbs.core.v1.SetOverdraftLimitRequest
-	24,  // 23: cbs.core.v1.PendingCommand.post_manual_adjustment:type_name -> cbs.core.v1.PostManualAdjustmentRequest
-	26,  // 24: cbs.core.v1.PendingCommand.set_party_role:type_name -> cbs.core.v1.SetPartyRoleRequest
-	28,  // 25: cbs.core.v1.PendingCommand.close_account:type_name -> cbs.core.v1.CloseAccountRequest
-	53,  // 26: cbs.core.v1.PendingCommand.move_identifier:type_name -> cbs.core.v1.MoveIdentifierRequest
-	93,  // 27: cbs.core.v1.PendingCommand.create_entity:type_name -> cbs.core.v1.CreateEntityRequest
-	109, // 28: cbs.core.v1.PendingCommand.clear_suspense_item:type_name -> cbs.core.v1.ClearSuspenseItemRequest
-	114, // 29: cbs.core.v1.PendingCommand.set_hook_policy:type_name -> cbs.core.v1.SetHookPolicyRequest
-	18,  // 30: cbs.core.v1.PendingCommand.freeze_account:type_name -> cbs.core.v1.FreezeAccountRequest
-	20,  // 31: cbs.core.v1.PendingCommand.unfreeze_account:type_name -> cbs.core.v1.UnfreezeAccountRequest
-	123, // 32: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
-	123, // 33: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
-	39,  // 34: cbs.core.v1.Approval.command:type_name -> cbs.core.v1.PendingCommand
-	40,  // 35: cbs.core.v1.ListApprovalsResponse.approvals:type_name -> cbs.core.v1.Approval
-	9,   // 36: cbs.core.v1.PostTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	44,  // 37: cbs.core.v1.PostTransactionRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	123, // 38: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	46,  // 39: cbs.core.v1.PostTransactionResponse.balance:type_name -> cbs.core.v1.Balance
-	123, // 40: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
-	67,  // 41: cbs.core.v1.Account.parties:type_name -> cbs.core.v1.AccountParty
-	34,  // 42: cbs.core.v1.Account.fees:type_name -> cbs.core.v1.FeeCharge
-	48,  // 43: cbs.core.v1.Account.identifiers:type_name -> cbs.core.v1.Identifier
-	9,   // 44: cbs.core.v1.AssignIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	48,  // 45: cbs.core.v1.AssignIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
-	9,   // 46: cbs.core.v1.RetireIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	48,  // 47: cbs.core.v1.RetireIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
-	9,   // 48: cbs.core.v1.MoveIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	48,  // 49: cbs.core.v1.ResolveIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
-	123, // 50: cbs.core.v1.IdentifierChange.changed_at:type_name -> google.protobuf.Timestamp
-	57,  // 51: cbs.core.v1.ListIdentifierHistoryResponse.changes:type_name -> cbs.core.v1.IdentifierChange
-	9,   // 52: cbs.core.v1.AddAssetRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	4,   // 53: cbs.core.v1.AddAssetRequest.class:type_name -> cbs.core.v1.AssetClass
-	62,  // 54: cbs.core.v1.ListAssetsResponse.assets:type_name -> cbs.core.v1.Asset
-	9,   // 55: cbs.core.v1.SetAssetStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	5,   // 56: cbs.core.v1.SetAssetStatusRequest.status:type_name -> cbs.core.v1.AssetStatus
-	1,   // 57: cbs.core.v1.AccountParty.role:type_name -> cbs.core.v1.PartyRole
-	3,   // 58: cbs.core.v1.AccountParty.status:type_name -> cbs.core.v1.PartyStatus
-	2,   // 59: cbs.core.v1.AccountParty.kind:type_name -> cbs.core.v1.PartyKind
-	47,  // 60: cbs.core.v1.GetAccountResponse.account:type_name -> cbs.core.v1.Account
-	47,  // 61: cbs.core.v1.ListAccountsResponse.accounts:type_name -> cbs.core.v1.Account
-	46,  // 62: cbs.core.v1.GetBalanceResponse.balance:type_name -> cbs.core.v1.Balance
-	0,   // 63: cbs.core.v1.Entry.direction:type_name -> cbs.core.v1.Direction
-	123, // 64: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
-	122, // 65: cbs.core.v1.Entry.metadata:type_name -> cbs.core.v1.Entry.MetadataEntry
-	75,  // 66: cbs.core.v1.ListTransactionsResponse.entries:type_name -> cbs.core.v1.Entry
-	123, // 67: cbs.core.v1.StuckIntent.created_at:type_name -> google.protobuf.Timestamp
-	77,  // 68: cbs.core.v1.ListStuckIntentsResponse.intents:type_name -> cbs.core.v1.StuckIntent
-	9,   // 69: cbs.core.v1.ResolveIntentRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	123, // 70: cbs.core.v1.FailedJob.failed_at:type_name -> google.protobuf.Timestamp
-	82,  // 71: cbs.core.v1.ListFailedJobsResponse.jobs:type_name -> cbs.core.v1.FailedJob
-	9,   // 72: cbs.core.v1.RetryJobRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	123, // 73: cbs.core.v1.Calendar.closes_at:type_name -> google.protobuf.Timestamp
-	123, // 74: cbs.core.v1.Calendar.closed_at:type_name -> google.protobuf.Timestamp
-	87,  // 75: cbs.core.v1.ListCalendarsResponse.calendars:type_name -> cbs.core.v1.Calendar
-	9,   // 76: cbs.core.v1.SetCalendarDayRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 77: cbs.core.v1.CreateEntityRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	9,   // 78: cbs.core.v1.CopyProductRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	92,  // 79: cbs.core.v1.ListEntitiesResponse.entities:type_name -> cbs.core.v1.Entity
-	9,   // 80: cbs.core.v1.CreateHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	123, // 81: cbs.core.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
-	44,  // 82: cbs.core.v1.CreateHoldRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	46,  // 83: cbs.core.v1.CreateHoldResponse.balance:type_name -> cbs.core.v1.Balance
-	9,   // 84: cbs.core.v1.CaptureHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	44,  // 85: cbs.core.v1.CaptureHoldRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	123, // 86: cbs.core.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
-	46,  // 87: cbs.core.v1.CaptureHoldResponse.balance:type_name -> cbs.core.v1.Balance
-	9,   // 88: cbs.core.v1.ReleaseHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	46,  // 89: cbs.core.v1.ReleaseHoldResponse.balance:type_name -> cbs.core.v1.Balance
-	9,   // 90: cbs.core.v1.PostInternalTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	44,  // 91: cbs.core.v1.PostInternalTransactionRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	123, // 92: cbs.core.v1.PostInternalTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
-	9,   // 93: cbs.core.v1.OpenSuspenseItemRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,   // 94: cbs.core.v1.OpenSuspenseItemRequest.reason:type_name -> cbs.core.v1.SuspenseReason
-	44,  // 95: cbs.core.v1.OpenSuspenseItemRequest.details:type_name -> cbs.core.v1.PaymentDetails
-	9,   // 96: cbs.core.v1.ClearSuspenseItemRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	6,   // 97: cbs.core.v1.SuspenseItem.reason:type_name -> cbs.core.v1.SuspenseReason
-	44,  // 98: cbs.core.v1.SuspenseItem.details:type_name -> cbs.core.v1.PaymentDetails
-	123, // 99: cbs.core.v1.SuspenseItem.opened_at:type_name -> google.protobuf.Timestamp
-	123, // 100: cbs.core.v1.SuspenseItem.cleared_at:type_name -> google.protobuf.Timestamp
-	111, // 101: cbs.core.v1.ListSuspenseItemsResponse.items:type_name -> cbs.core.v1.SuspenseItem
-	9,   // 102: cbs.core.v1.SetHookPolicyRequest.meta:type_name -> cbs.core.v1.CommandMeta
-	7,   // 103: cbs.core.v1.SetHookPolicyRequest.mode:type_name -> cbs.core.v1.HookMode
-	8,   // 104: cbs.core.v1.SetHookPolicyRequest.veto_action:type_name -> cbs.core.v1.VetoAction
-	7,   // 105: cbs.core.v1.HookPolicy.mode:type_name -> cbs.core.v1.HookMode
-	123, // 106: cbs.core.v1.HookPolicy.set_at:type_name -> google.protobuf.Timestamp
-	8,   // 107: cbs.core.v1.HookPolicy.veto_action:type_name -> cbs.core.v1.VetoAction
-	116, // 108: cbs.core.v1.ListHookPoliciesResponse.policies:type_name -> cbs.core.v1.HookPolicy
-	123, // 109: cbs.core.v1.HookDecision.decided_at:type_name -> google.protobuf.Timestamp
-	119, // 110: cbs.core.v1.ListHookDecisionsResponse.decisions:type_name -> cbs.core.v1.HookDecision
-	10,  // 111: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
-	43,  // 112: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
-	12,  // 113: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
-	14,  // 114: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
-	16,  // 115: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
-	18,  // 116: cbs.core.v1.CoreService.FreezeAccount:input_type -> cbs.core.v1.FreezeAccountRequest
-	20,  // 117: cbs.core.v1.CoreService.UnfreezeAccount:input_type -> cbs.core.v1.UnfreezeAccountRequest
-	22,  // 118: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
-	24,  // 119: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
-	26,  // 120: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
-	28,  // 121: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
-	30,  // 122: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
-	35,  // 123: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
-	37,  // 124: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
-	80,  // 125: cbs.core.v1.CoreService.ResolveIntent:input_type -> cbs.core.v1.ResolveIntentRequest
-	85,  // 126: cbs.core.v1.CoreService.RetryJob:input_type -> cbs.core.v1.RetryJobRequest
-	90,  // 127: cbs.core.v1.CoreService.SetCalendarDay:input_type -> cbs.core.v1.SetCalendarDayRequest
-	32,  // 128: cbs.core.v1.CoreService.ChargeFee:input_type -> cbs.core.v1.ChargeFeeRequest
-	49,  // 129: cbs.core.v1.CoreService.AssignIdentifier:input_type -> cbs.core.v1.AssignIdentifierRequest
-	51,  // 130: cbs.core.v1.CoreService.RetireIdentifier:input_type -> cbs.core.v1.RetireIdentifierRequest
-	53,  // 131: cbs.core.v1.CoreService.MoveIdentifier:input_type -> cbs.core.v1.MoveIdentifierRequest
-	60,  // 132: cbs.core.v1.CoreService.AddAsset:input_type -> cbs.core.v1.AddAssetRequest
-	65,  // 133: cbs.core.v1.CoreService.SetAssetStatus:input_type -> cbs.core.v1.SetAssetStatusRequest
-	93,  // 134: cbs.core.v1.CoreService.CreateEntity:input_type -> cbs.core.v1.CreateEntityRequest
-	95,  // 135: cbs.core.v1.CoreService.CopyProduct:input_type -> cbs.core.v1.CopyProductRequest
-	99,  // 136: cbs.core.v1.CoreService.CreateHold:input_type -> cbs.core.v1.CreateHoldRequest
-	101, // 137: cbs.core.v1.CoreService.CaptureHold:input_type -> cbs.core.v1.CaptureHoldRequest
-	103, // 138: cbs.core.v1.CoreService.ReleaseHold:input_type -> cbs.core.v1.ReleaseHoldRequest
-	105, // 139: cbs.core.v1.CoreService.PostInternalTransaction:input_type -> cbs.core.v1.PostInternalTransactionRequest
-	107, // 140: cbs.core.v1.CoreService.OpenSuspenseItem:input_type -> cbs.core.v1.OpenSuspenseItemRequest
-	109, // 141: cbs.core.v1.CoreService.ClearSuspenseItem:input_type -> cbs.core.v1.ClearSuspenseItemRequest
-	114, // 142: cbs.core.v1.CoreService.SetHookPolicy:input_type -> cbs.core.v1.SetHookPolicyRequest
-	68,  // 143: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
-	70,  // 144: cbs.core.v1.CoreService.ListAccounts:input_type -> cbs.core.v1.ListAccountsRequest
-	72,  // 145: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
-	74,  // 146: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
-	41,  // 147: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
-	78,  // 148: cbs.core.v1.CoreService.ListStuckIntents:input_type -> cbs.core.v1.ListStuckIntentsRequest
-	83,  // 149: cbs.core.v1.CoreService.ListFailedJobs:input_type -> cbs.core.v1.ListFailedJobsRequest
-	88,  // 150: cbs.core.v1.CoreService.ListCalendars:input_type -> cbs.core.v1.ListCalendarsRequest
-	55,  // 151: cbs.core.v1.CoreService.ResolveIdentifier:input_type -> cbs.core.v1.ResolveIdentifierRequest
-	97,  // 152: cbs.core.v1.CoreService.ListEntities:input_type -> cbs.core.v1.ListEntitiesRequest
-	63,  // 153: cbs.core.v1.CoreService.ListAssets:input_type -> cbs.core.v1.ListAssetsRequest
-	58,  // 154: cbs.core.v1.CoreService.ListIdentifierHistory:input_type -> cbs.core.v1.ListIdentifierHistoryRequest
-	112, // 155: cbs.core.v1.CoreService.ListSuspenseItems:input_type -> cbs.core.v1.ListSuspenseItemsRequest
-	117, // 156: cbs.core.v1.CoreService.ListHookPolicies:input_type -> cbs.core.v1.ListHookPoliciesRequest
-	120, // 157: cbs.core.v1.CoreService.ListHookDecisions:input_type -> cbs.core.v1.ListHookDecisionsRequest
-	11,  // 158: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
-	45,  // 159: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
-	13,  // 160: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
-	15,  // 161: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
-	17,  // 162: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
-	19,  // 163: cbs.core.v1.CoreService.FreezeAccount:output_type -> cbs.core.v1.FreezeAccountResponse
-	21,  // 164: cbs.core.v1.CoreService.UnfreezeAccount:output_type -> cbs.core.v1.UnfreezeAccountResponse
-	23,  // 165: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
-	25,  // 166: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
-	27,  // 167: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
-	29,  // 168: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
-	31,  // 169: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
-	36,  // 170: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
-	38,  // 171: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
-	81,  // 172: cbs.core.v1.CoreService.ResolveIntent:output_type -> cbs.core.v1.ResolveIntentResponse
-	86,  // 173: cbs.core.v1.CoreService.RetryJob:output_type -> cbs.core.v1.RetryJobResponse
-	91,  // 174: cbs.core.v1.CoreService.SetCalendarDay:output_type -> cbs.core.v1.SetCalendarDayResponse
-	33,  // 175: cbs.core.v1.CoreService.ChargeFee:output_type -> cbs.core.v1.ChargeFeeResponse
-	50,  // 176: cbs.core.v1.CoreService.AssignIdentifier:output_type -> cbs.core.v1.AssignIdentifierResponse
-	52,  // 177: cbs.core.v1.CoreService.RetireIdentifier:output_type -> cbs.core.v1.RetireIdentifierResponse
-	54,  // 178: cbs.core.v1.CoreService.MoveIdentifier:output_type -> cbs.core.v1.MoveIdentifierResponse
-	61,  // 179: cbs.core.v1.CoreService.AddAsset:output_type -> cbs.core.v1.AddAssetResponse
-	66,  // 180: cbs.core.v1.CoreService.SetAssetStatus:output_type -> cbs.core.v1.SetAssetStatusResponse
-	94,  // 181: cbs.core.v1.CoreService.CreateEntity:output_type -> cbs.core.v1.CreateEntityResponse
-	96,  // 182: cbs.core.v1.CoreService.CopyProduct:output_type -> cbs.core.v1.CopyProductResponse
-	100, // 183: cbs.core.v1.CoreService.CreateHold:output_type -> cbs.core.v1.CreateHoldResponse
-	102, // 184: cbs.core.v1.CoreService.CaptureHold:output_type -> cbs.core.v1.CaptureHoldResponse
-	104, // 185: cbs.core.v1.CoreService.ReleaseHold:output_type -> cbs.core.v1.ReleaseHoldResponse
-	106, // 186: cbs.core.v1.CoreService.PostInternalTransaction:output_type -> cbs.core.v1.PostInternalTransactionResponse
-	108, // 187: cbs.core.v1.CoreService.OpenSuspenseItem:output_type -> cbs.core.v1.OpenSuspenseItemResponse
-	110, // 188: cbs.core.v1.CoreService.ClearSuspenseItem:output_type -> cbs.core.v1.ClearSuspenseItemResponse
-	115, // 189: cbs.core.v1.CoreService.SetHookPolicy:output_type -> cbs.core.v1.SetHookPolicyResponse
-	69,  // 190: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
-	71,  // 191: cbs.core.v1.CoreService.ListAccounts:output_type -> cbs.core.v1.ListAccountsResponse
-	73,  // 192: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
-	76,  // 193: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
-	42,  // 194: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
-	79,  // 195: cbs.core.v1.CoreService.ListStuckIntents:output_type -> cbs.core.v1.ListStuckIntentsResponse
-	84,  // 196: cbs.core.v1.CoreService.ListFailedJobs:output_type -> cbs.core.v1.ListFailedJobsResponse
-	89,  // 197: cbs.core.v1.CoreService.ListCalendars:output_type -> cbs.core.v1.ListCalendarsResponse
-	56,  // 198: cbs.core.v1.CoreService.ResolveIdentifier:output_type -> cbs.core.v1.ResolveIdentifierResponse
-	98,  // 199: cbs.core.v1.CoreService.ListEntities:output_type -> cbs.core.v1.ListEntitiesResponse
-	64,  // 200: cbs.core.v1.CoreService.ListAssets:output_type -> cbs.core.v1.ListAssetsResponse
-	59,  // 201: cbs.core.v1.CoreService.ListIdentifierHistory:output_type -> cbs.core.v1.ListIdentifierHistoryResponse
-	113, // 202: cbs.core.v1.CoreService.ListSuspenseItems:output_type -> cbs.core.v1.ListSuspenseItemsResponse
-	118, // 203: cbs.core.v1.CoreService.ListHookPolicies:output_type -> cbs.core.v1.ListHookPoliciesResponse
-	121, // 204: cbs.core.v1.CoreService.ListHookDecisions:output_type -> cbs.core.v1.ListHookDecisionsResponse
-	158, // [158:205] is the sub-list for method output_type
-	111, // [111:158] is the sub-list for method input_type
-	111, // [111:111] is the sub-list for extension type_name
-	111, // [111:111] is the sub-list for extension extendee
-	0,   // [0:111] is the sub-list for field type_name
+	128, // 0: cbs.core.v1.CommandMeta.issued_at:type_name -> google.protobuf.Timestamp
+	3,   // 1: cbs.core.v1.SigningClause.classes:type_name -> cbs.core.v1.SigningClass
+	3,   // 2: cbs.core.v1.AccountSigner.signing_class:type_name -> cbs.core.v1.SigningClass
+	10,  // 3: cbs.core.v1.OpenAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	12,  // 4: cbs.core.v1.OpenAccountRequest.signers:type_name -> cbs.core.v1.AccountSigner
+	11,  // 5: cbs.core.v1.OpenAccountRequest.signing_rule:type_name -> cbs.core.v1.SigningClause
+	10,  // 6: cbs.core.v1.SetPartyStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	4,   // 7: cbs.core.v1.SetPartyStatusRequest.status:type_name -> cbs.core.v1.PartyStatus
+	2,   // 8: cbs.core.v1.SetPartyStatusRequest.kind:type_name -> cbs.core.v1.PartyKind
+	10,  // 9: cbs.core.v1.BlockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 10: cbs.core.v1.UnblockAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 11: cbs.core.v1.FreezeAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 12: cbs.core.v1.UnfreezeAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 13: cbs.core.v1.SetOverdraftLimitRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 14: cbs.core.v1.PostManualAdjustmentRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	0,   // 15: cbs.core.v1.PostManualAdjustmentRequest.direction:type_name -> cbs.core.v1.Direction
+	10,  // 16: cbs.core.v1.SetPartyRoleRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	1,   // 17: cbs.core.v1.SetPartyRoleRequest.role:type_name -> cbs.core.v1.PartyRole
+	3,   // 18: cbs.core.v1.SetPartyRoleRequest.signing_class:type_name -> cbs.core.v1.SigningClass
+	10,  // 19: cbs.core.v1.SetSigningRuleRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	11,  // 20: cbs.core.v1.SetSigningRuleRequest.clauses:type_name -> cbs.core.v1.SigningClause
+	10,  // 21: cbs.core.v1.CloseAccountRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 22: cbs.core.v1.CompleteClosureRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 23: cbs.core.v1.ChargeFeeRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	39,  // 24: cbs.core.v1.ChargeFeeResponse.fee:type_name -> cbs.core.v1.FeeCharge
+	10,  // 25: cbs.core.v1.ApproveRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 26: cbs.core.v1.RejectRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	13,  // 27: cbs.core.v1.PendingCommand.open_account:type_name -> cbs.core.v1.OpenAccountRequest
+	19,  // 28: cbs.core.v1.PendingCommand.unblock_account:type_name -> cbs.core.v1.UnblockAccountRequest
+	25,  // 29: cbs.core.v1.PendingCommand.set_overdraft_limit:type_name -> cbs.core.v1.SetOverdraftLimitRequest
+	27,  // 30: cbs.core.v1.PendingCommand.post_manual_adjustment:type_name -> cbs.core.v1.PostManualAdjustmentRequest
+	29,  // 31: cbs.core.v1.PendingCommand.set_party_role:type_name -> cbs.core.v1.SetPartyRoleRequest
+	33,  // 32: cbs.core.v1.PendingCommand.close_account:type_name -> cbs.core.v1.CloseAccountRequest
+	58,  // 33: cbs.core.v1.PendingCommand.move_identifier:type_name -> cbs.core.v1.MoveIdentifierRequest
+	98,  // 34: cbs.core.v1.PendingCommand.create_entity:type_name -> cbs.core.v1.CreateEntityRequest
+	114, // 35: cbs.core.v1.PendingCommand.clear_suspense_item:type_name -> cbs.core.v1.ClearSuspenseItemRequest
+	119, // 36: cbs.core.v1.PendingCommand.set_hook_policy:type_name -> cbs.core.v1.SetHookPolicyRequest
+	21,  // 37: cbs.core.v1.PendingCommand.freeze_account:type_name -> cbs.core.v1.FreezeAccountRequest
+	23,  // 38: cbs.core.v1.PendingCommand.unfreeze_account:type_name -> cbs.core.v1.UnfreezeAccountRequest
+	31,  // 39: cbs.core.v1.PendingCommand.set_signing_rule:type_name -> cbs.core.v1.SetSigningRuleRequest
+	128, // 40: cbs.core.v1.Approval.requested_at:type_name -> google.protobuf.Timestamp
+	128, // 41: cbs.core.v1.Approval.decided_at:type_name -> google.protobuf.Timestamp
+	44,  // 42: cbs.core.v1.Approval.command:type_name -> cbs.core.v1.PendingCommand
+	45,  // 43: cbs.core.v1.ListApprovalsResponse.approvals:type_name -> cbs.core.v1.Approval
+	10,  // 44: cbs.core.v1.PostTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	49,  // 45: cbs.core.v1.PostTransactionRequest.details:type_name -> cbs.core.v1.PaymentDetails
+	128, // 46: cbs.core.v1.PostTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	51,  // 47: cbs.core.v1.PostTransactionResponse.balance:type_name -> cbs.core.v1.Balance
+	128, // 48: cbs.core.v1.Account.opened_at:type_name -> google.protobuf.Timestamp
+	72,  // 49: cbs.core.v1.Account.parties:type_name -> cbs.core.v1.AccountParty
+	39,  // 50: cbs.core.v1.Account.fees:type_name -> cbs.core.v1.FeeCharge
+	53,  // 51: cbs.core.v1.Account.identifiers:type_name -> cbs.core.v1.Identifier
+	11,  // 52: cbs.core.v1.Account.signing_rule:type_name -> cbs.core.v1.SigningClause
+	10,  // 53: cbs.core.v1.AssignIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	53,  // 54: cbs.core.v1.AssignIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
+	10,  // 55: cbs.core.v1.RetireIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	53,  // 56: cbs.core.v1.RetireIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
+	10,  // 57: cbs.core.v1.MoveIdentifierRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	53,  // 58: cbs.core.v1.ResolveIdentifierResponse.identifier:type_name -> cbs.core.v1.Identifier
+	128, // 59: cbs.core.v1.IdentifierChange.changed_at:type_name -> google.protobuf.Timestamp
+	62,  // 60: cbs.core.v1.ListIdentifierHistoryResponse.changes:type_name -> cbs.core.v1.IdentifierChange
+	10,  // 61: cbs.core.v1.AddAssetRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	5,   // 62: cbs.core.v1.AddAssetRequest.class:type_name -> cbs.core.v1.AssetClass
+	67,  // 63: cbs.core.v1.ListAssetsResponse.assets:type_name -> cbs.core.v1.Asset
+	10,  // 64: cbs.core.v1.SetAssetStatusRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	6,   // 65: cbs.core.v1.SetAssetStatusRequest.status:type_name -> cbs.core.v1.AssetStatus
+	1,   // 66: cbs.core.v1.AccountParty.role:type_name -> cbs.core.v1.PartyRole
+	4,   // 67: cbs.core.v1.AccountParty.status:type_name -> cbs.core.v1.PartyStatus
+	2,   // 68: cbs.core.v1.AccountParty.kind:type_name -> cbs.core.v1.PartyKind
+	3,   // 69: cbs.core.v1.AccountParty.signing_class:type_name -> cbs.core.v1.SigningClass
+	52,  // 70: cbs.core.v1.GetAccountResponse.account:type_name -> cbs.core.v1.Account
+	52,  // 71: cbs.core.v1.ListAccountsResponse.accounts:type_name -> cbs.core.v1.Account
+	51,  // 72: cbs.core.v1.GetBalanceResponse.balance:type_name -> cbs.core.v1.Balance
+	0,   // 73: cbs.core.v1.Entry.direction:type_name -> cbs.core.v1.Direction
+	128, // 74: cbs.core.v1.Entry.booked_at:type_name -> google.protobuf.Timestamp
+	127, // 75: cbs.core.v1.Entry.metadata:type_name -> cbs.core.v1.Entry.MetadataEntry
+	80,  // 76: cbs.core.v1.ListTransactionsResponse.entries:type_name -> cbs.core.v1.Entry
+	128, // 77: cbs.core.v1.StuckIntent.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 78: cbs.core.v1.ListStuckIntentsResponse.intents:type_name -> cbs.core.v1.StuckIntent
+	10,  // 79: cbs.core.v1.ResolveIntentRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	128, // 80: cbs.core.v1.FailedJob.failed_at:type_name -> google.protobuf.Timestamp
+	87,  // 81: cbs.core.v1.ListFailedJobsResponse.jobs:type_name -> cbs.core.v1.FailedJob
+	10,  // 82: cbs.core.v1.RetryJobRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	128, // 83: cbs.core.v1.Calendar.closes_at:type_name -> google.protobuf.Timestamp
+	128, // 84: cbs.core.v1.Calendar.closed_at:type_name -> google.protobuf.Timestamp
+	92,  // 85: cbs.core.v1.ListCalendarsResponse.calendars:type_name -> cbs.core.v1.Calendar
+	10,  // 86: cbs.core.v1.SetCalendarDayRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 87: cbs.core.v1.CreateEntityRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	10,  // 88: cbs.core.v1.CopyProductRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	97,  // 89: cbs.core.v1.ListEntitiesResponse.entities:type_name -> cbs.core.v1.Entity
+	10,  // 90: cbs.core.v1.CreateHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	128, // 91: cbs.core.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
+	49,  // 92: cbs.core.v1.CreateHoldRequest.details:type_name -> cbs.core.v1.PaymentDetails
+	51,  // 93: cbs.core.v1.CreateHoldResponse.balance:type_name -> cbs.core.v1.Balance
+	10,  // 94: cbs.core.v1.CaptureHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	49,  // 95: cbs.core.v1.CaptureHoldRequest.details:type_name -> cbs.core.v1.PaymentDetails
+	128, // 96: cbs.core.v1.CaptureHoldResponse.booked_at:type_name -> google.protobuf.Timestamp
+	51,  // 97: cbs.core.v1.CaptureHoldResponse.balance:type_name -> cbs.core.v1.Balance
+	10,  // 98: cbs.core.v1.ReleaseHoldRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	51,  // 99: cbs.core.v1.ReleaseHoldResponse.balance:type_name -> cbs.core.v1.Balance
+	10,  // 100: cbs.core.v1.PostInternalTransactionRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	49,  // 101: cbs.core.v1.PostInternalTransactionRequest.details:type_name -> cbs.core.v1.PaymentDetails
+	128, // 102: cbs.core.v1.PostInternalTransactionResponse.booked_at:type_name -> google.protobuf.Timestamp
+	10,  // 103: cbs.core.v1.OpenSuspenseItemRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	7,   // 104: cbs.core.v1.OpenSuspenseItemRequest.reason:type_name -> cbs.core.v1.SuspenseReason
+	49,  // 105: cbs.core.v1.OpenSuspenseItemRequest.details:type_name -> cbs.core.v1.PaymentDetails
+	10,  // 106: cbs.core.v1.ClearSuspenseItemRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	7,   // 107: cbs.core.v1.SuspenseItem.reason:type_name -> cbs.core.v1.SuspenseReason
+	49,  // 108: cbs.core.v1.SuspenseItem.details:type_name -> cbs.core.v1.PaymentDetails
+	128, // 109: cbs.core.v1.SuspenseItem.opened_at:type_name -> google.protobuf.Timestamp
+	128, // 110: cbs.core.v1.SuspenseItem.cleared_at:type_name -> google.protobuf.Timestamp
+	116, // 111: cbs.core.v1.ListSuspenseItemsResponse.items:type_name -> cbs.core.v1.SuspenseItem
+	10,  // 112: cbs.core.v1.SetHookPolicyRequest.meta:type_name -> cbs.core.v1.CommandMeta
+	8,   // 113: cbs.core.v1.SetHookPolicyRequest.mode:type_name -> cbs.core.v1.HookMode
+	9,   // 114: cbs.core.v1.SetHookPolicyRequest.veto_action:type_name -> cbs.core.v1.VetoAction
+	8,   // 115: cbs.core.v1.HookPolicy.mode:type_name -> cbs.core.v1.HookMode
+	128, // 116: cbs.core.v1.HookPolicy.set_at:type_name -> google.protobuf.Timestamp
+	9,   // 117: cbs.core.v1.HookPolicy.veto_action:type_name -> cbs.core.v1.VetoAction
+	121, // 118: cbs.core.v1.ListHookPoliciesResponse.policies:type_name -> cbs.core.v1.HookPolicy
+	128, // 119: cbs.core.v1.HookDecision.decided_at:type_name -> google.protobuf.Timestamp
+	124, // 120: cbs.core.v1.ListHookDecisionsResponse.decisions:type_name -> cbs.core.v1.HookDecision
+	13,  // 121: cbs.core.v1.CoreService.OpenAccount:input_type -> cbs.core.v1.OpenAccountRequest
+	48,  // 122: cbs.core.v1.CoreService.PostTransaction:input_type -> cbs.core.v1.PostTransactionRequest
+	15,  // 123: cbs.core.v1.CoreService.SetPartyStatus:input_type -> cbs.core.v1.SetPartyStatusRequest
+	17,  // 124: cbs.core.v1.CoreService.BlockAccount:input_type -> cbs.core.v1.BlockAccountRequest
+	19,  // 125: cbs.core.v1.CoreService.UnblockAccount:input_type -> cbs.core.v1.UnblockAccountRequest
+	21,  // 126: cbs.core.v1.CoreService.FreezeAccount:input_type -> cbs.core.v1.FreezeAccountRequest
+	23,  // 127: cbs.core.v1.CoreService.UnfreezeAccount:input_type -> cbs.core.v1.UnfreezeAccountRequest
+	25,  // 128: cbs.core.v1.CoreService.SetOverdraftLimit:input_type -> cbs.core.v1.SetOverdraftLimitRequest
+	27,  // 129: cbs.core.v1.CoreService.PostManualAdjustment:input_type -> cbs.core.v1.PostManualAdjustmentRequest
+	29,  // 130: cbs.core.v1.CoreService.SetPartyRole:input_type -> cbs.core.v1.SetPartyRoleRequest
+	31,  // 131: cbs.core.v1.CoreService.SetSigningRule:input_type -> cbs.core.v1.SetSigningRuleRequest
+	33,  // 132: cbs.core.v1.CoreService.CloseAccount:input_type -> cbs.core.v1.CloseAccountRequest
+	35,  // 133: cbs.core.v1.CoreService.CompleteClosure:input_type -> cbs.core.v1.CompleteClosureRequest
+	40,  // 134: cbs.core.v1.CoreService.Approve:input_type -> cbs.core.v1.ApproveRequest
+	42,  // 135: cbs.core.v1.CoreService.Reject:input_type -> cbs.core.v1.RejectRequest
+	85,  // 136: cbs.core.v1.CoreService.ResolveIntent:input_type -> cbs.core.v1.ResolveIntentRequest
+	90,  // 137: cbs.core.v1.CoreService.RetryJob:input_type -> cbs.core.v1.RetryJobRequest
+	95,  // 138: cbs.core.v1.CoreService.SetCalendarDay:input_type -> cbs.core.v1.SetCalendarDayRequest
+	37,  // 139: cbs.core.v1.CoreService.ChargeFee:input_type -> cbs.core.v1.ChargeFeeRequest
+	54,  // 140: cbs.core.v1.CoreService.AssignIdentifier:input_type -> cbs.core.v1.AssignIdentifierRequest
+	56,  // 141: cbs.core.v1.CoreService.RetireIdentifier:input_type -> cbs.core.v1.RetireIdentifierRequest
+	58,  // 142: cbs.core.v1.CoreService.MoveIdentifier:input_type -> cbs.core.v1.MoveIdentifierRequest
+	65,  // 143: cbs.core.v1.CoreService.AddAsset:input_type -> cbs.core.v1.AddAssetRequest
+	70,  // 144: cbs.core.v1.CoreService.SetAssetStatus:input_type -> cbs.core.v1.SetAssetStatusRequest
+	98,  // 145: cbs.core.v1.CoreService.CreateEntity:input_type -> cbs.core.v1.CreateEntityRequest
+	100, // 146: cbs.core.v1.CoreService.CopyProduct:input_type -> cbs.core.v1.CopyProductRequest
+	104, // 147: cbs.core.v1.CoreService.CreateHold:input_type -> cbs.core.v1.CreateHoldRequest
+	106, // 148: cbs.core.v1.CoreService.CaptureHold:input_type -> cbs.core.v1.CaptureHoldRequest
+	108, // 149: cbs.core.v1.CoreService.ReleaseHold:input_type -> cbs.core.v1.ReleaseHoldRequest
+	110, // 150: cbs.core.v1.CoreService.PostInternalTransaction:input_type -> cbs.core.v1.PostInternalTransactionRequest
+	112, // 151: cbs.core.v1.CoreService.OpenSuspenseItem:input_type -> cbs.core.v1.OpenSuspenseItemRequest
+	114, // 152: cbs.core.v1.CoreService.ClearSuspenseItem:input_type -> cbs.core.v1.ClearSuspenseItemRequest
+	119, // 153: cbs.core.v1.CoreService.SetHookPolicy:input_type -> cbs.core.v1.SetHookPolicyRequest
+	73,  // 154: cbs.core.v1.CoreService.GetAccount:input_type -> cbs.core.v1.GetAccountRequest
+	75,  // 155: cbs.core.v1.CoreService.ListAccounts:input_type -> cbs.core.v1.ListAccountsRequest
+	77,  // 156: cbs.core.v1.CoreService.GetBalance:input_type -> cbs.core.v1.GetBalanceRequest
+	79,  // 157: cbs.core.v1.CoreService.ListTransactions:input_type -> cbs.core.v1.ListTransactionsRequest
+	46,  // 158: cbs.core.v1.CoreService.ListApprovals:input_type -> cbs.core.v1.ListApprovalsRequest
+	83,  // 159: cbs.core.v1.CoreService.ListStuckIntents:input_type -> cbs.core.v1.ListStuckIntentsRequest
+	88,  // 160: cbs.core.v1.CoreService.ListFailedJobs:input_type -> cbs.core.v1.ListFailedJobsRequest
+	93,  // 161: cbs.core.v1.CoreService.ListCalendars:input_type -> cbs.core.v1.ListCalendarsRequest
+	60,  // 162: cbs.core.v1.CoreService.ResolveIdentifier:input_type -> cbs.core.v1.ResolveIdentifierRequest
+	102, // 163: cbs.core.v1.CoreService.ListEntities:input_type -> cbs.core.v1.ListEntitiesRequest
+	68,  // 164: cbs.core.v1.CoreService.ListAssets:input_type -> cbs.core.v1.ListAssetsRequest
+	63,  // 165: cbs.core.v1.CoreService.ListIdentifierHistory:input_type -> cbs.core.v1.ListIdentifierHistoryRequest
+	117, // 166: cbs.core.v1.CoreService.ListSuspenseItems:input_type -> cbs.core.v1.ListSuspenseItemsRequest
+	122, // 167: cbs.core.v1.CoreService.ListHookPolicies:input_type -> cbs.core.v1.ListHookPoliciesRequest
+	125, // 168: cbs.core.v1.CoreService.ListHookDecisions:input_type -> cbs.core.v1.ListHookDecisionsRequest
+	14,  // 169: cbs.core.v1.CoreService.OpenAccount:output_type -> cbs.core.v1.OpenAccountResponse
+	50,  // 170: cbs.core.v1.CoreService.PostTransaction:output_type -> cbs.core.v1.PostTransactionResponse
+	16,  // 171: cbs.core.v1.CoreService.SetPartyStatus:output_type -> cbs.core.v1.SetPartyStatusResponse
+	18,  // 172: cbs.core.v1.CoreService.BlockAccount:output_type -> cbs.core.v1.BlockAccountResponse
+	20,  // 173: cbs.core.v1.CoreService.UnblockAccount:output_type -> cbs.core.v1.UnblockAccountResponse
+	22,  // 174: cbs.core.v1.CoreService.FreezeAccount:output_type -> cbs.core.v1.FreezeAccountResponse
+	24,  // 175: cbs.core.v1.CoreService.UnfreezeAccount:output_type -> cbs.core.v1.UnfreezeAccountResponse
+	26,  // 176: cbs.core.v1.CoreService.SetOverdraftLimit:output_type -> cbs.core.v1.SetOverdraftLimitResponse
+	28,  // 177: cbs.core.v1.CoreService.PostManualAdjustment:output_type -> cbs.core.v1.PostManualAdjustmentResponse
+	30,  // 178: cbs.core.v1.CoreService.SetPartyRole:output_type -> cbs.core.v1.SetPartyRoleResponse
+	32,  // 179: cbs.core.v1.CoreService.SetSigningRule:output_type -> cbs.core.v1.SetSigningRuleResponse
+	34,  // 180: cbs.core.v1.CoreService.CloseAccount:output_type -> cbs.core.v1.CloseAccountResponse
+	36,  // 181: cbs.core.v1.CoreService.CompleteClosure:output_type -> cbs.core.v1.CompleteClosureResponse
+	41,  // 182: cbs.core.v1.CoreService.Approve:output_type -> cbs.core.v1.ApproveResponse
+	43,  // 183: cbs.core.v1.CoreService.Reject:output_type -> cbs.core.v1.RejectResponse
+	86,  // 184: cbs.core.v1.CoreService.ResolveIntent:output_type -> cbs.core.v1.ResolveIntentResponse
+	91,  // 185: cbs.core.v1.CoreService.RetryJob:output_type -> cbs.core.v1.RetryJobResponse
+	96,  // 186: cbs.core.v1.CoreService.SetCalendarDay:output_type -> cbs.core.v1.SetCalendarDayResponse
+	38,  // 187: cbs.core.v1.CoreService.ChargeFee:output_type -> cbs.core.v1.ChargeFeeResponse
+	55,  // 188: cbs.core.v1.CoreService.AssignIdentifier:output_type -> cbs.core.v1.AssignIdentifierResponse
+	57,  // 189: cbs.core.v1.CoreService.RetireIdentifier:output_type -> cbs.core.v1.RetireIdentifierResponse
+	59,  // 190: cbs.core.v1.CoreService.MoveIdentifier:output_type -> cbs.core.v1.MoveIdentifierResponse
+	66,  // 191: cbs.core.v1.CoreService.AddAsset:output_type -> cbs.core.v1.AddAssetResponse
+	71,  // 192: cbs.core.v1.CoreService.SetAssetStatus:output_type -> cbs.core.v1.SetAssetStatusResponse
+	99,  // 193: cbs.core.v1.CoreService.CreateEntity:output_type -> cbs.core.v1.CreateEntityResponse
+	101, // 194: cbs.core.v1.CoreService.CopyProduct:output_type -> cbs.core.v1.CopyProductResponse
+	105, // 195: cbs.core.v1.CoreService.CreateHold:output_type -> cbs.core.v1.CreateHoldResponse
+	107, // 196: cbs.core.v1.CoreService.CaptureHold:output_type -> cbs.core.v1.CaptureHoldResponse
+	109, // 197: cbs.core.v1.CoreService.ReleaseHold:output_type -> cbs.core.v1.ReleaseHoldResponse
+	111, // 198: cbs.core.v1.CoreService.PostInternalTransaction:output_type -> cbs.core.v1.PostInternalTransactionResponse
+	113, // 199: cbs.core.v1.CoreService.OpenSuspenseItem:output_type -> cbs.core.v1.OpenSuspenseItemResponse
+	115, // 200: cbs.core.v1.CoreService.ClearSuspenseItem:output_type -> cbs.core.v1.ClearSuspenseItemResponse
+	120, // 201: cbs.core.v1.CoreService.SetHookPolicy:output_type -> cbs.core.v1.SetHookPolicyResponse
+	74,  // 202: cbs.core.v1.CoreService.GetAccount:output_type -> cbs.core.v1.GetAccountResponse
+	76,  // 203: cbs.core.v1.CoreService.ListAccounts:output_type -> cbs.core.v1.ListAccountsResponse
+	78,  // 204: cbs.core.v1.CoreService.GetBalance:output_type -> cbs.core.v1.GetBalanceResponse
+	81,  // 205: cbs.core.v1.CoreService.ListTransactions:output_type -> cbs.core.v1.ListTransactionsResponse
+	47,  // 206: cbs.core.v1.CoreService.ListApprovals:output_type -> cbs.core.v1.ListApprovalsResponse
+	84,  // 207: cbs.core.v1.CoreService.ListStuckIntents:output_type -> cbs.core.v1.ListStuckIntentsResponse
+	89,  // 208: cbs.core.v1.CoreService.ListFailedJobs:output_type -> cbs.core.v1.ListFailedJobsResponse
+	94,  // 209: cbs.core.v1.CoreService.ListCalendars:output_type -> cbs.core.v1.ListCalendarsResponse
+	61,  // 210: cbs.core.v1.CoreService.ResolveIdentifier:output_type -> cbs.core.v1.ResolveIdentifierResponse
+	103, // 211: cbs.core.v1.CoreService.ListEntities:output_type -> cbs.core.v1.ListEntitiesResponse
+	69,  // 212: cbs.core.v1.CoreService.ListAssets:output_type -> cbs.core.v1.ListAssetsResponse
+	64,  // 213: cbs.core.v1.CoreService.ListIdentifierHistory:output_type -> cbs.core.v1.ListIdentifierHistoryResponse
+	118, // 214: cbs.core.v1.CoreService.ListSuspenseItems:output_type -> cbs.core.v1.ListSuspenseItemsResponse
+	123, // 215: cbs.core.v1.CoreService.ListHookPolicies:output_type -> cbs.core.v1.ListHookPoliciesResponse
+	126, // 216: cbs.core.v1.CoreService.ListHookDecisions:output_type -> cbs.core.v1.ListHookDecisionsResponse
+	169, // [169:217] is the sub-list for method output_type
+	121, // [121:169] is the sub-list for method input_type
+	121, // [121:121] is the sub-list for extension type_name
+	121, // [121:121] is the sub-list for extension extendee
+	0,   // [0:121] is the sub-list for field type_name
 }
 
 func init() { file_cbs_core_v1_core_proto_init() }
@@ -9045,7 +9445,7 @@ func file_cbs_core_v1_core_proto_init() {
 	if File_cbs_core_v1_core_proto != nil {
 		return
 	}
-	file_cbs_core_v1_core_proto_msgTypes[30].OneofWrappers = []any{
+	file_cbs_core_v1_core_proto_msgTypes[34].OneofWrappers = []any{
 		(*PendingCommand_OpenAccount)(nil),
 		(*PendingCommand_UnblockAccount)(nil),
 		(*PendingCommand_SetOverdraftLimit)(nil),
@@ -9058,8 +9458,9 @@ func file_cbs_core_v1_core_proto_init() {
 		(*PendingCommand_SetHookPolicy)(nil),
 		(*PendingCommand_FreezeAccount)(nil),
 		(*PendingCommand_UnfreezeAccount)(nil),
+		(*PendingCommand_SetSigningRule)(nil),
 	}
-	file_cbs_core_v1_core_proto_msgTypes[100].OneofWrappers = []any{
+	file_cbs_core_v1_core_proto_msgTypes[104].OneofWrappers = []any{
 		(*ClearSuspenseItemRequest_ApplyToAccountId)(nil),
 		(*ClearSuspenseItemRequest_ReturnToSender)(nil),
 		(*ClearSuspenseItemRequest_FreezeOnAccountId)(nil),
@@ -9069,8 +9470,8 @@ func file_cbs_core_v1_core_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cbs_core_v1_core_proto_rawDesc), len(file_cbs_core_v1_core_proto_rawDesc)),
-			NumEnums:      9,
-			NumMessages:   114,
+			NumEnums:      10,
+			NumMessages:   118,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 1. Reference data | Assets, calendars, GL chart, transaction type codes, tenants | Operations | Tables behind an admin API |
 | 2. Product definitions | Which feature blocks a product uses and their parameters | Product managers | Versioned, effective-dated documents with a schema |
-| 3. Account overrides | Negotiated rate, custom limit, fee waiver | Relationship staff | Values within bounds the product sets |
+| 3. Account overrides | Negotiated rate, custom limit, fee waiver, signing rule | Relationship staff | Values within bounds the product sets |
 | 4. Rule expressions | Tiering, waiver conditions, eligibility | Product managers | A small non-Turing-complete expression language over a fixed context |
 | 5. Feature blocks | New behaviour: a new interest method, a new repayment type | Engineers | Code implementing the block interface |
 

@@ -7,11 +7,14 @@ package parties
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/raphi011/cbs/core/internal/parties/store"
 	"github.com/raphi011/cbs/platform/id"
+	"github.com/raphi011/cbs/platform/money"
 )
 
 var ErrNotFound = errors.New("parties: not found")
@@ -29,8 +32,17 @@ const (
 	Beneficiary = "beneficiary"
 )
 
-// Role is a party's role on an account, with the party's status.
+// Role is a party's role on an account, with the party's kind and status
+// and the class it signs as, if it signs.
 type Role = store.RolesRow
+
+// Clause is one way to sign for an account: Signers parties of the classes,
+// together, for an amount up to AmountLimit if it has one.
+type Clause struct {
+	Classes     []string
+	Signers     int32
+	AmountLimit *money.Amount
+}
 
 // Put makes the party known with its kind, or sets the status of a known
 // party of that kind, and keeps its row locked until the transaction ends.
@@ -59,9 +71,39 @@ func LockStatus(ctx context.Context, db store.DBTX, partyID string) (string, err
 	return store.New(db).LockStatus(ctx, partyID)
 }
 
-// SetRole gives a known party its one role on the account.
-func SetRole(ctx context.Context, db store.DBTX, tenantID, accountID id.ID, partyID, role string) error {
-	return store.New(db).SetRole(ctx, store.SetRoleParams{TenantID: tenantID, AccountID: accountID, PartyID: partyID, Role: role})
+// SetRole gives a known party its one role on the account, and the class
+// it signs as; empty: it does not sign.
+func SetRole(ctx context.Context, db store.DBTX, tenantID, accountID id.ID, partyID, role, signingClass string) error {
+	p := store.SetRoleParams{TenantID: tenantID, AccountID: accountID, PartyID: partyID, Role: role}
+	if signingClass != "" {
+		p.SigningClass = &signingClass
+	}
+	return store.New(db).SetRole(ctx, p)
+}
+
+// Rule is the account's signing rule and its version; 0: it has none yet.
+func Rule(ctx context.Context, db store.DBTX, accountID id.ID) (version int32, clauses []Clause, err error) {
+	rows, err := store.New(db).Rule(ctx, accountID)
+	for _, r := range rows {
+		version = r.Version
+		clauses = append(clauses, Clause{Classes: r.Classes, Signers: r.Signers, AmountLimit: r.AmountLimit})
+	}
+	return version, clauses, err
+}
+
+// AddRule gives the account its next signing rule.
+func AddRule(ctx context.Context, db store.DBTX, tenantID, accountID id.ID, version int32, clauses []Clause, now time.Time) error {
+	for i, c := range clauses {
+		err := store.New(db).AddClause(ctx, store.AddClauseParams{
+			TenantID: tenantID, AccountID: accountID, Version: version, Clause: int32(i),
+			Classes: c.Classes, Signers: c.Signers, AmountLimit: c.AmountLimit,
+			CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func RemoveRole(ctx context.Context, db store.DBTX, accountID id.ID, partyID string) error {

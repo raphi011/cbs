@@ -62,6 +62,9 @@ const (
 	// CoreServiceSetPartyRoleProcedure is the fully-qualified name of the CoreService's SetPartyRole
 	// RPC.
 	CoreServiceSetPartyRoleProcedure = "/cbs.core.v1.CoreService/SetPartyRole"
+	// CoreServiceSetSigningRuleProcedure is the fully-qualified name of the CoreService's
+	// SetSigningRule RPC.
+	CoreServiceSetSigningRuleProcedure = "/cbs.core.v1.CoreService/SetSigningRule"
 	// CoreServiceCloseAccountProcedure is the fully-qualified name of the CoreService's CloseAccount
 	// RPC.
 	CoreServiceCloseAccountProcedure = "/cbs.core.v1.CoreService/CloseAccount"
@@ -175,6 +178,7 @@ type CoreServiceClient interface {
 	SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error)
 	PostManualAdjustment(context.Context, *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error)
 	SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error)
+	SetSigningRule(context.Context, *connect.Request[v1.SetSigningRuleRequest]) (*connect.Response[v1.SetSigningRuleResponse], error)
 	CloseAccount(context.Context, *connect.Request[v1.CloseAccountRequest]) (*connect.Response[v1.CloseAccountResponse], error)
 	CompleteClosure(context.Context, *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error)
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
@@ -283,6 +287,12 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+CoreServiceSetPartyRoleProcedure,
 			connect.WithSchema(coreServiceMethods.ByName("SetPartyRole")),
+			connect.WithClientOptions(opts...),
+		),
+		setSigningRule: connect.NewClient[v1.SetSigningRuleRequest, v1.SetSigningRuleResponse](
+			httpClient,
+			baseURL+CoreServiceSetSigningRuleProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("SetSigningRule")),
 			connect.WithClientOptions(opts...),
 		),
 		closeAccount: connect.NewClient[v1.CloseAccountRequest, v1.CloseAccountResponse](
@@ -537,6 +547,7 @@ type coreServiceClient struct {
 	setOverdraftLimit       *connect.Client[v1.SetOverdraftLimitRequest, v1.SetOverdraftLimitResponse]
 	postManualAdjustment    *connect.Client[v1.PostManualAdjustmentRequest, v1.PostManualAdjustmentResponse]
 	setPartyRole            *connect.Client[v1.SetPartyRoleRequest, v1.SetPartyRoleResponse]
+	setSigningRule          *connect.Client[v1.SetSigningRuleRequest, v1.SetSigningRuleResponse]
 	closeAccount            *connect.Client[v1.CloseAccountRequest, v1.CloseAccountResponse]
 	completeClosure         *connect.Client[v1.CompleteClosureRequest, v1.CompleteClosureResponse]
 	approve                 *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
@@ -624,6 +635,11 @@ func (c *coreServiceClient) PostManualAdjustment(ctx context.Context, req *conne
 // SetPartyRole calls cbs.core.v1.CoreService.SetPartyRole.
 func (c *coreServiceClient) SetPartyRole(ctx context.Context, req *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error) {
 	return c.setPartyRole.CallUnary(ctx, req)
+}
+
+// SetSigningRule calls cbs.core.v1.CoreService.SetSigningRule.
+func (c *coreServiceClient) SetSigningRule(ctx context.Context, req *connect.Request[v1.SetSigningRuleRequest]) (*connect.Response[v1.SetSigningRuleResponse], error) {
+	return c.setSigningRule.CallUnary(ctx, req)
 }
 
 // CloseAccount calls cbs.core.v1.CoreService.CloseAccount.
@@ -823,6 +839,7 @@ type CoreServiceHandler interface {
 	SetOverdraftLimit(context.Context, *connect.Request[v1.SetOverdraftLimitRequest]) (*connect.Response[v1.SetOverdraftLimitResponse], error)
 	PostManualAdjustment(context.Context, *connect.Request[v1.PostManualAdjustmentRequest]) (*connect.Response[v1.PostManualAdjustmentResponse], error)
 	SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error)
+	SetSigningRule(context.Context, *connect.Request[v1.SetSigningRuleRequest]) (*connect.Response[v1.SetSigningRuleResponse], error)
 	CloseAccount(context.Context, *connect.Request[v1.CloseAccountRequest]) (*connect.Response[v1.CloseAccountResponse], error)
 	CompleteClosure(context.Context, *connect.Request[v1.CompleteClosureRequest]) (*connect.Response[v1.CompleteClosureResponse], error)
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
@@ -927,6 +944,12 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		CoreServiceSetPartyRoleProcedure,
 		svc.SetPartyRole,
 		connect.WithSchema(coreServiceMethods.ByName("SetPartyRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceSetSigningRuleHandler := connect.NewUnaryHandler(
+		CoreServiceSetSigningRuleProcedure,
+		svc.SetSigningRule,
+		connect.WithSchema(coreServiceMethods.ByName("SetSigningRule")),
 		connect.WithHandlerOptions(opts...),
 	)
 	coreServiceCloseAccountHandler := connect.NewUnaryHandler(
@@ -1188,6 +1211,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServicePostManualAdjustmentHandler.ServeHTTP(w, r)
 		case CoreServiceSetPartyRoleProcedure:
 			coreServiceSetPartyRoleHandler.ServeHTTP(w, r)
+		case CoreServiceSetSigningRuleProcedure:
+			coreServiceSetSigningRuleHandler.ServeHTTP(w, r)
 		case CoreServiceCloseAccountProcedure:
 			coreServiceCloseAccountHandler.ServeHTTP(w, r)
 		case CoreServiceCompleteClosureProcedure:
@@ -1309,6 +1334,10 @@ func (UnimplementedCoreServiceHandler) PostManualAdjustment(context.Context, *co
 
 func (UnimplementedCoreServiceHandler) SetPartyRole(context.Context, *connect.Request[v1.SetPartyRoleRequest]) (*connect.Response[v1.SetPartyRoleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetPartyRole is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) SetSigningRule(context.Context, *connect.Request[v1.SetSigningRuleRequest]) (*connect.Response[v1.SetSigningRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cbs.core.v1.CoreService.SetSigningRule is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) CloseAccount(context.Context, *connect.Request[v1.CloseAccountRequest]) (*connect.Response[v1.CloseAccountResponse], error) {

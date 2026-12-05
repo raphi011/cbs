@@ -289,6 +289,7 @@ func describeAccount(ctx context.Context, tx pgx.Tx, a accounts.Account, product
 		if r.Status == parties.Verified {
 			p.Status = corev1.PartyStatus_PARTY_STATUS_VERIFIED
 		}
+		p.SigningClass = signingClass(deref(r.SigningClass))
 		for role, name := range partyRoles {
 			if name == r.Role {
 				p.Role = role
@@ -296,6 +297,11 @@ func describeAccount(ctx context.Context, tx pgx.Tx, a accounts.Account, product
 		}
 		account.Parties = append(account.Parties, p)
 	}
+	version, rule, err := parties.Rule(ctx, tx, a.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	account.SigningRuleVersion, account.SigningRule = version, shownClauses(rule)
 	for _, c := range charges {
 		account.Fees = append(account.Fees, toFee(c))
 	}

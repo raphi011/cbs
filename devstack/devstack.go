@@ -463,8 +463,9 @@ func (s *Stack) coreService(name string) (corev1connect.CoreServiceClient, error
 // Onboard is the bank's onboarding system taking on a customer: it records
 // the passed identity check and opens an account of the entity MAIN, which
 // needs no checker for it: a current account for a natural person, a
-// business account for a legal one. The idempotency keys start with key.
-// It returns the account and its IBAN; the account is active.
+// business account for a legal one, whose director it takes on too and who
+// signs alone. The idempotency keys start with key. It returns the account
+// and its IBAN; the account is active.
 func (s *Stack) Onboard(partyID string, legal bool, key string) (accountID, iban string, err error) {
 	kind, product := corev1.PartyKind_PARTY_KIND_NATURAL, "current_account"
 	if legal {
@@ -484,9 +485,18 @@ func (s *Stack) Onboard(partyID string, legal bool, key string) (accountID, iban
 	})); err != nil {
 		return "", "", fmt.Errorf("core SetPartyStatus: %w", err)
 	}
-	opened, err := core.OpenAccount(ctx, connect.NewRequest(&corev1.OpenAccountRequest{
-		Meta: meta("open"), ProductCode: product, EntityCode: "MAIN", PartyId: partyID,
-	}))
+	open := &corev1.OpenAccountRequest{Meta: meta("open"), ProductCode: product, EntityCode: "MAIN", PartyId: partyID}
+	if legal {
+		director := partyID + "-director"
+		if _, err := core.SetPartyStatus(ctx, connect.NewRequest(&corev1.SetPartyStatusRequest{
+			Meta: meta("verify-director"), PartyId: director, Kind: corev1.PartyKind_PARTY_KIND_NATURAL, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
+		})); err != nil {
+			return "", "", fmt.Errorf("core SetPartyStatus: %w", err)
+		}
+		open.Signers = []*corev1.AccountSigner{{PartyId: director, SigningClass: corev1.SigningClass_SIGNING_CLASS_A}}
+		open.SigningRule = []*corev1.SigningClause{{Classes: []corev1.SigningClass{corev1.SigningClass_SIGNING_CLASS_A}, Signers: 1}}
+	}
+	opened, err := core.OpenAccount(ctx, connect.NewRequest(open))
 	if err != nil {
 		return "", "", fmt.Errorf("core OpenAccount: %w", err)
 	}

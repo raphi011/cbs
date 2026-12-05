@@ -100,6 +100,8 @@ func TestEvents(t *testing.T) {
 				AccountId: account, ProductCode: coreapp.ProductCurrentAccount, ProductVersion: 1,
 				AssetId: a.AssetId, EntityId: entityID, OwnerPartyId: partyID, Status: status,
 				LedgerAccountId: ledgerAccount(account),
+				Signers:         []*eventsv1.Signer{{PartyId: partyID, SigningClass: "A"}},
+				SigningRule:     []*eventsv1.SigningClause{{Classes: []string{"A"}, Signers: 1}},
 			}}
 		}
 	}
@@ -175,16 +177,38 @@ func TestEvents(t *testing.T) {
 	e.wantEvents("a limit the account has", account, want...)
 	e.known("party-2") // no event: C111
 	role := func(r corev1.PartyRole, remove bool) string {
-		return call(t, e.c.SetPartyRole, &corev1.SetPartyRoleRequest{Meta: e.meta(), AccountId: account, PartyId: "party-2", Role: r, Remove: remove}).ApprovalId
+		req := &corev1.SetPartyRoleRequest{Meta: e.meta(), AccountId: account, PartyId: "party-2", Role: r, Remove: remove}
+		if !remove {
+			req.SigningClass = corev1.SigningClass_SIGNING_CLASS_B
+		}
+		return call(t, e.c.SetPartyRole, req).ApprovalId
 	}
 	e.approve(role(corev1.PartyRole_PARTY_ROLE_SIGNATORY, false))
 	add("a party role", "account.party_role_changed", checker, func(out *eventsv1.Event) {
 		out.Payload = &eventsv1.Event_AccountPartyRoleChanged{AccountPartyRoleChanged: &eventsv1.AccountPartyRoleChanged{
-			AccountId: account, PartyId: "party-2", Role: "signatory",
+			AccountId: account, PartyId: "party-2", Role: "signatory", SigningClass: "B",
 		}}
 	})
 	e.approve(role(corev1.PartyRole_PARTY_ROLE_SIGNATORY, false))
 	e.wantEvents("a role the party has", account, want...)
+	rule := func(clauses ...*corev1.SigningClause) string {
+		return call(t, e.c.SetSigningRule, &corev1.SetSigningRuleRequest{Meta: e.meta(), AccountId: account, Clauses: clauses}).ApprovalId
+	}
+	e.approve(rule(clause(1, "50000", classA), clause(2, "", classA, classB)))
+	add("a signing rule", "account.signing_rule_changed", checker, func(out *eventsv1.Event) {
+		out.Payload = &eventsv1.Event_AccountSigningRuleChanged{AccountSigningRuleChanged: &eventsv1.AccountSigningRuleChanged{
+			AccountId: account, Version: 2,
+			Clauses: []*eventsv1.SigningClause{{Classes: []string{"A"}, Signers: 1, AmountLimit: "50000"}, {Classes: []string{"A", "B"}, Signers: 2}},
+		}}
+	})
+	e.approve(rule(clause(1, "50000", classA), clause(2, "", classA, classB)))
+	e.wantEvents("the rule the account has", account, want...)
+	e.approve(rule(clause(1, "", classA)))
+	add("the first rule again", "account.signing_rule_changed", checker, func(out *eventsv1.Event) {
+		out.Payload = &eventsv1.Event_AccountSigningRuleChanged{AccountSigningRuleChanged: &eventsv1.AccountSigningRuleChanged{
+			AccountId: account, Version: 3, Clauses: []*eventsv1.SigningClause{{Classes: []string{"A"}, Signers: 1}},
+		}}
+	})
 	e.approve(role(corev1.PartyRole_PARTY_ROLE_UNSPECIFIED, true))
 	add("a party role removed", "account.party_role_changed", checker, func(out *eventsv1.Event) {
 		out.Payload = &eventsv1.Event_AccountPartyRoleChanged{AccountPartyRoleChanged: &eventsv1.AccountPartyRoleChanged{
