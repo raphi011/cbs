@@ -97,6 +97,28 @@ var Personas = []*Persona{
 			return append(m, Move{At: t + 90*time.Minute, Out: true, Amount: sum * 95 / 100, Counterparty: "Offshore Holdings Ltd", Text: "Transfer"})
 		},
 	},
+	{
+		Name: "shop", Count: 2, Legal: true,
+		About: "A small company: the card acquirer pays out the day's takings every day but Sunday, a supplier is paid once a week, wages and rent leave at the start of the month.",
+		Moves: func(r *rand.Rand, day int) []Move {
+			var m []Move
+			if day%7 != 6 {
+				m = append(m, Move{At: at(r), Amount: eur(r, 400, 1400), Counterparty: "CardPay Acquiring", Text: "Settlement"})
+			}
+			if day%7 == 2 {
+				m = append(m, Move{At: at(r), Out: true, Amount: eur(r, 1500, 3000), Counterparty: "Grosshandel Sued", Text: "Invoice"})
+			}
+			switch day % 30 {
+			case 0:
+				for _, employee := range []string{"Anna Gruber", "Jan Novak"} {
+					m = append(m, Move{At: at(r), Out: true, Amount: 2100_00, Counterparty: employee, Text: "Wages"})
+				}
+			case 2:
+				m = append(m, Move{At: at(r), Out: true, Amount: 1800_00, Counterparty: "Hausverwaltung Nord", Text: "Rent"})
+			}
+			return m
+		},
+	},
 }
 
 var (

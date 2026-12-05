@@ -253,7 +253,7 @@ func (s *Service) copyProduct(ctx context.Context, tx pgx.Tx, tenantID id.ID, m 
 	if err != nil {
 		return "", err
 	}
-	return "", products.Create(ctx, tx, tenantID, id.New(s.clock), v.Code, v.Kind, v.AssetID, *to.EntityID, terms, s.clock.Now())
+	return "", products.Create(ctx, tx, tenantID, id.New(s.clock), v.Code, v.Kind, v.OwnerKinds, v.AssetID, *to.EntityID, terms, s.clock.Now())
 }
 
 func (s *Service) ListEntities(ctx context.Context, _ *connect.Request[corev1.ListEntitiesRequest]) (*connect.Response[corev1.ListEntitiesResponse], error) {

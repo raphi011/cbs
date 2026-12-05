@@ -299,10 +299,20 @@ func (e *env) open() string {
 	return e.approve(e.requestOpen(party)).AccountId
 }
 
+// known makes a natural person known to Core, not verified yet, and
+// returns its id.
+func (e *env) known(partyID string) string {
+	e.t.Helper()
+	call(e.t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{
+		Meta: e.meta(), PartyId: partyID, Kind: corev1.PartyKind_PARTY_KIND_NATURAL, Status: corev1.PartyStatus_PARTY_STATUS_UNVERIFIED,
+	})
+	return partyID
+}
+
 func (e *env) verify(partyID string) *corev1.SetPartyStatusResponse {
 	e.t.Helper()
 	return call(e.t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{
-		Meta: e.meta(), PartyId: partyID, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
+		Meta: e.meta(), PartyId: partyID, Kind: corev1.PartyKind_PARTY_KIND_NATURAL, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
 	})
 }
 

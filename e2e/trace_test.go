@@ -17,7 +17,7 @@ func TestTrace(t *testing.T) {
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 	e := newEnv(t)
-	approval := e.requestOpen(party)
+	approval := e.requestOpen(e.known(party))
 	recorder.Reset() // the bootstrap's calls, and the request, which stays in Core
 	e.approve(approval)
 

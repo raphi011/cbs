@@ -397,7 +397,7 @@ func TestSuspense(t *testing.T) {
 	}
 	e.control(0)
 	// An account that is not active, or of another tenant, takes no item.
-	pending := e.approve(e.requestOpen("someone-unverified")).AccountId
+	pending := e.approve(e.requestOpen(e.known("someone-unverified"))).AccountId
 	if resp := e.clear(third.ItemId, pending); resp.RejectionReason != "account_not_active" {
 		t.Errorf("apply to a pending account: %v", resp)
 	}

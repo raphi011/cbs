@@ -189,7 +189,7 @@ func openCustomers(stack *devstack.Stack, makerEmail, checkerEmail string) (cust
 	for _, p := range traffic.Personas {
 		for n := range p.Count {
 			name := fmt.Sprintf("traffic-%s-%d", p.Name, n+1)
-			account, iban, err := stack.Onboard(name, name)
+			account, iban, err := stack.Onboard(name, p.Legal, name)
 			if err != nil {
 				return nil, "", fmt.Errorf("%s: %w", name, err)
 			}

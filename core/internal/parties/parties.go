@@ -1,16 +1,25 @@
 // Package parties holds the customers Core knows by the customer master's
-// id: the status their identity check gave them, and their roles on
-// accounts. Names and addresses live elsewhere.
+// id: whether each is a natural or a legal person, the status its identity
+// check gave it, and its roles on accounts. Names and addresses live
+// elsewhere.
 package parties
 
 import (
 	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/raphi011/cbs/core/internal/parties/store"
 	"github.com/raphi011/cbs/platform/id"
 )
 
+var ErrNotFound = errors.New("parties: not found")
+
 const (
+	Natural = "natural"
+	Legal   = "legal"
+
 	Unverified = "unverified"
 	Verified   = "verified"
 
@@ -23,15 +32,25 @@ const (
 // Role is a party's role on an account, with the party's status.
 type Role = store.RolesRow
 
-// Ensure makes the party known, unverified if it is new.
-func Ensure(ctx context.Context, db store.DBTX, tenantID id.ID, partyID string) error {
-	return store.New(db).Ensure(ctx, store.EnsureParams{TenantID: tenantID, PartyID: partyID})
+// Put makes the party known with its kind, or sets the status of a known
+// party of that kind, and keeps its row locked until the transaction ends.
+// It reports false, and changes nothing, for a party known as the other
+// kind.
+func Put(ctx context.Context, db store.DBTX, tenantID id.ID, partyID, kind, status string) (bool, error) {
+	_, err := store.New(db).Put(ctx, store.PutParams{TenantID: tenantID, PartyID: partyID, Kind: kind, Status: status})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
-// SetStatus sets the status of a party, which need not be known yet, and
-// keeps its row locked until the transaction ends.
-func SetStatus(ctx context.Context, db store.DBTX, tenantID id.ID, partyID, status string) error {
-	return store.New(db).SetStatus(ctx, store.SetStatusParams{TenantID: tenantID, PartyID: partyID, Status: status})
+// Kind is the kind of a known party. It takes no lock: a kind is fixed.
+func Kind(ctx context.Context, db store.DBTX, partyID string) (string, error) {
+	kind, err := store.New(db).Kind(ctx, partyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return kind, err
 }
 
 // LockStatus returns the status of a known party and locks its row until

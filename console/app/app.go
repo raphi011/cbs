@@ -40,7 +40,11 @@ var static embed.FS
 
 // What the console can open and post: the product and the posting rules of
 // Core's bootstrap template.
-const productCurrentAccount = "current_account"
+// The products a tenant starts with: for natural and for legal persons.
+const (
+	productCurrentAccount  = "current_account"
+	productBusinessAccount = "business_account"
+)
 
 var typeCodes = []string{"DEPOSIT", "WITHDRAWAL"}
 
@@ -526,7 +530,7 @@ func send[Req, Resp any](ctx context.Context, command func(context.Context, *con
 // open asks for an account; it exists once a checker approves.
 func (a *App) open(w http.ResponseWriter, r *http.Request) {
 	rejection, _, err := send(r.Context(), a.core.OpenAccount, &corev1.OpenAccountRequest{
-		Meta: a.meta(r), ProductCode: productCurrentAccount, PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
+		Meta: a.meta(r), ProductCode: r.PostFormValue("product_code"), PartyId: strings.TrimSpace(r.PostFormValue("party_id")),
 		EntityCode: r.PostFormValue("entity_code"),
 	})
 	switch {
@@ -546,13 +550,21 @@ func (a *App) partyStatus(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("status") == "verified" {
 		status = corev1.PartyStatus_PARTY_STATUS_VERIFIED
 	}
-	resp, err := a.core.SetPartyStatus(r.Context(), connect.NewRequest(&corev1.SetPartyStatusRequest{Meta: a.meta(r), PartyId: partyID, Status: status}))
+	kind := corev1.PartyKind_PARTY_KIND_NATURAL
+	if r.PostFormValue("kind") == "legal" {
+		kind = corev1.PartyKind_PARTY_KIND_LEGAL
+	}
+	resp, err := a.core.SetPartyStatus(r.Context(), connect.NewRequest(&corev1.SetPartyStatusRequest{Meta: a.meta(r), PartyId: partyID, Status: status, Kind: kind}))
 	if err != nil {
 		status, text := problem(r.Context(), err)
 		a.showHome(w, r, status, newKey(), text, true)
 		return
 	}
-	text := "Party " + partyID + " is " + r.PostFormValue("status") + "."
+	if rejection := resp.Msg.RejectionReason; rejection != "" {
+		a.showHome(w, r, http.StatusOK, newKey(), "Not set: "+rejection, true)
+		return
+	}
+	text := "Party " + partyID + ", a " + partyKind(kind) + " person, is " + r.PostFormValue("status") + "."
 	if n := len(resp.Msg.ActivatedAccountIds); n > 0 {
 		text += " Activated: " + strings.Join(resp.Msg.ActivatedAccountIds, ", ") + "."
 	}

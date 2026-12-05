@@ -37,6 +37,17 @@ An account is closed only when its ledger account is at zero with no holds, no o
 
 Bulk operations are the common thread. Rate changes, product migrations, fee runs and mass closures all touch every account of a product. Each runs as a resumable per-account job with a dry run, a control total, a rate limit and a stop switch. None is a single database statement.
 
+**Natural and legal persons.** A party is a natural person or a legal person. Core holds the kind next to the id, because two things it decides depend on it; everything else about the party stays in the customer master.
+
+- The customer master makes a party known to Core with its kind and the status of its identity check. A party is known before it gets an account or a role, and its kind never changes: a sole trader who incorporates is a new party.
+- A product version names the kinds of party that may own its accounts, and an opening for another kind is rejected. Consumer protection, pricing rules and the deposit guarantee attach to the product, so a company on a consumer product, or a consumer on a business one, is a legal fault and not a data fault.
+- Only a natural person signs. A legal person owns an account, holds it jointly or is its beneficiary; it acts through the natural persons who are its signatories.
+- An account has a signing rule: which roles sign alone, and which sign together, how many of them and up to which amount. A consumer account's rule is "the owner alone, each joint holder alone" unless the holders agreed otherwise; a company's comes from its mandate.
+- A channel names the acting party with every command it sends on a customer's behalf. Core checks that party's role and the signing rule in the command path. A command that needs a further signature waits as an approval, the mechanism maker-checker uses, and the acting party is stored with the command.
+- A minor's account is a product for natural persons whose signing rule names the guardian. Reaching majority changes the rule and the roles, not the party.
+
+Out of the core: legal form, registration, beneficial owners, the checks on a company and on its representatives, tax status and the deposit guarantee's own eligibility list. Reporting reads them from the customer master and joins on the party id.
+
 ## Loans and term deposits
 
 Both are products built on the term and schedule block. Accrual, fees and day close work as for any account. What is new is a schedule that changes over the life of the contract, and rules that decide how one incoming payment is split.

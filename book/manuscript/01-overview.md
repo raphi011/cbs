@@ -25,7 +25,7 @@ The test for "core": it changes a balance, or it decides whether a balance may c
 | Limits, overdraft, available-balance check | Yes | Must be atomic with the posting |
 | Business calendar, value dating, day close | Yes | Interest and cut-offs depend on it |
 | Subledger to GL mapping | Yes | The mapping rules and the daily GL feed built from them; the GL itself is outside |
-| Party reference (id and role on account) | Id only | Customer master lives elsewhere |
+| Party reference (id, kind, role on account) | Reference only | Customer master lives elsewhere |
 | Customer master, KYC, onboarding | No | Different lifecycle, heavy PII |
 | Payment rails (SEPA, SWIFT, instant, cards) | No | Each rail is an adapter that issues holds and postings |
 | FX pricing and rate sources | No | Core records the rate used, a provider supplies it |
@@ -49,6 +49,7 @@ The test for "core": it changes a balance, or it decides whether a balance may c
 | Loan origination | Out | Workflow and decisioning; no balance exists until disbursement. It ends with two commands: open loan account, disburse |
 | Tax withholding | Posting in, calculation behind a provider port | The customer must receive net interest atomically, but exemptions span a person's accounts and are jurisdiction law. Core ships a flat-rate default |
 | Party roles on accounts | In | Owner, joint holder, signatory, beneficiary. Seizures, statements and authorisation all need them. Names and addresses stay out |
+| Natural or legal person | Kind and signing rule in, the rest out | Which product a party may own and who may sign for an account are decided with the command. Legal form, beneficial owners and the checks on a company stay in the customer master |
 | Velocity and spending limits | In | A limit that can be bypassed by a race is not a limit; it must veto in the posting path |
 | Card and merchant-level limits | Out | Card processor knows merchant category and channel; it asks the core for a hold |
 | Standing orders, scheduled payments | Out | They originate payments, so they belong to the payments plugin. Product-defined sweeps between a customer's own accounts are in |

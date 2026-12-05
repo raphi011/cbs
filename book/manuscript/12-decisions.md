@@ -13,6 +13,7 @@ The choices that shape the design, decided or open. The ids are fixed, because t
 - **D13 Operating model.** Run as a service by the platform team. The platform owns recovery, incident reporting and the third-party register.
 - **D14 Loan components in the ledger.** One ledger account per component: principal, principal due, interest due, fees due, penalty interest. Allocation is then postings and the invariants cover it. The same model serves multi-currency containers.
 - **D17 Customer transaction feed.** A read model outside the core, fed by events and rebuilt from the query API. It merges booked entries and open holds with the card processor's authorisations and enrichment. The core serves the bank's record; it does not serve the app's list.
+- **D18 Party kind.** Core holds whether a party is a natural or a legal person, fixed when the party becomes known. A product names the kinds that may own its accounts, and an account has a signing rule that only natural persons fulfil. Nothing else of the customer master is in the core.
 
 **Open.**
 

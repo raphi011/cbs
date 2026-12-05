@@ -118,7 +118,7 @@ func TestIdentifierLifecycle(t *testing.T) {
 	_, checker := signIn(t, devstack.Checker)
 
 	// The first number of the range, with check digits a payer's bank accepts.
-	rejected, first := e.requestIBAN("party-9")
+	rejected, first := e.requestIBAN(e.known("party-9"))
 	if first != "AT049999900000000001" {
 		t.Errorf("the first IBAN of the range is %s", first)
 	}
@@ -189,7 +189,7 @@ func TestIdentifierLifecycle(t *testing.T) {
 
 	// A pending account that is closed never had an active identifier: no
 	// event says it was assigned or retired.
-	approval, never := e.requestIBAN("party-8")
+	approval, never := e.requestIBAN(e.known("party-8"))
 	pending := e.approve(approval).AccountId
 	e.closeAccount(pending)
 	e.wantIdentifier("of an account closed while pending", "iban", never, "retired", pending, "closed")
@@ -202,6 +202,7 @@ func TestIdentifierLifecycle(t *testing.T) {
 	// Nothing that was issued, to an opening that was rejected or an account
 	// that is closed, comes back: every later number is new.
 	issued := []string{first, iban, never}
+	e.known(party)
 	for range 5 {
 		_, next := e.requestIBAN(party)
 		if slices.Contains(issued, next) {
@@ -247,6 +248,7 @@ func TestIdentifierLifecycle(t *testing.T) {
 // a range that is used up refuses the next one.
 func TestNumberRange(t *testing.T) {
 	e := newEnv(t)
+	e.known(party)
 	const n = 12
 	ibans := make([]string, n)
 	var wg sync.WaitGroup
@@ -382,7 +384,7 @@ func TestAssignRetireMove(t *testing.T) {
 	}
 
 	// A move needs a checker. What cannot be moved is refused to the maker.
-	pending := e.approve(e.requestOpen("party-7")).AccountId
+	pending := e.approve(e.requestOpen(e.known("party-7"))).AccountId
 	// What a pending account is given is reserved with it, without an event.
 	if got := e.assign(pending, "legacy", "P-1"); got.RejectionReason != "" || got.Identifier.Status != "reserved" {
 		t.Errorf("a legacy number for a pending account: %v", got)
@@ -399,7 +401,7 @@ func TestAssignRetireMove(t *testing.T) {
 	if got := e.events(pending); len(got) != 1 {
 		t.Errorf("events of the pending account: %v", got)
 	}
-	_, waiting := e.requestIBAN("party-6")
+	_, waiting := e.requestIBAN(e.known("party-6"))
 	for what, c := range map[string]struct {
 		got  *corev1.MoveIdentifierResponse
 		want string

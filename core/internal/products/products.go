@@ -49,8 +49,9 @@ func TermsOf(ctx context.Context, db store.DBTX, productID id.ID, version int32)
 	return store.New(db).Terms(ctx, store.TermsParams{ProductID: productID, Version: version})
 }
 
-// Create adds a product with its version 1.
-func Create(ctx context.Context, db store.DBTX, tenantID, productID id.ID, code, kind string, assetID, entityID id.ID, terms Terms, now time.Time) error {
+// Create adds a product with its version 1. ownerKinds are the kinds of
+// party that may own its accounts.
+func Create(ctx context.Context, db store.DBTX, tenantID, productID id.ID, code, kind string, ownerKinds []string, assetID, entityID id.ID, terms Terms, now time.Time) error {
 	q := store.New(db)
 	err := q.InsertProduct(ctx, store.InsertProductParams{TenantID: tenantID, ProductID: productID, EntityID: entityID, Code: code, Kind: kind})
 	if err != nil {
@@ -60,5 +61,6 @@ func Create(ctx context.Context, db store.DBTX, tenantID, productID id.ID, code,
 		TenantID: tenantID, ProductID: productID, Version: 1, AssetID: assetID,
 		CreatedAt:  pgtype.Timestamptz{Time: now, Valid: true},
 		CalendarID: terms.CalendarID, MonthlyFee: terms.MonthlyFee, FeeInsufficientFunds: terms.FeeInsufficientFunds,
+		OwnerKinds: ownerKinds,
 	})
 }

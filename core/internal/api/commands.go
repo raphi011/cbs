@@ -282,7 +282,10 @@ func describeAccount(ctx context.Context, tx pgx.Tx, a accounts.Account, product
 		BlockDebits: a.BlockDebits, BlockCredits: a.BlockCredits, Frozen: a.FreezeHoldID != nil,
 	}
 	for _, r := range roles {
-		p := &corev1.AccountParty{PartyId: r.PartyID, Status: corev1.PartyStatus_PARTY_STATUS_UNVERIFIED}
+		p := &corev1.AccountParty{PartyId: r.PartyID, Status: corev1.PartyStatus_PARTY_STATUS_UNVERIFIED, Kind: corev1.PartyKind_PARTY_KIND_NATURAL}
+		if r.Kind == parties.Legal {
+			p.Kind = corev1.PartyKind_PARTY_KIND_LEGAL
+		}
 		if r.Status == parties.Verified {
 			p.Status = corev1.PartyStatus_PARTY_STATUS_VERIFIED
 		}

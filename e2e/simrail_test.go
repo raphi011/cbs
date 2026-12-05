@@ -183,7 +183,7 @@ func TestRailPaymentsIn(t *testing.T) {
 	account := e.named("L-1")
 	gone := e.named("L-2")
 	e.closeAccount(gone)
-	pending := e.approve(e.requestOpen("someone-unverified")).AccountId
+	pending := e.approve(e.requestOpen(e.known("someone-unverified"))).AccountId
 	e.assign(pending, "legacy", "L-3")
 	blocked := e.named("L-4")
 	e.block(blocked, false, true)

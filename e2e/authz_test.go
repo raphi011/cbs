@@ -74,7 +74,7 @@ func TestAuthorisation(t *testing.T) {
 	operations := map[string]operation{
 		"OpenAccount":           {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "productCode": "current_account", "entityCode": "MAIN", "partyId": "p"}`, true, false},
 		"PostTransaction":       {on + `, "typeCode": "DEPOSIT", "amount": "5"}`, true, false},
-		"SetPartyStatus":        {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "partyId": "p", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
+		"SetPartyStatus":        {`{"meta": {"idempotencyKey": "KEY", "issuedAt": "ISSUED"}, "partyId": "p", "kind": "PARTY_KIND_NATURAL", "status": "PARTY_STATUS_VERIFIED"}`, true, false},
 		"BlockAccount":          {on + `, "debits": true}`, true, false},
 		"UnblockAccount":        {on + `, "debits": true}`, true, false},
 		"FreezeAccount":         {on + `}`, true, false},

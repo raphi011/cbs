@@ -129,7 +129,7 @@ func OpenAccount(coreAddr, maker, checker, partyID, key string) (map[string]any,
 	meta := func(step string) map[string]any {
 		return map[string]any{"idempotencyKey": key + "-" + step, "issuedAt": time.Now().UTC().Format(time.RFC3339Nano)}
 	}
-	if _, err := Call(coreAddr, maker, "SetPartyStatus", map[string]any{"meta": meta("verify"), "partyId": partyID, "status": "PARTY_STATUS_VERIFIED"}); err != nil {
+	if _, err := Call(coreAddr, maker, "SetPartyStatus", map[string]any{"meta": meta("verify"), "partyId": partyID, "kind": "PARTY_KIND_NATURAL", "status": "PARTY_STATUS_VERIFIED"}); err != nil {
 		return nil, err
 	}
 	requested, err := Call(coreAddr, maker, "OpenAccount", map[string]any{"meta": meta("open"), "productCode": "current_account", "entityCode": "MAIN", "partyId": partyID})
@@ -461,10 +461,15 @@ func (s *Stack) coreService(name string) (corev1connect.CoreServiceClient, error
 }
 
 // Onboard is the bank's onboarding system taking on a customer: it records
-// the passed identity check and opens a current account of the entity MAIN,
-// which needs no checker for it. The idempotency keys start with key. It
-// returns the account and its IBAN; the account is active.
-func (s *Stack) Onboard(partyID, key string) (accountID, iban string, err error) {
+// the passed identity check and opens an account of the entity MAIN, which
+// needs no checker for it: a current account for a natural person, a
+// business account for a legal one. The idempotency keys start with key.
+// It returns the account and its IBAN; the account is active.
+func (s *Stack) Onboard(partyID string, legal bool, key string) (accountID, iban string, err error) {
+	kind, product := corev1.PartyKind_PARTY_KIND_NATURAL, "current_account"
+	if legal {
+		kind, product = corev1.PartyKind_PARTY_KIND_LEGAL, "business_account"
+	}
 	core, err := s.coreService("onboarding")
 	if err != nil {
 		return "", "", err
@@ -475,12 +480,12 @@ func (s *Stack) Onboard(partyID, key string) (accountID, iban string, err error)
 		return &corev1.CommandMeta{IdempotencyKey: key + "-" + step, IssuedAt: timestamppb.Now()}
 	}
 	if _, err := core.SetPartyStatus(ctx, connect.NewRequest(&corev1.SetPartyStatusRequest{
-		Meta: meta("verify"), PartyId: partyID, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
+		Meta: meta("verify"), PartyId: partyID, Kind: kind, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED,
 	})); err != nil {
 		return "", "", fmt.Errorf("core SetPartyStatus: %w", err)
 	}
 	opened, err := core.OpenAccount(ctx, connect.NewRequest(&corev1.OpenAccountRequest{
-		Meta: meta("open"), ProductCode: "current_account", EntityCode: "MAIN", PartyId: partyID,
+		Meta: meta("open"), ProductCode: product, EntityCode: "MAIN", PartyId: partyID,
 	}))
 	if err != nil {
 		return "", "", fmt.Errorf("core OpenAccount: %w", err)

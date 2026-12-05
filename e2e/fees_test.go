@@ -289,7 +289,7 @@ func TestFeeRun(t *testing.T) {
 	e.wantBooked(account, "-1291")
 
 	// An account that never became active owes nothing, and closes.
-	never := e.approve(e.requestOpen("party-unverified")).AccountId
+	never := e.approve(e.requestOpen(e.known("party-unverified"))).AccountId
 	e.approve(call(t, e.c.CloseAccount, &corev1.CloseAccountRequest{Meta: e.meta(), AccountId: never}).ApprovalId)
 	if err := e.pass(); err != nil {
 		t.Fatal(err)

@@ -73,6 +73,9 @@ type Persona struct {
 	Name  string
 	About string
 	Count int // accounts of it in the population of `make run`
+	// Legal says the customer is a legal person: a company, on the business
+	// account.
+	Legal bool
 	// OverdraftLimit is what staff grant the account when it opens, in the
 	// asset's smallest unit.
 	OverdraftLimit int64

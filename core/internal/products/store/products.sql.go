@@ -60,8 +60,8 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) er
 
 const insertVersion = `-- name: InsertVersion :exec
 INSERT INTO product_versions (tenant_id, product_id, version, asset_id, created_at,
-                              calendar_id, monthly_fee, fee_insufficient_funds)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                              calendar_id, monthly_fee, fee_insufficient_funds, owner_kinds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertVersionParams struct {
@@ -73,6 +73,7 @@ type InsertVersionParams struct {
 	CalendarID           id.ID
 	MonthlyFee           money.Amount
 	FeeInsufficientFunds string
+	OwnerKinds           []string
 }
 
 func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) error {
@@ -85,12 +86,13 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) er
 		arg.CalendarID,
 		arg.MonthlyFee,
 		arg.FeeInsufficientFunds,
+		arg.OwnerKinds,
 	)
 	return err
 }
 
 const latestVersion = `-- name: LatestVersion :one
-SELECT p.product_id, p.code, p.kind, v.version, v.asset_id, p.entity_id
+SELECT p.product_id, p.code, p.kind, v.version, v.asset_id, p.entity_id, v.owner_kinds
 FROM products p
 JOIN product_versions v USING (tenant_id, product_id)
 WHERE p.entity_id = $1 AND p.code = $2
@@ -104,12 +106,13 @@ type LatestVersionParams struct {
 }
 
 type LatestVersionRow struct {
-	ProductID id.ID
-	Code      string
-	Kind      string
-	Version   int32
-	AssetID   id.ID
-	EntityID  id.ID
+	ProductID  id.ID
+	Code       string
+	Kind       string
+	Version    int32
+	AssetID    id.ID
+	EntityID   id.ID
+	OwnerKinds []string
 }
 
 func (q *Queries) LatestVersion(ctx context.Context, arg LatestVersionParams) (LatestVersionRow, error) {
@@ -122,6 +125,7 @@ func (q *Queries) LatestVersion(ctx context.Context, arg LatestVersionParams) (L
 		&i.Version,
 		&i.AssetID,
 		&i.EntityID,
+		&i.OwnerKinds,
 	)
 	return i, err
 }

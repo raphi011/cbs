@@ -152,7 +152,7 @@ func TestCrashBetweenIntentAndOutcome(t *testing.T) {
 				e := newEnv(t)
 
 				// Opening an account: the approval is what calls the Ledger.
-				open := &corev1.ApproveRequest{Meta: e.meta(), ApprovalId: e.requestOpen(party)}
+				open := &corev1.ApproveRequest{Meta: e.meta(), ApprovalId: e.requestOpen(e.known(party))}
 				e.link.fault.Store(fault)
 				if code := codeOf(e.checker.Approve, open); code != connect.CodeUnavailable {
 					t.Fatalf("open with the fault: %v", code)

@@ -204,6 +204,14 @@ The working answer is always the same shape: make one write the source of truth,
 
 **Here.** `core/internal/api/access.go` (C174 to C177): `run` checks every command after it found its account, lists filter in SQL, an approval carries its entity so the checker needs it too. `TestEntityAccess`, and `TestAuthorisation` runs its matrix again for staff without an entity.
 
+### Who a customer is, and who signs
+
+**Problem.** A company cannot walk into a branch. Somebody acts for it, and the bank is liable if that somebody had no right to. The law also treats a consumer and a company differently: what a product may charge, what must be disclosed, what is guaranteed.
+
+**Rule.** The system that decides a command knows whether a party is a natural or a legal person, and nothing more about it. A product says which kinds may own it. Only natural persons sign, each through a role on the account, and the account's signing rule says who signs alone and who together.
+
+**Here.** `parties.kind`, fixed by `Put` in `core/db/queries/parties`; `product_versions.owner_kinds`; both checked in `check` (`core/internal/api/lifecycle.go`), with the signatory rule (C182). `TestPartyKind`, `TestPartyRoles`. The signing rule itself is not built (G209).
+
 ### Maker-checker
 
 **Problem.** One person, or one stolen login, should not be able to move money or change a product alone.

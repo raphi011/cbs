@@ -22,6 +22,7 @@ import (
 	"github.com/raphi011/cbs/core/internal/entities"
 	"github.com/raphi011/cbs/core/internal/identifiers"
 	"github.com/raphi011/cbs/core/internal/ledgerclient"
+	"github.com/raphi011/cbs/core/internal/parties"
 	"github.com/raphi011/cbs/core/internal/postingrules"
 	"github.com/raphi011/cbs/core/internal/products"
 	"github.com/raphi011/cbs/core/internal/products/currentaccount"
@@ -59,17 +60,18 @@ var OnboardingOperations = []string{"SetPartyStatus", "OpenAccount"}
 
 // The template a tenant starts from. The tenant owns the data afterwards.
 const (
-	eurScale              = 2 // given to the Ledger and kept by Core
-	ProductCurrentAccount = "current_account"
-	EntityMain            = entities.Main // the entity a tenant starts with
-	TypeDeposit           = "DEPOSIT"     // cash in: debit cash clearing, credit the customer
-	TypeWithdrawal        = "WITHDRAWAL"  // cash out: the reverse
-	cashClearing          = "cash_clearing"
-	adjustments           = "adjustments" // the other side of a manual adjustment
-	feeIncome             = "fee_income"  // the other side of a fee
-	glCash, glDeposits    = "1000", "2000"
-	glAdjustments         = "2990"
-	glFeeIncome           = "4000"
+	eurScale               = 2                  // given to the Ledger and kept by Core
+	ProductCurrentAccount  = "current_account"  // for natural persons
+	ProductBusinessAccount = "business_account" // the same terms, for legal persons
+	EntityMain             = entities.Main      // the entity a tenant starts with
+	TypeDeposit            = "DEPOSIT"          // cash in: debit cash clearing, credit the customer
+	TypeWithdrawal         = "WITHDRAWAL"       // cash out: the reverse
+	cashClearing           = "cash_clearing"
+	adjustments            = "adjustments" // the other side of a manual adjustment
+	feeIncome              = "fee_income"  // the other side of a fee
+	glCash, glDeposits     = "1000", "2000"
+	glAdjustments          = "2990"
+	glFeeIncome            = "4000"
 
 	// The simulated rail. A payment in is a credit from its settlement
 	// account, a payment out a capture to it; the scheme's settlement moves
@@ -116,7 +118,7 @@ type Bootstrap struct {
 // adjustments, one for fee income, the simulated rail's settlement account
 // and nostro mirror and a suspense account per reason, and the metadata
 // fields of a payment; in Core the tenant, the asset, the entity with its
-// number range, the product with its fee and the posting rules of deposits,
+// number range, a product for each kind of party with its fee and the posting rules of deposits,
 // withdrawals, adjustments, fees, the rail and suspense. A tenant
 // that has the entity is left as it is. A run that stopped half way can be
 // repeated on the same day; later the Ledger refuses the other calendar date.
@@ -256,9 +258,11 @@ func BootstrapTenant(ctx context.Context, b Bootstrap) error {
 		if err := identifiers.CreateRange(ctx, tx, b.TenantID, entityID, ibanCountry, ibanBankCode, ibanAccountDigits); err != nil {
 			return err
 		}
-		err = products.Create(ctx, tx, b.TenantID, id.New(b.Clock), ProductCurrentAccount, products.KindCurrentAccount, assetID, entityID, terms, b.Clock.Now())
-		if err != nil {
-			return err
+		for code, ownerKind := range map[string]string{ProductCurrentAccount: parties.Natural, ProductBusinessAccount: parties.Legal} {
+			err = products.Create(ctx, tx, b.TenantID, id.New(b.Clock), code, products.KindCurrentAccount, []string{ownerKind}, assetID, entityID, terms, b.Clock.Now())
+			if err != nil {
+				return err
+			}
 		}
 		for code, ledgerAccountID := range internal {
 			if err := postingrules.CreateCode(ctx, tx, b.TenantID, code, sides[code]); err != nil {

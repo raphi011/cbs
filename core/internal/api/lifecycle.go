@@ -49,6 +49,9 @@ var (
 		corev1.PartyRole_PARTY_ROLE_OWNER: parties.Owner, corev1.PartyRole_PARTY_ROLE_JOINT_HOLDER: parties.JointHolder,
 		corev1.PartyRole_PARTY_ROLE_SIGNATORY: parties.Signatory, corev1.PartyRole_PARTY_ROLE_BENEFICIARY: parties.Beneficiary,
 	}
+	partyKinds = map[corev1.PartyKind]string{
+		corev1.PartyKind_PARTY_KIND_NATURAL: parties.Natural, corev1.PartyKind_PARTY_KIND_LEGAL: parties.Legal,
+	}
 )
 
 // text checks a free-text field: 1 to 255 bytes.
@@ -110,6 +113,16 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 		product, rejection, err := productOf(ctx, tx, cmd.GetOpenAccount())
 		if err != nil || rejection != "" {
 			return a, rejection, err
+		}
+		// The product is for some kinds of party only (book D18).
+		kind, err := parties.Kind(ctx, tx, cmd.GetOpenAccount().GetPartyId())
+		switch {
+		case errors.Is(err, parties.ErrNotFound):
+			return a, "party_not_found", nil
+		case err != nil:
+			return a, "", err
+		case !slices.Contains(product.OwnerKinds, kind):
+			return a, "party_kind_not_eligible", nil
 		}
 		// The Ledger opens no account in a delisted asset, and has no
 		// rejection to say so.
@@ -179,6 +192,18 @@ func check(ctx context.Context, tx pgx.Tx, cmd *corev1.PendingCommand, lock bool
 			}
 			if r.PartyID == c.GetPartyId() {
 				had = r.Role
+			}
+		}
+		if !c.GetRemove() {
+			// Only a natural person signs (book D18).
+			kind, err := parties.Kind(ctx, tx, c.GetPartyId())
+			switch {
+			case errors.Is(err, parties.ErrNotFound):
+				return a, "party_not_found", nil
+			case err != nil:
+				return a, "", err
+			case partyRoles[c.GetRole()] == parties.Signatory && kind != parties.Natural:
+				return a, "signatory_not_natural", nil
 			}
 		}
 		switch {
@@ -580,9 +605,6 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 		if err := identifiers.Set(ctx, tx, s.change(tenantID, from), identifiers.TypeIBAN, iban, &accountID, identifiers.Reserved); err != nil {
 			return p, err
 		}
-		if err := parties.Ensure(ctx, tx, tenantID, c.OpenAccount.GetPartyId()); err != nil {
-			return p, err
-		}
 		p.accountID = &accountID
 		p.ledgerRequest = &ledgerv1.OpenAccountRequest{
 			Meta: ledgerMeta, EntityId: product.EntityID.String(), AssetId: product.AssetID.String(), Checked: true,
@@ -645,7 +667,7 @@ func (s *Service) execute(ctx context.Context, tx pgx.Tx, tenantID, approvalID i
 		}
 		if c.SetPartyRole.GetRemove() {
 			err = parties.RemoveRole(ctx, tx, a.AccountID, c.SetPartyRole.GetPartyId())
-		} else if err = parties.Ensure(ctx, tx, tenantID, c.SetPartyRole.GetPartyId()); err == nil {
+		} else {
 			err = parties.SetRole(ctx, tx, tenantID, a.AccountID, c.SetPartyRole.GetPartyId(), role)
 		}
 		if err != nil {
@@ -921,11 +943,21 @@ func (s *Service) SetPartyStatus(ctx context.Context, req *connect.Request[corev
 	if !ok {
 		return nil, invalid("status: must be unverified or verified")
 	}
+	kind, ok := partyKinds[m.GetKind()]
+	if !ok {
+		return nil, invalid("kind: must be natural or legal")
+	}
 	resp := &corev1.SetPartyStatusResponse{}
-	err := s.run(ctx, req.Header(), m.GetMeta(), "SetPartyStatus", commandlog.Hash("SetPartyStatus", m.GetPartyId(), status), resp,
+	err := s.run(ctx, req.Header(), m.GetMeta(), "SetPartyStatus", commandlog.Hash("SetPartyStatus", m.GetPartyId(), status, kind), resp,
 		func(tx pgx.Tx, tenantID id.ID, _ *ledgerv1.CommandMeta) (prepared, error) {
-			if err := parties.SetStatus(ctx, tx, tenantID, m.GetPartyId(), status); err != nil || status != parties.Verified {
+			if same, err := parties.Put(ctx, tx, tenantID, m.GetPartyId(), kind, status); err != nil {
 				return prepared{}, err
+			} else if !same {
+				resp.RejectionReason = "party_kind_fixed"
+				return prepared{rejection: resp.RejectionReason}, nil
+			}
+			if status != parties.Verified {
+				return prepared{}, nil
 			}
 			// The accounts that waited for this.
 			owned, err := parties.OwnedAccounts(ctx, tx, m.GetPartyId())

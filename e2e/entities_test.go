@@ -151,6 +151,12 @@ func TestEntities(t *testing.T) {
 		t.Errorf("copying the product twice: %q", got)
 	}
 
+	// The copy is for the kinds of party the product is for.
+	call(t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: "acme", Kind: corev1.PartyKind_PARTY_KIND_LEGAL, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED})
+	if got := call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: "DE", PartyId: "acme"}); got.RejectionReason != "party_kind_not_eligible" {
+		t.Errorf("a company on the copied current account: %v", got)
+	}
+
 	// An account of the new entity: its own IBANs from 1, its own books.
 	opening := open("DE")
 	if opening.RejectionReason != "" || !strings.HasPrefix(opening.Iban, "DE") || !strings.HasSuffix(opening.Iban, "100200300000000001") {

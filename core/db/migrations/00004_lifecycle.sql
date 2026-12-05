@@ -13,11 +13,13 @@ ALTER TABLE accounts
 
 CREATE INDEX intents_account_pending ON intents (tenant_id, account_id) WHERE status = 'pending';
 
--- A party is the customer master's id and the status its identity check
--- gave it. Names and addresses are not Core's.
+-- A party is the customer master's id, whether it is a natural or a legal
+-- person, and the status its identity check gave it. The kind never
+-- changes (book D18). Names and addresses are not Core's.
 CREATE TABLE parties (
     tenant_id uuid NOT NULL,
     party_id  text NOT NULL CHECK (length(party_id) BETWEEN 1 AND 255),
+    kind      text NOT NULL CHECK (kind IN ('natural', 'legal')),
     status    text NOT NULL CHECK (status IN ('unverified', 'verified')),
     PRIMARY KEY (tenant_id, party_id)
 );

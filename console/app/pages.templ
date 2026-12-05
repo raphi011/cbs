@@ -37,6 +37,13 @@ func blocked(a *corev1.Account) string {
 	return "no"
 }
 
+func partyKind(k corev1.PartyKind) string {
+	if k == corev1.PartyKind_PARTY_KIND_LEGAL {
+		return "legal"
+	}
+	return "natural"
+}
+
 func status(s corev1.PartyStatus) string {
 	if s == corev1.PartyStatus_PARTY_STATUS_VERIFIED {
 		return "verified"
@@ -149,7 +156,7 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, e
 							<td class="id">{ iban(a) }</td>
 							<td>
 								for _, p := range a.Parties {
-									<span class="id">{ p.PartyId }</span> { role(p.Role) }, { status(p.Status) }
+									<span class="id">{ p.PartyId }</span> { role(p.Role) }, { partyKind(p.Kind) }, { status(p.Status) }
 									<br/>
 								}
 							</td>
@@ -186,19 +193,34 @@ templ home(user, key, outcome string, failed bool, accounts []*corev1.Account, e
 					</select>
 				</label>
 				<label>
-					Owner, party id
+					Product
+					<select name="product_code" required>
+						<option value={ productCurrentAccount }>current account, natural persons</option>
+						<option value={ productBusinessAccount }>business account, legal persons</option>
+					</select>
+				</label>
+				<label>
+					Owner, a known party's id
 					<input name="party_id" class="id" list="parties" maxlength="255" required/>
 				</label>
-				<button>Request a current account</button>
+				<button>Request an account</button>
 			</form>
 		</section>
 		<section>
-			<h2>Party status</h2>
+			<h2>Party</h2>
+			<p>What the customer master says of a party. Its kind is fixed once it is known.</p>
 			<form method="post" action="/parties" hx-disabled-elt="find button" hx-push-url="false">
 				<input type="hidden" name="key" value={ newKey() }/>
 				<label>
 					Party id
 					<input name="party_id" class="id" list="parties" maxlength="255" required/>
+				</label>
+				<label>
+					Kind
+					<select name="kind">
+						<option value="natural">natural person</option>
+						<option value="legal">legal person</option>
+					</select>
 				</label>
 				<label>
 					Status
@@ -672,7 +694,7 @@ templ accountPage(user string, account *corev1.Account, u unit, balance *corev1.
 			<dt>Parties</dt>
 			<dd id="parties">
 				for _, p := range account.Parties {
-					<span class="id">{ p.PartyId }</span> { role(p.Role) }, { status(p.Status) }
+					<span class="id">{ p.PartyId }</span> { role(p.Role) }, { partyKind(p.Kind) }, { status(p.Status) }
 					<br/>
 				}
 			</dd>

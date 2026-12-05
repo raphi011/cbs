@@ -151,6 +151,14 @@ enum PartyRole {
   PARTY_ROLE_BENEFICIARY = 4;
 }
 
+// A natural person or a legal person (a company, an association). Fixed
+// once the party is known.
+enum PartyKind {
+  PARTY_KIND_UNSPECIFIED = 0;
+  PARTY_KIND_NATURAL = 1;
+  PARTY_KIND_LEGAL = 2;
+}
+
 enum PartyStatus {
   PARTY_STATUS_UNSPECIFIED = 0;
   PARTY_STATUS_UNVERIFIED = 1;
@@ -168,29 +176,33 @@ enum PartyStatus {
 message OpenAccountRequest {
   CommandMeta meta = 1;
   string product_code = 2; // of a product of the entity
-  string party_id = 3; // the owner: the customer master's id, 1 to 255 bytes
+  string party_id = 3; // the owner: a known party of a kind the product is for
   string entity_code = 4;
 }
 
 message OpenAccountResponse {
   reserved 2;
 
-  string rejection_reason = 1; // entity_not_found, product_not_found, asset_delisted, number_range_unavailable
+  string rejection_reason = 1; // entity_not_found, product_not_found, party_not_found, party_kind_not_eligible, asset_delisted, number_range_unavailable
   string approval_id = 3; // empty if the account is opened
   string iban = 4; // the account's, once it is active
   string account_id = 5; // of an account opened at once
 }
 
-// Sets the status the identity check gave a party, known or not. Verifying
-// a party makes the pending accounts it owns active.
+// Sets what the customer master says of a party: its kind and the status
+// its identity check gave it. The first call makes the party known; a later
+// one names the same kind. Verifying a party makes the pending accounts it
+// owns active.
 message SetPartyStatusRequest {
   CommandMeta meta = 1;
-  string party_id = 2;
+  string party_id = 2; // the customer master's id, 1 to 255 bytes
   PartyStatus status = 3;
+  PartyKind kind = 4;
 }
 
 message SetPartyStatusResponse {
   repeated string activated_account_ids = 1;
+  string rejection_reason = 2; // party_kind_fixed
 }
 
 // Sets the block flags that are true; the others stay as they are.
@@ -276,8 +288,9 @@ message PostManualAdjustmentResponse {
   string approval_id = 2;
 }
 
-// Needs a checker. Gives a party its one role on the account, or with
-// remove takes the party off it. An account keeps an owner.
+// Needs a checker. Gives a known party its one role on the account, or with
+// remove takes the party off it. An account keeps an owner, and only a
+// natural person is a signatory.
 message SetPartyRoleRequest {
   CommandMeta meta = 1;
   string account_id = 2;
@@ -287,7 +300,7 @@ message SetPartyRoleRequest {
 }
 
 message SetPartyRoleResponse {
-  string rejection_reason = 1; // account_not_found, account_closed, party_role_not_found, last_owner
+  string rejection_reason = 1; // account_not_found, account_closed, party_not_found, signatory_not_natural, party_role_not_found, last_owner
   string approval_id = 2;
 }
 
@@ -643,6 +656,7 @@ message AccountParty {
   string party_id = 1;
   PartyRole role = 2;
   PartyStatus status = 3;
+  PartyKind kind = 4;
 }
 
 message GetAccountRequest {

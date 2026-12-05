@@ -11,18 +11,15 @@ import (
 	"github.com/raphi011/cbs/platform/id"
 )
 
-const ensure = `-- name: Ensure :exec
-INSERT INTO parties (tenant_id, party_id, status) VALUES ($1, $2, 'unverified') ON CONFLICT DO NOTHING
+const kind = `-- name: Kind :one
+SELECT kind FROM parties WHERE party_id = $1
 `
 
-type EnsureParams struct {
-	TenantID id.ID
-	PartyID  string
-}
-
-func (q *Queries) Ensure(ctx context.Context, arg EnsureParams) error {
-	_, err := q.db.Exec(ctx, ensure, arg.TenantID, arg.PartyID)
-	return err
+func (q *Queries) Kind(ctx context.Context, partyID string) (string, error) {
+	row := q.db.QueryRow(ctx, kind, partyID)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
 }
 
 const lockStatus = `-- name: LockStatus :one
@@ -60,6 +57,32 @@ func (q *Queries) OwnedAccounts(ctx context.Context, partyID string) ([]id.ID, e
 	return items, nil
 }
 
+const put = `-- name: Put :one
+INSERT INTO parties (tenant_id, party_id, kind, status) VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, party_id) DO UPDATE SET status = excluded.status WHERE parties.kind = excluded.kind
+RETURNING party_id
+`
+
+type PutParams struct {
+	TenantID id.ID
+	PartyID  string
+	Kind     string
+	Status   string
+}
+
+// No row: the party is known as the other kind. Its row is locked either way.
+func (q *Queries) Put(ctx context.Context, arg PutParams) (string, error) {
+	row := q.db.QueryRow(ctx, put,
+		arg.TenantID,
+		arg.PartyID,
+		arg.Kind,
+		arg.Status,
+	)
+	var party_id string
+	err := row.Scan(&party_id)
+	return party_id, err
+}
+
 const removeRole = `-- name: RemoveRole :exec
 DELETE FROM party_roles WHERE account_id = $1 AND party_id = $2
 `
@@ -75,7 +98,7 @@ func (q *Queries) RemoveRole(ctx context.Context, arg RemoveRoleParams) error {
 }
 
 const roles = `-- name: Roles :many
-SELECT r.party_id, r.role, p.status
+SELECT r.party_id, r.role, p.status, p.kind
 FROM party_roles r
 JOIN parties p USING (tenant_id, party_id)
 WHERE r.account_id = $1
@@ -86,6 +109,7 @@ type RolesRow struct {
 	PartyID string
 	Role    string
 	Status  string
+	Kind    string
 }
 
 func (q *Queries) Roles(ctx context.Context, accountID id.ID) ([]RolesRow, error) {
@@ -97,7 +121,12 @@ func (q *Queries) Roles(ctx context.Context, accountID id.ID) ([]RolesRow, error
 	var items []RolesRow
 	for rows.Next() {
 		var i RolesRow
-		if err := rows.Scan(&i.PartyID, &i.Role, &i.Status); err != nil {
+		if err := rows.Scan(
+			&i.PartyID,
+			&i.Role,
+			&i.Status,
+			&i.Kind,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -127,21 +156,5 @@ func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) error {
 		arg.PartyID,
 		arg.Role,
 	)
-	return err
-}
-
-const setStatus = `-- name: SetStatus :exec
-INSERT INTO parties (tenant_id, party_id, status) VALUES ($1, $2, $3)
-ON CONFLICT (tenant_id, party_id) DO UPDATE SET status = excluded.status
-`
-
-type SetStatusParams struct {
-	TenantID id.ID
-	PartyID  string
-	Status   string
-}
-
-func (q *Queries) SetStatus(ctx context.Context, arg SetStatusParams) error {
-	_, err := q.db.Exec(ctx, setStatus, arg.TenantID, arg.PartyID, arg.Status)
 	return err
 }

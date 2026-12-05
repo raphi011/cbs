@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -97,7 +98,7 @@ func TestOnboardingOpensStraightThrough(t *testing.T) {
 	e := newEnv(t)
 	onboarding := e.service("onboarding")
 	const actor = "service:onboarding"
-	call(t, onboarding.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: party, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED})
+	call(t, onboarding.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: party, Kind: corev1.PartyKind_PARTY_KIND_NATURAL, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED})
 
 	open := &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: party}
 	first := call(t, onboarding.OpenAccount, open)
@@ -129,7 +130,7 @@ func TestOnboardingOpensStraightThrough(t *testing.T) {
 	}
 
 	// An owner who is not verified yet: the account waits, as after an approval.
-	pending := call(t, onboarding.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: "party-2"})
+	pending := call(t, onboarding.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: coreapp.ProductCurrentAccount, EntityCode: coreapp.EntityMain, PartyId: e.known("party-2")})
 	if pending.ApprovalId != "" || pending.AccountId == "" {
 		t.Fatalf("open for an unverified owner: %v", pending)
 	}
@@ -249,7 +250,7 @@ func TestMakerChecker(t *testing.T) {
 // An approved account waits, pending, for its owner to be verified.
 func TestActivation(t *testing.T) {
 	e := newEnv(t)
-	account := e.approve(e.requestOpen("new-customer")).AccountId
+	account := e.approve(e.requestOpen(e.known("new-customer"))).AccountId
 	if a := e.account(account); a.Status != "pending" || a.Parties[0].Status != corev1.PartyStatus_PARTY_STATUS_UNVERIFIED {
 		t.Fatalf("before verification: %v", a)
 	}
@@ -276,7 +277,7 @@ func TestActivation(t *testing.T) {
 	// The next account of a verified party is active at once, and the status
 	// taken back closes nothing.
 	second := e.approve(e.requestOpen("new-customer")).AccountId
-	call(t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: "new-customer", Status: corev1.PartyStatus_PARTY_STATUS_UNVERIFIED})
+	call(t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: "new-customer", Kind: corev1.PartyKind_PARTY_KIND_NATURAL, Status: corev1.PartyStatus_PARTY_STATUS_UNVERIFIED})
 	if a, b := e.account(account), e.account(second); a.Status != "active" || b.Status != "active" || b.Parties[0].Status != corev1.PartyStatus_PARTY_STATUS_UNVERIFIED {
 		t.Errorf("accounts: %v, %v", a, b)
 	}
@@ -287,8 +288,9 @@ func TestActivation(t *testing.T) {
 		t.Errorf("history of the second account: %v", got)
 	}
 	for name, req := range map[string]*corev1.SetPartyStatusRequest{
-		"no party":  {Meta: e.meta(), Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED},
-		"no status": {Meta: e.meta(), PartyId: "x"},
+		"no party":  {Meta: e.meta(), Kind: corev1.PartyKind_PARTY_KIND_NATURAL, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED},
+		"no status": {Meta: e.meta(), PartyId: "x", Kind: corev1.PartyKind_PARTY_KIND_NATURAL},
+		"no kind":   {Meta: e.meta(), PartyId: "x", Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED},
 	} {
 		if code := codeOf(e.c.SetPartyStatus, req); code != connect.CodeInvalidArgument {
 			t.Errorf("%s: %v", name, code)
@@ -661,6 +663,56 @@ func TestClosureOfAnOverdrawnAccount(t *testing.T) {
 	e.wantEntries(account, debit, "300", credit, "300")
 }
 
+// A party is a natural or a legal person for good, and a product is for
+// some kinds only (book D18).
+func TestPartyKind(t *testing.T) {
+	e := newEnv(t)
+	const natural, legal = corev1.PartyKind_PARTY_KIND_NATURAL, corev1.PartyKind_PARTY_KIND_LEGAL
+	set := func(partyID string, kind corev1.PartyKind, status corev1.PartyStatus) *corev1.SetPartyStatusResponse {
+		t.Helper()
+		return call(t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: partyID, Kind: kind, Status: status})
+	}
+	open := func(product, partyID string) *corev1.OpenAccountResponse {
+		t.Helper()
+		return call(t, e.c.OpenAccount, &corev1.OpenAccountRequest{Meta: e.meta(), ProductCode: product, EntityCode: coreapp.EntityMain, PartyId: partyID})
+	}
+	set("acme", legal, corev1.PartyStatus_PARTY_STATUS_UNVERIFIED)
+	e.verify(party)
+
+	for name, resp := range map[string]*corev1.OpenAccountResponse{
+		"party_not_found":                       open(coreapp.ProductCurrentAccount, "nobody"),
+		"party_kind_not_eligible":               open(coreapp.ProductCurrentAccount, "acme"),
+		"party_kind_not_eligible, the business": open(coreapp.ProductBusinessAccount, party),
+	} {
+		if want, _, _ := strings.Cut(name, ","); resp.RejectionReason != want || resp.ApprovalId != "" || resp.Iban != "" {
+			t.Errorf("%s: %v", name, resp)
+		}
+	}
+	type count struct{ N int64 }
+	if got := query[count](e, "SELECT count(*) FROM identifiers")[0].N; got != 0 {
+		t.Errorf("the refused openings reserved %d identifiers", got)
+	}
+
+	// The company's account, pending until the company is verified.
+	account := e.approve(open(coreapp.ProductBusinessAccount, "acme").ApprovalId).AccountId
+	if a := e.account(account); a.Status != "pending" || a.ProductCode != coreapp.ProductBusinessAccount || a.Parties[0].Kind != legal {
+		t.Fatalf("the company's account: %v", a)
+	}
+	// The kind stays: the other one changes nothing, whatever the status.
+	if resp := set("acme", natural, corev1.PartyStatus_PARTY_STATUS_VERIFIED); resp.RejectionReason != "party_kind_fixed" || len(resp.ActivatedAccountIds) != 0 {
+		t.Errorf("a company made a natural person: %v", resp)
+	}
+	if a := e.account(account); a.Status != "pending" || a.Parties[0].Kind != legal || a.Parties[0].Status != corev1.PartyStatus_PARTY_STATUS_UNVERIFIED {
+		t.Errorf("after the refused change: %v", a)
+	}
+	if resp := set("acme", legal, corev1.PartyStatus_PARTY_STATUS_VERIFIED); resp.RejectionReason != "" || !slices.Equal(resp.ActivatedAccountIds, []string{account}) {
+		t.Errorf("the company verified: %v", resp)
+	}
+	if a := e.account(e.open()); a.Parties[0].Kind != natural {
+		t.Errorf("a natural person's account: %v", a)
+	}
+}
+
 func TestPartyRoles(t *testing.T) {
 	e := newEnv(t)
 	account := e.open()
@@ -676,9 +728,25 @@ func TestPartyRoles(t *testing.T) {
 		return out
 	}
 
+	// A party is known before it has a role, and only a natural person signs.
+	if resp := role("p9", corev1.PartyRole_PARTY_ROLE_JOINT_HOLDER, false); resp.RejectionReason != "party_not_found" || resp.ApprovalId != "" {
+		t.Errorf("a role for an unknown party: %v", resp)
+	}
+	e.known("p9")
+	call(t, e.c.SetPartyStatus, &corev1.SetPartyStatusRequest{Meta: e.meta(), PartyId: "acme", Kind: corev1.PartyKind_PARTY_KIND_LEGAL, Status: corev1.PartyStatus_PARTY_STATUS_VERIFIED})
+	if resp := role("acme", corev1.PartyRole_PARTY_ROLE_SIGNATORY, false); resp.RejectionReason != "signatory_not_natural" || resp.ApprovalId != "" {
+		t.Errorf("a legal person as signatory: %v", resp)
+	}
+	e.approve(role("acme", corev1.PartyRole_PARTY_ROLE_BENEFICIARY, false).ApprovalId)
+	e.approve(role("p9", corev1.PartyRole_PARTY_ROLE_SIGNATORY, false).ApprovalId)
+	if got := parties(); !slices.Equal(got, []string{"acme PARTY_ROLE_BENEFICIARY PARTY_STATUS_VERIFIED", "p9 PARTY_ROLE_SIGNATORY PARTY_STATUS_UNVERIFIED", party + " PARTY_ROLE_OWNER PARTY_STATUS_VERIFIED"}) {
+		t.Errorf("parties: %v", got)
+	}
+	e.approve(role("acme", 0, true).ApprovalId)
+
 	joint := role("p9", corev1.PartyRole_PARTY_ROLE_JOINT_HOLDER, false)
-	if len(parties()) != 1 {
-		t.Fatalf("the request alone changed the parties: %v", parties())
+	if got := parties(); len(got) != 2 || !strings.HasPrefix(got[0], "p9 PARTY_ROLE_SIGNATORY") {
+		t.Fatalf("the request alone changed the parties: %v", got)
 	}
 	e.approve(joint.ApprovalId)
 	if got := parties(); !slices.Equal(got, []string{"p9 PARTY_ROLE_JOINT_HOLDER PARTY_STATUS_UNVERIFIED", party + " PARTY_ROLE_OWNER PARTY_STATUS_VERIFIED"}) {

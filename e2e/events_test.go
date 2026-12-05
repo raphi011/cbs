@@ -87,7 +87,7 @@ func TestEvents(t *testing.T) {
 
 	// An account of a party that is not verified yet: opened by the
 	// checker's approval, active by the maker's verification.
-	pending := e.approve(e.requestOpen("party-9")).AccountId
+	pending := e.approve(e.requestOpen(e.known("party-9"))).AccountId
 	a := e.account(pending)
 	type entity struct{ ID string }
 	entityID := query[entity](e, "SELECT entity_id::text FROM account_ledger_accounts WHERE account_id = $1", pending)[0].ID
@@ -173,6 +173,7 @@ func TestEvents(t *testing.T) {
 	// What the account has already is no change and leaves no event.
 	e.approve(e.limit(account, "500"))
 	e.wantEvents("a limit the account has", account, want...)
+	e.known("party-2") // no event: C111
 	role := func(r corev1.PartyRole, remove bool) string {
 		return call(t, e.c.SetPartyRole, &corev1.SetPartyRoleRequest{Meta: e.meta(), AccountId: account, PartyId: "party-2", Role: r, Remove: remove}).ApprovalId
 	}

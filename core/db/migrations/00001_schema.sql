@@ -25,6 +25,8 @@ CREATE TABLE product_versions (
     product_id uuid NOT NULL,
     version    integer NOT NULL CHECK (version > 0),
     asset_id   uuid NOT NULL, -- the Ledger's
+    -- The kinds of party that may own an account of this version.
+    owner_kinds text[] NOT NULL CHECK (owner_kinds <> '{}' AND owner_kinds <@ ARRAY['natural', 'legal']),
     created_at timestamptz NOT NULL,
     PRIMARY KEY (tenant_id, product_id, version),
     FOREIGN KEY (tenant_id, product_id) REFERENCES products

@@ -167,6 +167,10 @@ func TestPersonas(t *testing.T) {
 	if s := by[identifier["overdrawn"]]; s.out <= s.in+12*Personas[3].OverdraftLimit || Personas[3].OverdraftLimit == 0 {
 		t.Errorf("overdrawn: %d in, %d out, want more spent than salary and limit allow", s.in, s.out)
 	}
+	// 12 months of two wages and a rent, and a supplier's invoice a week.
+	if s := by[identifier["shop"]]; !Personas[5].Legal || s.quietDays > 52 || s.out < 12*(2*2100_00+1800_00)+51*1500_00 || s.in < 300*400_00 {
+		t.Errorf("shop: %+v", *s)
+	}
 	if s := by[identifier["mule"]]; s.days < 15 || s.days > 70 || s.sanctioned == 0 || s.largestIn >= 10_000_00 || s.outWithoutIn != 0 {
 		t.Errorf("mule: %+v", *s)
 	}

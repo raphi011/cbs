@@ -168,7 +168,7 @@ func TestConsole(t *testing.T) {
 	// Open: the form asks for an account, and sent twice it asks once.
 	c.verify(party)
 	_, _, home := c.send("/", nil)
-	open := url.Values{"key": {c.field(keyField, home)}, "party_id": {party}, "entity_code": {coreapp.EntityMain}}
+	open := url.Values{"key": {c.field(keyField, home)}, "party_id": {party}, "product_code": {coreapp.ProductCurrentAccount}, "entity_code": {coreapp.EntityMain}}
 	status, at, page := c.send("/accounts", open)
 	if status != http.StatusOK || at != "/approvals" || !strings.Contains(page, "open a current_account of MAIN for party "+party) {
 		t.Fatalf("open: status %d at %s:\n%s", status, at, page)
@@ -375,7 +375,7 @@ func TestConsoleLifecycle(t *testing.T) {
 	const requested = "waits for a checker"
 
 	_, _, page := c.send(at, posting(c.meta().IdempotencyKey, "DEPOSIT", "10.00"))
-	want("deposit", http.StatusOK, page, `id="booked">10.00<`, `id="blocked">no<`, party, "owner, verified")
+	want("deposit", http.StatusOK, page, `id="booked">10.00<`, `id="blocked">no<`, party, "owner, natural, verified")
 
 	// Block at once; unblock through the checker.
 	status, page := do("block", "debits", "1")
@@ -435,18 +435,24 @@ func TestConsoleLifecycle(t *testing.T) {
 
 	// Party role.
 	status, page = do("party", "party_id", "p9", "role", "PARTY_ROLE_JOINT_HOLDER")
+	want("an unknown party", status, page, "Rejected: party_not_found")
+	_, _, home := c.send("/parties", url.Values{"key": {c.meta().IdempotencyKey}, "party_id": {"p9"}, "kind": {"natural"}, "status": {"unverified"}})
+	want("party", http.StatusOK, home, "Party p9, a natural person, is unverified.")
+	status, page = do("party", "party_id", "p9", "role", "PARTY_ROLE_JOINT_HOLDER")
 	want("party", status, page, requested)
 	_, _, list = checker.send("/approvals", nil)
 	want("the checker's list", http.StatusOK, list, "party p9 as joint holder")
 	checker.approveNext()
 	_, _, page = c.send(at, nil)
-	want("parties", http.StatusOK, page, "joint holder, unverified")
+	want("parties", http.StatusOK, page, "joint holder, natural, unverified")
 	status, page = do("party", "party_id", "nobody", "role", "remove")
 	want("remove nobody", status, page, "Rejected: party_role_not_found")
-	_, _, home := c.send("/parties", url.Values{"key": {c.meta().IdempotencyKey}, "party_id": {"p9"}, "status": {"verified"}})
-	want("party status", http.StatusOK, home, "Party p9 is verified.")
+	_, _, home = c.send("/parties", url.Values{"key": {c.meta().IdempotencyKey}, "party_id": {"p9"}, "kind": {"legal"}, "status": {"verified"}})
+	want("another kind", http.StatusOK, home, "Not set: party_kind_fixed")
+	_, _, home = c.send("/parties", url.Values{"key": {c.meta().IdempotencyKey}, "party_id": {"p9"}, "kind": {"natural"}, "status": {"verified"}})
+	want("party status", http.StatusOK, home, "Party p9, a natural person, is verified.")
 	_, _, page = c.send(at, nil)
-	want("parties", http.StatusOK, page, "joint holder, verified")
+	want("parties", http.StatusOK, page, "joint holder, natural, verified")
 
 	// Closure.
 	status, page = do("complete")
@@ -649,7 +655,7 @@ func TestConsoleEntities(t *testing.T) {
 	if !strings.Contains(home, "<option>DE</option>") {
 		t.Fatalf("the opening form does not offer the entity:\n%s", home)
 	}
-	_, at, page = c.send("/accounts", url.Values{"key": {c.field(keyField, home)}, "party_id": {party}, "entity_code": {"DE"}})
+	_, at, page = c.send("/accounts", url.Values{"key": {c.field(keyField, home)}, "party_id": {party}, "product_code": {coreapp.ProductCurrentAccount}, "entity_code": {"DE"}})
 	if at != "/approvals" || !strings.Contains(page, "open a current_account of DE for party "+party) {
 		t.Errorf("an opening in the new entity: at %s:\n%s", at, page)
 	}
