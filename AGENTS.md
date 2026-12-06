@@ -21,7 +21,10 @@ The book holds no build order or step numbers: everything about building it is u
 - `docs/gaps.md`: what is missing or untested (`G`), by area.
 - `docs/dev.md`: local setup, the benchmark, tool behaviour checked by hand.
 - `docs/discussions/`: domain questions talked through with the user, one file each in a fixed structure (its `README.md`), cited as (disc. N). A conclusion reaches the book and the other documents only once the user agrees.
-- `docs/concepts.md`: the ideas a system that holds money is built on (exact amounts, double entry, idempotency, dual writes, the hash chain and others), each with its problem, its rule and where the code does it. A living document: when work brings up a concept it lacks, add it in the same change.
+- `docs/banking-terms.md`: the words of the domain (balances, holds, the sweep, contract and balances, value dates, payments undone, loan components, seizures), each with what it means, why it matters and where the code has it.
+- `docs/technical-concepts.md`: the engineering ideas a system that holds money is built on (exact amounts, idempotency, dual writes, the hash chain and others), each with its problem, its rule and where the code does it.
+
+Both are living documents: when work brings up a term or concept they lack, add it in the same change.
 
 Search the reference files by id or keyword when you touch an area. Finishing a chunk includes, in the same change: tick it in `roadmap.md` and rewrite "Now"; cut the next step into chunks when it becomes current; add the chunk's gaps and those decisions whose reason the code does not show (what the code does is not a decision to list); teach `devstack/traffic` what the chunk lets a customer do (the Traffic rule below). Delete an entry that stops being true instead of marking it closed, and never renumber: code comments cite the ids.
 

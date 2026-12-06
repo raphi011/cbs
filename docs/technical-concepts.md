@@ -1,6 +1,6 @@
-# Concepts
+# Technical concepts
 
-The technical ideas a system that holds money is built on, each with the problem it solves, the rule, and where this repository does it. The book says what the design is and `decisions.md` why a detail is as it is; this file explains the idea behind both, for a reader who has not built a bank before.
+The engineering ideas a system that holds money is built on, each with the problem it solves, the rule, and where this repository does it. The book says what the design is and `decisions.md` why a detail is as it is; this file explains the idea behind both, for a reader who has not built a bank before. The words of the domain (balances, holds, value dates, double entry, seizures) are in `banking-terms.md`.
 
 Code is cited by path and name, not by line. Add a concept when a new one comes up in the work, and correct an entry in the change that makes it untrue.
 
@@ -25,43 +25,6 @@ Code is cited by path and name, not by line. Add a concept when a new one comes 
 **Rule.** The Ledger takes integers and never rounds. Whatever computes an amount states its rounding mode, does the arithmetic on integers, and has golden files, since a changed result is a changed charge to a customer (C160).
 
 **Here.** `core/internal/products/currentaccount`: `Fee` prorates a monthly fee by days with `big.Int` `QuoRem` and rounds half even by hand. Its `testdata` golden file is the review of any change.
-
-### Double entry
-
-**Problem.** If a balance is a number that commands add to and subtract from, money can appear or vanish through a bug and nothing shows it.
-
-**Rule.** Money never changes in one place only. A transaction is a set of postings, each a debit or a credit of one account, and the debits equal the credits per asset and per legal entity. So the balances of a whole book always sum to zero, and any break of that is detectable.
-
-**Here.**
-- `ledger/internal/posting`: `validate` nets the postings per (entity, asset) and rejects with `unbalanced`.
-- A posting carries a positive amount and a direction (`D` or `C`), never a signed amount: a sign convention is the classic source of inverted bookings.
-- `ledger/internal/monitor`: `Balanced` checks the same over stored data, per transaction and per book.
-- `TestPropLedgerMatchesModel` (`ledger/internal/api/prop_test.go`) runs random command sequences against an in-memory model.
-
-### Booked, held, available
-
-**Problem.** A card authorisation promises money that is not paid yet. If only booked money counts, the customer can spend it twice before the capture arrives.
-
-**Rule.** An account has more than one balance. `booked` is the sum of postings. A hold reserves an amount without a posting. What may be spent is `available = booked - pending_debit - reserved + credit_limit`, and the funds check is on `available`. A capture turns a hold into a posting in one transaction.
-
-**Here.**
-- `ledger/internal/accounts`: `Available` and `Short`. The check rejects only a change that lowers `available` and leaves it below the floor, so a credit to an overdrawn account is never refused (C22).
-- `ledger/internal/holds`: `Create`, `Adjust`, `Release`; `Shift` moves the amount in the hold and in the balance component together. Kinds and expiry: R3.
-- `TestConcurrentSpend`, `TestConcurrentClientsKeepAvailable`: parallel debits never take `available` below the floor.
-
-### Three times on every posting
-
-**Problem.** "When did this happen" has several answers in a bank: when the system wrote it, which accounting day it belongs to, and from which day it earns interest. A payment arriving at 23:59:59 on a Saturday shows all three apart.
-
-**Rule.**
-- `booked_at`: the wall clock at the write. For audit and order only.
-- `business_date`: the accounting day, which moves when the day is closed, not at midnight. Reports and the general ledger use it.
-- `value_date`: the day the money counts from for interest. May lie before or after the business date.
-
-**Here.**
-- `postings` in `ledger/db/migrations/00001_schema.sql` has all three.
-- `ledger/internal/dayclose`: `Close` takes the calendar lock exclusively, so no posting commits with a date that is already closed (D13). `TestCloseDayRacesPostings` is the check.
-- Core's calendar has a cut-off, a zone and holidays (C91).
 
 ## Not losing or doubling money
 
@@ -204,26 +167,6 @@ The working answer is always the same shape: make one write the source of truth,
 
 **Here.** `core/internal/api/access.go` (C174 to C177): `run` checks every command after it found its account, lists filter in SQL, an approval carries its entity so the checker needs it too. `TestEntityAccess`, and `TestAuthorisation` runs its matrix again for staff without an entity.
 
-### Who a customer is, and who signs
-
-**Problem.** A company cannot walk into a branch. Somebody acts for it, and the bank is liable if that somebody had no right to. The law also treats a consumer and a company differently: what a product may charge, what must be disclosed, what is guaranteed.
-
-**Rule.** The system that decides a command knows whether a party is a natural or a legal person, and nothing more about it. A product says which kinds may own it. Only natural persons sign, each through a role on the account, and the account's signing rule says who signs alone and who together.
-
-A rule nobody can fulfil locks the money in, so it is refused when it is made, not found when a payment is due: every change of the rule or of the signers is checked against the other.
-
-**Here.** `parties.kind`, fixed by `Put` in `core/db/queries/parties`; `product_versions.owner_kinds`; both checked in `check` (`core/internal/api/lifecycle.go`) (C182). The rule and its signers: `core/internal/api/signing.go` (C183), `TestSigningRule`, `TestSigningAtOpening`. Nothing asks for a signature yet (G209).
-
-### Maker-checker
-
-**Problem.** One person, or one stolen login, should not be able to move money or change a product alone.
-
-**Rule.** A sensitive command is requested by one person and takes effect only when a different person approves it. The rule is in the system, not in a procedure.
-
-Where a system decides a case by rules (straight-through processing, as for most account openings), the second person checks the rules instead of each case: changing them needs maker-checker, each decision keeps its inputs and the rule version, and a sample is reviewed afterwards.
-
-**Here.** `core/internal/approvals`: the maker's command is stored as a pending command and changes nothing (C77). The decider must not be the maker: `own_request` in `core/internal/api/lifecycle.go` and a CHECK in the schema (C79). An opening by the onboarding service runs at once (C179).
-
 ### An audit trail on every change
 
 **Problem.** After an incident, "who did this, as part of what, and why" must be answerable from the data.
@@ -241,11 +184,3 @@ Where a system decides a case by rules (straight-through processing, as for most
 **Rule.** Time comes from one injected clock. Ids are UUIDv7: time-ordered, so inserts go to the end of the index and the id itself names the partition.
 
 **Here.** `platform/clock` (`Test` moves only when told to; truncated to microseconds, which is what Postgres stores, so a value read back equals the one written). `platform/id`. `transactions` has a CHECK that the id's time is `booked_at`, so a lookup by id reads one partition (S2).
-
-### Money that cannot be applied
-
-**Problem.** A payment arrives for an account that is closed or does not exist. It cannot be booked to the customer, and it cannot be dropped: the bank has the money.
-
-**Rule.** Book it to a suspense account, an internal account for items awaiting a decision, and track each item until it is applied or returned. A suspense balance that is not zero is a to-do list with an owner.
-
-**Here.** `core/internal/suspense`: an item is opened, then cleared to an account or returned, under maker-checker.
