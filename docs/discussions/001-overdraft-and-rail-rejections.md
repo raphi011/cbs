@@ -70,7 +70,7 @@ Core books a forced debit only when all hold: the caller asks to force, the call
 ## Open
 
 - The exact list of categories; whether cash and card refunds need categories of their own.
-- Whether a product may book a technical shortfall to an internal loss account instead of the customer, and who approves such a term.
+- Whether a product may book a technical shortfall to a receivable or a loss account instead of the customer's main balance, and who approves such a term. Under a seizure the receivable is required: disc. 2.
 - A block per type or category on one account (a card stopped, transfers still allowed).
 - Q11 in `roadmap.md`: a capture on an account with `block_debits`, such as a card settlement after a block.
 

@@ -47,6 +47,7 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G92 No command changes a product's terms.
 - G205 The onboarding system is a certificate on Core's service listener: nothing limits which products, entities or parties it opens for (a company's account skips the checker too), and Core keeps no reference to its decision beyond the actor. No channel at the edge reaches `OpenAccount`.
 - G145 A failed opening keeps its IBAN reserved; a failed `AddAsset` keeps the code `adding`.
+- G219 No seizures or protected allowance (step 6). The book's reserve formula (ch. 2) would let a forced debit beyond the allowance release the creditor's money; disc. 2 proposes that a debit never lowers the reserve and that the shortfall goes to a receivable.
 - G218 Transaction types have no category or forceability, and products admit every type: any active account takes any type code its caller may book. `SetOverdraftLimit` has no bound from the product (disc. 1).
 
 ## Scheduler and fees
