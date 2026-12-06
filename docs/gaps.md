@@ -47,6 +47,7 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G92 No command changes a product's terms.
 - G205 The onboarding system is a certificate on Core's service listener: nothing limits which products, entities or parties it opens for (a company's account skips the checker too), and Core keeps no reference to its decision beyond the actor. No channel at the edge reaches `OpenAccount`.
 - G145 A failed opening keeps its IBAN reserved; a failed `AddAsset` keeps the code `adding`.
+- G218 Transaction types have no category or forceability, and products admit every type: any active account takes any type code its caller may book. `SetOverdraftLimit` has no bound from the product (disc. 1).
 
 ## Scheduler and fees
 
@@ -146,6 +147,8 @@ What is missing, untested or undecided. Delete an entry when it is closed; never
 - G172 Hooks have no metric.
 - G173 The hook request with personal fields is kept in `intents.hook_request`, where a redaction would not reach it.
 - G174 Two policy approvals for one type code at once: the second fails with an internal error. Untested: concurrent completions asking the hook, a crash between veto and command log.
+- G216 Core's `PostTransaction` cannot ask the Ledger for `OVERDRAW_FORCE`: a rail cannot post a debit the scheme obliges the bank to pay, only be refused with `insufficient_funds` (disc. 1).
+- G217 The simulated rail has no inbound debit (direct debit, forced card clearing), so the rail's choice between returning and forcing is untested (disc. 1).
 - G175 `SetHookPolicy` accepts a type code without a posting rule. A hooked command completed by recovery is asked then, however late.
 
 ## Compose stack and dev
